@@ -1,0 +1,42 @@
+- name: The card server answers through Caddy
+  ansible.builtin.uri:
+    url: "https://pay.{{ domain }}/"
+    return_content: true
+  register: health
+  # Reason: a new site waits a few seconds for its certificate, and a restarting upstream 502s
+  until: health.status not in [-1, 502]
+  retries: 12
+  delay: 5
+  failed_when: health.status != 200 or 'ok' not in health.content
+  delegate_to: localhost
+  become: false
+
+- name: Cards and tap checks refuse callers without their token
+  ansible.builtin.uri:
+    url: "https://pay.{{ domain }}/{{ item }}"
+    method: POST
+    body_format: json
+    body: {}
+    status_code: 401
+  loop: [cards, authorisations]
+  delegate_to: localhost
+  become: false
+
+# Reason: an unknown card exercises the register token and the card store without issuing a card
+- name: The register's token gets a decline for an unknown card
+  ansible.builtin.uri:
+    url: "https://pay.{{ domain }}/authorisations"
+    method: POST
+    headers: { Authorization: "Bearer {{ lookup('env', 'PAY_REGISTER_TOKEN') }}" }
+    body_format: json
+    body:
+      pan: "4761739000000000"
+      psn: "01"
+      tags: { "9F02": "000000000100", "9F03": "000000000000", "9F1A": "0840", "95": "0000000000", "5F2A": "0840",
+              "9A": "261207", "9C": "00", "9F37": "00000000", "82": "0000", "9F36": "0001", "9F10": "06011203A00000", "9F26": "0000000000000000" }
+    return_content: true
+  register: decline
+  failed_when: decline.status != 200 or decline.json.approved or decline.json.arc != '3035'
+  delegate_to: localhost
+  become: false
+  no_log: true

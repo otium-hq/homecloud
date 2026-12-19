@@ -1,0 +1,143 @@
+- name: Create the project dirs
+  ansible.builtin.file:
+    path: "{{ wger.dir }}/{{ item }}"
+    state: directory
+    # Reason: static/ and media/ belong to the container's wger user (uid 1000); host Caddy reads them
+    owner: "{{ '1000' if item in ['static', 'media'] else 'root' }}"
+    group: "{{ '1000' if item in ['static', 'media'] else 'root' }}"
+    mode: "0755"
+  loop: ["", static, media, powersync]
+  tags: [wger]
+
+- name: Ship the PowerSync config
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ wger.dir }}/powersync/{{ item }}"
+    mode: "0644"
+  loop: [powersync.yaml, sync_rules.yaml]
+  notify: Restart wger
+  tags: [wger]
+
+- name: Write the compose project
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: "{{ wger.dir }}/compose.yml"
+    mode: "0644"
+  tags: [wger]
+
+- name: Write the settings and secrets
+  ansible.builtin.template:
+    src: wger.env.j2
+    dest: "{{ wger.dir }}/wger.env"
+    mode: "0600"
+  no_log: true
+  notify: Restart wger
+  tags: [wger]
+
+- name: Start the database, cache and web app
+  community.docker.docker_compose_v2:
+    project_src: "{{ wger.dir }}"
+    files: [compose.yml]
+    project_name: wger
+    services: [db, cache, web]
+    wait: true
+    # Reason: the first start migrates the database and collects static files
+    wait_timeout: 900
+  tags: [wger]
+
+- name: Create PowerSync's storage user and schema
+  # Reason: idempotent upstream command; PowerSync can't start without it
+  ansible.builtin.command: docker compose -p wger exec -T web python3 manage.py setup-powersync-storage
+  register: ps_storage
+  changed_when: "'created' in ps_storage.stdout | lower"
+  tags: [wger]
+
+- name: Start the rest
+  community.docker.docker_compose_v2:
+    project_src: "{{ wger.dir }}"
+    files: [compose.yml]
+    project_name: wger
+    wait: true
+    wait_timeout: 300
+  tags: [wger]
+
+- name: Flush handlers before setting the admin password
+  ansible.builtin.meta: flush_handlers
+  tags: [wger]
+
+- name: Fingerprint the admin password
+  ansible.builtin.copy:
+    content: "{{ lookup('env', 'WGER_ADMIN_PASSWORD') | hash('sha256') }}"
+    dest: "{{ wger.dir }}/admin.stamp"
+    mode: "0600"
+  register: admin_stamp
+  no_log: true
+  tags: [wger]
+
+- name: Replace the default admin password
+  # Reason: wger bootstrap creates admin/adminadmin; only reset when the secret changes
+  ansible.builtin.command:
+    argv:
+      - docker
+      - compose
+      - -p
+      - wger
+      - exec
+      - -T
+      - -e
+      - "ADMIN_PASSWORD={{ lookup('env', 'WGER_ADMIN_PASSWORD') }}"
+      - web
+      - python3
+      - manage.py
+      - shell
+      - -c
+      - "import os; from django.contrib.auth.models import User; u = User.objects.get(username='admin'); u.set_password(os.environ['ADMIN_PASSWORD']); u.save()"
+  when: admin_stamp.changed
+  no_log: true
+  tags: [wger]
+
+- name: Register body's API token on the owner's account
+  # Reason: the key comes from our secrets, so the agent's config never depends on a token wger generated
+  ansible.builtin.command:
+    argv:
+      - docker
+      - compose
+      - -p
+      - wger
+      - exec
+      - -T
+      - -e
+      - "API_TOKEN={{ lookup('env', 'WGER_API_TOKEN') }}"
+      - web
+      - python3
+      - manage.py
+      - shell
+      - -c
+      - >-
+        import os; from django.contrib.auth.models import User; from rest_framework.authtoken.models import Token;
+        u = User.objects.get(username='admin'); k = os.environ['API_TOKEN'];
+        done = Token.objects.filter(user=u, key=k).exists();
+        done or (Token.objects.filter(user=u).delete(), Token.objects.create(user=u, key=k));
+        print('unchanged' if done else 'registered')
+  register: api_token
+  changed_when: "'registered' in api_token.stdout"
+  no_log: true
+  tags: [wger]
+
+- name: Route wger.{{ domain }}
+  ansible.builtin.include_role:
+    name: caddy
+    tasks_from: site
+    apply:
+      tags: [wger]
+  vars:
+    site: wger
+    site_src: "{{ playbook_dir }}/roles/wger/templates/wger.caddy.j2"
+  tags: [wger]
+
+- name: Verify through Caddy
+  ansible.builtin.include_tasks:
+    file: verify.yml
+    apply:
+      tags: [wger]
+  tags: [wger]

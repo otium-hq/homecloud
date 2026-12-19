@@ -1,0 +1,11 @@
+- name: The {{ bridge }} bridge reports ready
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ matrix.bridges[bridge].port }}/_matrix/mau/ready"
+  register: bridge_ready
+  until: bridge_ready.status == 200
+  retries: 12
+  delay: 5
+
+- name: Synapse knows the {{ bridge }} bridge bot
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ matrix.port }}/_matrix/client/v3/profile/{{ '@' ~ bridge ~ 'bot:' ~ domain | urlencode }}"

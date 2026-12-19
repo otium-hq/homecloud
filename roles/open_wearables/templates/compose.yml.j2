@@ -1,0 +1,57 @@
+# Managed by playbooks/roles/open_wearables. From the upstream Docker deployment guide, trimmed.
+services:
+  db:
+    image: {{ open_wearables.postgres_image }}
+    env_file: ow.env
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  redis:
+    image: {{ open_wearables.redis_image }}
+    command: ["sh", "-c", 'redis-server --appendonly yes --requirepass "$${REDIS_PASSWORD}"']
+    env_file: ow.env
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: [CMD-SHELL, 'redis-cli -a "$${REDIS_PASSWORD}" ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  app:
+    image: {{ open_wearables.backend_image }}
+    command: scripts/start/app.sh
+    env_file: ow.env
+    ports: ["127.0.0.1:{{ open_wearables.port }}:8000"]
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: [CMD, python3, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8000/openapi.json')"]
+      interval: 10s
+      timeout: 5s
+      start_period: 120s
+      retries: 5
+    restart: unless-stopped
+
+  celery-worker:
+    image: {{ open_wearables.backend_image }}
+    command: scripts/start/worker.sh
+    env_file: ow.env
+    environment:
+      WORKER_ROLES: io,cpu
+    stop_grace_period: 120s
+    depends_on:
+      app: { condition: service_healthy }
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  redis-data:

@@ -1,0 +1,6 @@
+- name: Restart open wearables
+  community.docker.docker_compose_v2:
+    project_src: "{{ open_wearables.dir }}"
+    files: [compose.yml]
+    project_name: open-wearables
+    state: restarted

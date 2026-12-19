@@ -1,0 +1,6 @@
+# Managed by playbooks/roles/media.
+{% for app, a in media.apps.items() %}
+{{ app }}.{{ domain }} {
+    reverse_proxy 127.0.0.1:{{ a.port }}
+}
+{% endfor %}

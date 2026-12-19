@@ -1,0 +1,19 @@
+# Managed by playbooks/roles/garage. Single-node S3 store shared by every service on this host.
+metadata_dir = "{{ garage.dir }}/meta"
+data_dir = "{{ garage.dir }}/data"
+db_engine = "lmdb"
+metadata_auto_snapshot_interval = "6h"
+
+replication_factor = 1
+
+rpc_bind_addr = "127.0.0.1:{{ garage.rpc_port }}"
+rpc_public_addr = "127.0.0.1:{{ garage.rpc_port }}"
+rpc_secret = "{{ lookup('env', 'GARAGE_RPC_SECRET') }}"
+
+[s3_api]
+s3_region = "garage"
+api_bind_addr = "127.0.0.1:{{ garage.s3_port }}"
+
+[admin]
+api_bind_addr = "127.0.0.1:{{ garage.admin_port }}"
+admin_token = "{{ lookup('env', 'GARAGE_ADMIN_TOKEN') }}"

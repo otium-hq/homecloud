@@ -1,0 +1,29 @@
+# Managed by playbooks/roles/wger. From wger-project/docker config/Caddyfile.example.
+wger.{{ domain }} {
+	encode
+
+	handle /static/* {
+		root * {{ wger.dir }}
+		# Reason: collectstatic hashes file names, so those can be cached forever
+		@hashed path_regexp \.[0-9a-f]{12}\.[^./]+$
+		@unhashed not path_regexp \.[0-9a-f]{12}\.[^./]+$
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		header @unhashed Cache-Control "no-cache"
+		file_server
+	}
+
+	handle /media/* {
+		root * {{ wger.dir }}
+		file_server
+	}
+
+	handle_path /ps/* {
+		reverse_proxy 127.0.0.1:{{ wger.powersync_port }}
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:{{ wger.port }} {
+			header_up X-Real-IP {remote_host}
+		}
+	}
+}

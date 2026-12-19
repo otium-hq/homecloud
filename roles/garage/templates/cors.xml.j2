@@ -1,0 +1,13 @@
+<CORSConfiguration>
+  <CORSRule>
+{% for origin in bucket.cors_origins %}
+    <AllowedOrigin>{{ origin }}</AllowedOrigin>
+{% endfor %}
+    <AllowedMethod>GET</AllowedMethod>
+    <AllowedMethod>PUT</AllowedMethod>
+    <AllowedMethod>POST</AllowedMethod>
+    <AllowedHeader>*</AllowedHeader>
+    <ExposeHeader>ETag</ExposeHeader>
+    <MaxAgeSeconds>3600</MaxAgeSeconds>
+  </CORSRule>
+</CORSConfiguration>

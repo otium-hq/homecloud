@@ -1,0 +1,59 @@
+- name: Probe Bazarr's owner login
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ acquire.apps.bazarr.port }}/api/system/account"
+    method: POST
+    follow_redirects: none
+    body_format: form-urlencoded
+    body:
+      action: login
+      username: "{{ matrix.owner }}"
+      password: "{{ lookup('env', 'MEDIA_OWNER_PASSWORD') }}"
+    status_code: [204, 403]
+  register: baz_probe
+  failed_when: false
+  changed_when: false
+  no_log: true
+  tags: [acquire, rotate]
+
+- name: Rotate Bazarr's owner password
+  when: baz_probe.status != 204
+  tags: [acquire, rotate]
+  block:
+    - name: Stop Bazarr before editing its config
+      ansible.builtin.command: docker compose -p acquire stop bazarr
+      args: { chdir: "{{ acquire.dir }}" }
+      changed_when: true
+
+    - name: Set Bazarr's hashed owner password
+      ansible.builtin.replace:
+        path: "{{ acquire.dir }}/bazarr/config/config.yaml"
+        after: '\nauth:'
+        before: '\n[^ \n]'
+        regexp: '^  password: .*$'
+        replace: "  password: {{ lookup('env', 'MEDIA_OWNER_PASSWORD') | hash('md5') }}"
+      become_user: media
+      no_log: true
+
+    - name: Start Bazarr with its new password
+      ansible.builtin.command: docker compose -p acquire start bazarr
+      args: { chdir: "{{ acquire.dir }}" }
+      changed_when: true
+
+    - name: Wait for Bazarr to accept the owner login
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ acquire.apps.bazarr.port }}/api/system/account"
+        method: POST
+        follow_redirects: none
+        body_format: form-urlencoded
+        body:
+          action: login
+          username: "{{ matrix.owner }}"
+          password: "{{ lookup('env', 'MEDIA_OWNER_PASSWORD') }}"
+        status_code: [204, 403]
+      register: baz_rotated
+      until: baz_rotated.status == 204
+      retries: 30
+      delay: 5
+      failed_when: baz_rotated.status != 204
+      changed_when: false
+      no_log: true

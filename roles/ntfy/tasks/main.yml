@@ -1,0 +1,41 @@
+- name: Create the project and data dirs
+  ansible.builtin.file:
+    path: "{{ ntfy.dir }}/{{ item }}"
+    state: directory
+    mode: "0750"
+  loop: ["", data]
+  tags: [ntfy]
+
+- name: Write the server config and compose project
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "{{ ntfy.dir }}/{{ item }}"
+    mode: "0644"
+  loop: [server.yml, compose.yml]
+  register: ntfy_files
+  tags: [ntfy]
+
+- name: Start ntfy
+  community.docker.docker_compose_v2:
+    project_src: "{{ ntfy.dir }}"
+    files: [compose.yml]
+    project_name: ntfy
+    # Reason: ntfy reads server.yml only at startup, and a bind-mounted file change doesn't recreate the container
+    recreate: "{{ 'always' if ntfy_files.changed else 'auto' }}"
+    wait: true
+  tags: [ntfy]
+
+- name: Route ntfy.<domain>
+  ansible.builtin.include_role:
+    name: caddy
+    tasks_from: site
+    apply:
+      tags: [ntfy]
+  vars:
+    site: ntfy
+    site_src: "{{ playbook_dir }}/roles/ntfy/templates/ntfy.caddy.j2"
+  tags: [ntfy]
+
+- name: Check ntfy
+  ansible.builtin.import_tasks: verify.yml
+  tags: [ntfy]

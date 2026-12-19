@@ -1,0 +1,16 @@
+# Managed by playbooks/roles/acquire.
+# Every app sees the whole data tree at /data, so imports from usenet/ to media/ are hardlinks.
+services:
+{% for app, a in acquire.apps.items() %}
+  {{ app }}:
+    image: {{ a.image }}
+    restart: unless-stopped
+    environment:
+      PUID: "{{ media.uid }}"
+      PGID: "{{ media.uid }}"
+      TZ: "{{ timezone }}"
+    volumes:
+      - ./{{ app }}:/config
+      - {{ media.data }}:/data
+    ports: ["127.0.0.1:{{ a.port }}:{{ a.port }}"]
+{% endfor %}

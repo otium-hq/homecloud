@@ -1,0 +1,6 @@
+# Managed by playbooks/roles/acquire.
+{% for app, a in acquire.apps.items() %}
+{{ app }}.{{ domain }} {
+    reverse_proxy 127.0.0.1:{{ a.port }}
+}
+{% endfor %}

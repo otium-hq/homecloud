@@ -1,0 +1,28 @@
+ddns_script: /usr/bin/ddns-update
+ddns_cron: "*/{{ ddns.minutes }} * * * * {{ ddns_script }}"
+ddns_install_secret: |
+  umask 077
+  cat > /tmp/ddns.secret <<'OTIUM_EOF'
+  {{ lookup('env', 'NAMECHEAP_DDNS_PASSWORD') }}
+  OTIUM_EOF
+  cmp -s /tmp/ddns.secret /etc/ddns.secret && rm /tmp/ddns.secret || { mv /tmp/ddns.secret /etc/ddns.secret; echo CHANGED; }
+ddns_install_script: |
+  cat > /tmp/ddns-update <<'OTIUM_EOF'
+  #!/bin/sh
+  # Push this network's public IPv4 to Namecheap for every OTIUM host record.
+  pw=$(cat /etc/ddns.secret)
+  for h in {{ ddns.hosts | map('quote') | join(' ') }}; do
+    uclient-fetch -q -O - "https://dynamicdns.park-your-domain.com/update?host=$h&domain={{ domain }}&password=$pw" \
+      | grep -q '<ErrCount>0</ErrCount>' || logger -t ddns "update failed for $h.{{ domain }}"
+  done
+  OTIUM_EOF
+  chmod 755 /tmp/ddns-update
+  cmp -s /tmp/ddns-update {{ ddns_script }} && rm /tmp/ddns-update || { mv /tmp/ddns-update {{ ddns_script }}; echo CHANGED; }
+ddns_install_cron: |
+  touch /etc/crontabs/root
+  grep -qxF '{{ ddns_cron }}' /etc/crontabs/root || { echo '{{ ddns_cron }}' >> /etc/crontabs/root; /etc/init.d/cron restart; echo CHANGED; }
+ddns_remove: |
+  c=''
+  grep -qxF '{{ ddns_cron }}' /etc/crontabs/root 2>/dev/null && { grep -vxF '{{ ddns_cron }}' /etc/crontabs/root > /tmp/crontab; mv /tmp/crontab /etc/crontabs/root; /etc/init.d/cron restart; c=1; }
+  for f in {{ ddns_script }} /etc/ddns.secret; do [ -e "$f" ] && { rm "$f"; c=1; }; done
+  [ -n "$c" ] && echo CHANGED || true

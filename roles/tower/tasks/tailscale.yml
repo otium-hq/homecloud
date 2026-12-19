@@ -1,0 +1,91 @@
+- name: Install Tailscale's signing key
+  ansible.builtin.get_url:
+    url: "https://pkgs.tailscale.com/stable/debian/{{ ansible_facts['distribution_release'] }}.noarmor.gpg"
+    dest: /usr/share/keyrings/tailscale-archive-keyring.gpg
+    mode: "0644"
+  tags: [tower]
+
+- name: Add Tailscale's apt source
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/tailscale.list
+    content: |
+      deb [signed-by=/usr/share/keyrings/tailscale-archive-keyring.gpg] https://pkgs.tailscale.com/stable/debian {{ ansible_facts['distribution_release'] }} main
+    mode: "0644"
+  tags: [tower]
+
+- name: Install Tailscale
+  ansible.builtin.apt:
+    name: "tailscale={{ tailscale.version }}"
+    state: present
+    update_cache: true
+  tags: [tower]
+
+- name: Read Tailscale's state on the tower
+  ansible.builtin.shell: tailscale status --json 2>/dev/null || echo '{}'
+  register: tailscale_status
+  changed_when: false
+  check_mode: false
+  tags: [tower]
+
+- name: Read the tower's Tailscale state and pending login URL
+  ansible.builtin.set_fact:
+    tailscale_state: "{{ (tailscale_status.stdout | from_json).BackendState | default('') }}"
+    tailscale_auth_url: "{{ (tailscale_status.stdout | from_json).AuthURL | default('') }}"
+  tags: [tower]
+
+- name: Read Tailscale's prefs on the tower
+  # Reason: resolv.conf is this playbook's, so MagicDNS must not take it over
+  ansible.builtin.shell: tailscale debug prefs 2>/dev/null || echo '{}'
+  register: tailscale_prefs
+  changed_when: false
+  check_mode: false
+  tags: [tower]
+
+- name: Keep the tower's resolv.conf
+  ansible.builtin.command:
+    argv: [tailscale, set, --accept-dns=false]
+  when: (tailscale_prefs.stdout | from_json).CorpDNS | default(false)
+  tags: [tower]
+
+- name: Start the tower's Tailscale login
+  # Reason: up blocks until a person authorizes, so the timeout only prints the URL and exits; tailscaled keeps it pending
+  ansible.builtin.command:
+    argv: [tailscale, up, --accept-routes, --accept-dns=false, --timeout=10s]
+  register: tailscale_login
+  failed_when: false
+  changed_when: "'https://login.tailscale.com/' in (tailscale_login.stdout ~ tailscale_login.stderr)"
+  when:
+    - not ansible_check_mode
+    - tailscale_state != 'Running'
+    - tailscale_auth_url == ''
+  tags: [tower]
+
+- name: Read Tailscale's state after the login attempt
+  ansible.builtin.shell: tailscale status --json 2>/dev/null || echo '{}'
+  register: tailscale_status_now
+  changed_when: false
+  check_mode: false
+  tags: [tower]
+
+- name: Read the tower's Tailscale state and login URL after the login attempt
+  ansible.builtin.set_fact:
+    tailscale_state: "{{ (tailscale_status_now.stdout | from_json).BackendState | default('') }}"
+    tailscale_auth_url: "{{ (tailscale_status_now.stdout | from_json).AuthURL | default('') }}"
+  tags: [tower]
+
+- name: Show the tower's Tailscale login URL
+  ansible.builtin.debug:
+    msg: "Open this to add the tower: {{ tailscale_auth_url }}"
+  when:
+    - tailscale_state != 'Running'
+    - tailscale_auth_url != ''
+  tags: [tower]
+
+- name: Assert the tower is on the tailnet or waiting for its login URL
+  ansible.builtin.assert:
+    that:
+      - tailscale_state == 'Running' or (tailscale_state == 'NeedsLogin' and tailscale_auth_url.startswith('https://login.tailscale.com/'))
+    fail_msg: "tower tailscale state={{ tailscale_state }} url={{ tailscale_auth_url }}"
+    quiet: true
+  when: not ansible_check_mode
+  tags: [tower]

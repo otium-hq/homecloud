@@ -1,0 +1,24 @@
+# Managed by playbooks/roles/openclaw.
+openclaw.{{ domain }} {
+    # Reason: Twilio's webhooks and media stream go to the voice-call plugin's own listener
+    handle /voice/* {
+        reverse_proxy 127.0.0.1:{{ openclaw.phone.port }}
+    }
+    handle {
+        reverse_proxy 127.0.0.1:18789
+    }
+}
+
+ollama.{{ domain }} {
+    basic_auth {
+        {{ ollama.user }} {{ ollama_hash.stdout }}
+    }
+    reverse_proxy 127.0.0.1:{{ ollama.port }} {
+        # Reason: Ollama 403s any Host that isn't local
+        header_up Host {upstream_hostport}
+        transport http {
+            read_timeout 1h
+            write_timeout 1h
+        }
+    }
+}

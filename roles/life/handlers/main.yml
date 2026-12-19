@@ -1,0 +1,8 @@
+# Reason: Radicale reads its config and rights only at startup
+- name: Restart Radicale
+  community.docker.docker_compose_v2:
+    project_src: "{{ life.dir }}"
+    files: [compose.yml]
+    project_name: life
+    services: [radicale]
+    state: restarted

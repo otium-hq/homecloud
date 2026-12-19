@@ -1,0 +1,8 @@
+# Managed by playbooks/roles/life.
+paperless.{{ domain }} {
+    reverse_proxy 127.0.0.1:{{ life.paperless.port }}
+}
+
+radicale.{{ domain }} {
+    reverse_proxy 127.0.0.1:{{ life.radicale.port }}
+}

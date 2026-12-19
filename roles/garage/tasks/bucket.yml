@@ -1,0 +1,65 @@
+# One app's bucket, its key (imported from the app's secrets) and its CORS rules.
+- name: "Create bucket {{ bucket.name }}"
+  ansible.builtin.shell: >-
+    garage -c /etc/garage.toml bucket info {{ bucket.name }} >/dev/null 2>&1
+    || { garage -c /etc/garage.toml bucket create {{ bucket.name }} && echo created; }
+  register: created
+  changed_when: "'created' in created.stdout"
+
+- name: "Import the key for {{ bucket.name }}"
+  ansible.builtin.shell: >-
+    garage -c /etc/garage.toml key info "$KEY_ID" >/dev/null 2>&1
+    || { garage -c /etc/garage.toml key import --yes -n {{ bucket.name }} "$KEY_ID" "$SECRET" >/dev/null && echo imported; }
+  environment:
+    KEY_ID: "{{ lookup('env', bucket.key_env ~ '_KEY_ID') }}"
+    SECRET: "{{ lookup('env', bucket.key_env ~ '_SECRET') }}"
+  register: imported
+  changed_when: "'imported' in imported.stdout"
+  no_log: true
+
+- name: "Let the key own {{ bucket.name }}"
+  # Reason: owner is needed for PutBucketCors; read/write alone gets AccessDenied
+  ansible.builtin.shell: >-
+    garage -c /etc/garage.toml bucket info {{ bucket.name }} | grep -q "^RWO .*$KEY_ID"
+    || { garage -c /etc/garage.toml bucket allow --read --write --owner {{ bucket.name }} --key "$KEY_ID" >/dev/null && echo granted; }
+  environment:
+    KEY_ID: "{{ lookup('env', bucket.key_env ~ '_KEY_ID') }}"
+  register: granted
+  changed_when: "'granted' in granted.stdout"
+
+- name: "Write the CORS rules for {{ bucket.name }}"
+  ansible.builtin.copy:
+    content: "{{ lookup('template', 'cors.xml.j2') }}"
+    dest: "{{ garage.dir }}/cors-{{ bucket.name }}.xml"
+    owner: garage
+    group: garage
+    mode: "0600"
+  register: cors_file
+
+- name: "Read which CORS rules {{ bucket.name }} last got"
+  ansible.builtin.slurp:
+    src: "{{ garage.dir }}/cors-{{ bucket.name }}.applied"
+  register: cors_applied
+  failed_when: false
+
+- name: "Apply the CORS rules to {{ bucket.name }}"
+  # Reason: browser uploads need CORS and the garage CLI can't set it, so sign an S3 call with curl
+  ansible.builtin.shell: >-
+    curl -sSf --aws-sigv4 "aws:amz:garage:s3" --user "$KEY_ID:$SECRET"
+    -X PUT -H "Content-MD5: $(openssl md5 -binary {{ cors_file.dest }} | base64)"
+    --data-binary @{{ cors_file.dest }}
+    "http://127.0.0.1:{{ garage.s3_port }}/{{ bucket.name }}?cors"
+  environment:
+    KEY_ID: "{{ lookup('env', bucket.key_env ~ '_KEY_ID') }}"
+    SECRET: "{{ lookup('env', bucket.key_env ~ '_SECRET') }}"
+  # Reason: compare against what was last applied, so a failed apply retries on the next run
+  when: (cors_applied.content | default('') | b64decode) != cors_file.checksum
+  no_log: true
+
+- name: "Record the CORS rules {{ bucket.name }} got"
+  ansible.builtin.copy:
+    content: "{{ cors_file.checksum }}"
+    dest: "{{ garage.dir }}/cors-{{ bucket.name }}.applied"
+    owner: garage
+    group: garage
+    mode: "0600"

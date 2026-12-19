@@ -1,0 +1,6 @@
+- name: Restart body-ble client
+  community.docker.docker_compose_v2:
+    project_src: "{{ body_ble.dir }}"
+    files: [compose.yml]
+    project_name: body-ble
+    state: restarted

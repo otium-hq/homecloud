@@ -1,0 +1,8 @@
+- name: Restart openclaw
+  community.docker.docker_compose_v2:
+    project_src: "{{ openclaw.dir }}"
+    files: [compose.yml]
+    state: restarted
+    wait: true
+    wait_timeout: 120
+

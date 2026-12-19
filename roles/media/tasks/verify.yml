@@ -1,0 +1,120 @@
+# Each player answers on loopback, then through Caddy.
+- name: Each app answers
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ item.value.port }}{{ item.value.health }}"
+  loop: "{{ media.apps | dict2items }}"
+  loop_control: { label: "{{ item.key }}" }
+  register: health
+  until: health.status == 200
+  retries: 6
+  delay: 5
+  tags: [media]
+
+- name: Each app answers through Caddy
+  ansible.builtin.uri:
+    url: "https://{{ item.key }}.{{ domain }}{{ item.value.health }}"
+  loop: "{{ media.apps | dict2items }}"
+  loop_control: { label: "{{ item.key }}" }
+  register: via_caddy
+  # Reason: a new site waits a few seconds for its certificate
+  until: via_caddy.status == 200
+  retries: 12
+  delay: 5
+  delegate_to: localhost
+  become: false
+  tags: [media]
+
+- name: Jellyfin has its admin
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ media.apps.jellyfin.port }}/System/Info/Public"
+  register: jf
+  failed_when: not jf.json.StartupWizardCompleted
+  tags: [media]
+
+- name: Navidrome has its admin
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ media.apps.navidrome.port }}/app/"
+    return_content: true
+  register: nd
+  # Reason: the page embeds its config as escaped JSON, so match loosely
+  failed_when: nd.content is search('firstTime\\W+true')
+  tags: [media]
+
+- name: Audiobookshelf has its admin
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ media.apps.audiobookshelf.port }}/status"
+  register: abs
+  failed_when: not abs.json.isInit
+  tags: [media]
+
+- name: Jellyfin and Audiobookshelf have their libraries
+  ansible.builtin.include_tasks:
+    file: libraries.yml
+    apply: { tags: [media] }
+  tags: [media]
+
+- name: Read Jellyfin's libraries after wiring them
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ media.apps.jellyfin.port }}/Library/VirtualFolders"
+    headers: { Authorization: 'MediaBrowser Token="{{ jf_login.json.AccessToken }}"' }
+  register: jf_libraries
+  no_log: true
+  tags: [media]
+
+- name: Jellyfin watches every library in real time
+  ansible.builtin.assert:
+    that:
+      - jf_libraries.json | map(attribute='LibraryOptions.EnableRealtimeMonitor') | select('equalto', false) | list | length == 0
+    quiet: true
+  tags: [media]
+
+- name: Jellyfin shows movies and TV, Audiobookshelf audiobooks and books
+  ansible.builtin.assert:
+    that:
+      - libs.results[0].json | map(attribute='Name') | sort == ['Movies', 'TV']
+      - libs.results[1].json.libraries | map(attribute='name') | sort == ['Audiobooks', 'Books']
+    quiet: true
+  tags: [media]
+
+- name: Jellyfin accepts the owner's login
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ media.apps.jellyfin.port }}/Users/AuthenticateByName"
+    method: POST
+    headers: { Authorization: 'MediaBrowser Client="playbook", Device="playbook", DeviceId="playbook", Version="1"' }
+    body_format: json
+    body: { Username: "{{ matrix.owner }}", Pw: "{{ lookup('env', 'MEDIA_OWNER_PASSWORD') }}" }
+    status_code: 200
+  register: jf_verify_login
+  until: jf_verify_login.status == 200
+  retries: 6
+  delay: 5
+  no_log: true
+  tags: [media, rotate]
+
+- name: Navidrome accepts the owner's login
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ media.apps.navidrome.port }}/auth/login"
+    method: POST
+    body_format: json
+    body: { username: "{{ matrix.owner }}", password: "{{ lookup('env', 'MEDIA_OWNER_PASSWORD') }}" }
+    status_code: 200
+  register: nd_verify_login
+  until: nd_verify_login.status == 200
+  retries: 6
+  delay: 5
+  no_log: true
+  tags: [media, rotate]
+
+- name: Audiobookshelf accepts the owner's login
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ media.apps.audiobookshelf.port }}/login"
+    method: POST
+    body_format: json
+    body: { username: "{{ matrix.owner }}", password: "{{ lookup('env', 'MEDIA_OWNER_PASSWORD') }}" }
+    status_code: 200
+  register: abs_verify_login
+  until: abs_verify_login.status == 200
+  retries: 6
+  delay: 5
+  no_log: true
+  tags: [media, rotate]

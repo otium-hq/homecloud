@@ -1,0 +1,87 @@
+# Rasterizes the agent's brand SVG to a 512px PNG on the controller and points its Matrix profile at the mxc.
+# Reason: Synapse mxc IDs aren't content-addressed, so re-uploading churns media; only set the avatar when none exists.
+- name: "{{ agent.key }} reads its current avatar"
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ matrix.port }}/_matrix/client/v3/profile/{{ ('@' ~ agent.key ~ ':' ~ domain) | urlencode }}/avatar_url"
+    status_code: [200, 404]
+  register: avatar_current
+  changed_when: false
+  no_log: true
+  tags: [matrix]
+
+- name: Create the avatar raster dir
+  ansible.builtin.file:
+    path: /tmp/otium-avatars
+    state: directory
+    mode: "0755"
+  delegate_to: localhost
+  become: false
+  when: avatar_current.json.avatar_url | default('') == ''
+  tags: [matrix]
+
+- name: "{{ agent.key }} rasterizes its avatar to a 512px PNG"
+  ansible.builtin.command:
+    argv:
+      - rsvg-convert
+      - -w
+      - "512"
+      - -h
+      - "512"
+      - "{{ playbook_dir }}/../otium/assets/avatars/light/{{ agent.key }}.svg"
+      - -o
+      - /tmp/otium-avatars/{{ agent.key }}.png
+  delegate_to: localhost
+  become: false
+  changed_when: false
+  when: avatar_current.json.avatar_url | default('') == ''
+  tags: [matrix]
+
+- name: "{{ agent.key }} signs in to set its avatar"
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ matrix.port }}/_matrix/client/v3/login"
+    method: POST
+    body_format: json
+    body:
+      type: m.login.password
+      identifier: { type: m.id.user, user: "{{ agent.key }}" }
+      password: "{{ lookup('env', 'MATRIX_' ~ agent.key | upper ~ '_PASSWORD') }}"
+      initial_device_display_name: playbook-avatar
+  register: avatar_login
+  no_log: true
+  when: avatar_current.json.avatar_url | default('') == ''
+  tags: [matrix]
+
+- name: "{{ agent.key }} uploads its avatar"
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ matrix.port }}/_matrix/media/v3/upload?filename={{ agent.key }}.png"
+    method: POST
+    src: /tmp/otium-avatars/{{ agent.key }}.png
+    headers:
+      Content-Type: image/png
+      Authorization: "Bearer {{ avatar_login.json.access_token }}"
+  register: avatar_upload
+  changed_when: false
+  no_log: true
+  when: avatar_current.json.avatar_url | default('') == ''
+  tags: [matrix]
+
+- name: "{{ agent.key }} takes its avatar"
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ matrix.port }}/_matrix/client/v3/profile/{{ ('@' ~ agent.key ~ ':' ~ domain) | urlencode }}/avatar_url"
+    method: PUT
+    body_format: json
+    body: { avatar_url: "{{ avatar_upload.json.content_uri }}" }
+    headers: { Authorization: "Bearer {{ avatar_login.json.access_token }}" }
+  changed_when: true
+  no_log: true
+  when: avatar_current.json.avatar_url | default('') == ''
+  tags: [matrix]
+
+- name: "{{ agent.key }} signs out"
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ matrix.port }}/_matrix/client/v3/logout"
+    method: POST
+    headers: { Authorization: "Bearer {{ avatar_login.json.access_token }}" }
+  no_log: true
+  when: avatar_current.json.avatar_url | default('') == ''
+  tags: [matrix]

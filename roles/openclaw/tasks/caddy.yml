@@ -1,0 +1,82 @@
+- name: Hash the Ollama password when it changes
+  # Reason: bcrypt salts differ per run, so a sha256 stamp keeps the file stable between runs
+  ansible.builtin.shell: |
+    stamp=$(printf %s "$PW" | sha256sum | cut -d' ' -f1)
+    if [ "$(cat /etc/caddy/ollama.stamp 2>/dev/null)" != "$stamp" ]; then
+      caddy hash-password --plaintext "$PW" > /etc/caddy/ollama.hash
+      echo "$stamp" > /etc/caddy/ollama.stamp
+      echo changed >&2
+    fi
+    cat /etc/caddy/ollama.hash
+  environment:
+    PW: "{{ lookup('env', 'OLLAMA_PASSWORD') }}"
+  register: ollama_hash
+  changed_when: "'changed' in ollama_hash.stderr"
+  no_log: true
+  tags: [openclaw]
+
+- name: Route the gateway and Ollama
+  ansible.builtin.include_role:
+    name: caddy
+    tasks_from: site
+    apply:
+      tags: [openclaw]
+  vars:
+    site: ai
+    site_src: "{{ playbook_dir }}/roles/openclaw/templates/ai.caddy.j2"
+  tags: [openclaw]
+
+- name: Gateway answers through Caddy
+  ansible.builtin.uri:
+    url: "https://openclaw.{{ domain }}/"
+  register: via_caddy
+  # Reason: a new site waits a few seconds for its certificate, and a restarting upstream 502s
+  until: via_caddy.status not in [-1, 502]
+  retries: 12
+  delay: 5
+  delegate_to: localhost
+  become: false
+  tags: [openclaw]
+
+# Reason: a 401 proves Caddy reaches the plugin's listener and the plugin demands Twilio's signature
+- name: The call webhook refuses unsigned requests
+  ansible.builtin.uri:
+    url: "https://openclaw.{{ domain }}/voice/webhook"
+    method: POST
+    status_code: 401
+  register: call_webhook_check
+  until: call_webhook_check.status not in [-1, 502]
+  retries: 12
+  delay: 5
+  delegate_to: localhost
+  become: false
+  tags: [openclaw]
+
+- name: Ollama refuses without the password
+  ansible.builtin.uri:
+    url: "https://ollama.{{ domain }}/api/tags"
+    status_code: 401
+  register: via_caddy
+  # Reason: a new site waits a few seconds for its certificate, and a restarting upstream 502s
+  until: via_caddy.status not in [-1, 502]
+  retries: 12
+  delay: 5
+  delegate_to: localhost
+  become: false
+  tags: [openclaw]
+
+- name: Ollama serves the default model with the password
+  ansible.builtin.uri:
+    url: "https://ollama.{{ domain }}/api/tags"
+    url_username: "{{ ollama.user }}"
+    url_password: "{{ lookup('env', 'OLLAMA_PASSWORD') }}"
+    force_basic_auth: true
+  register: tags_resp
+  # Reason: a new site waits a few seconds for its certificate, and a restarting upstream 502s
+  until: tags_resp.status not in [-1, 502]
+  retries: 12
+  delay: 5
+  delegate_to: localhost
+  become: false
+  failed_when: openclaw.model not in (tags_resp.json.models | map(attribute='name'))
+  tags: [openclaw]

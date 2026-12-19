@@ -1,0 +1,155 @@
+- name: Find the hand-built stack
+  ansible.builtin.stat:
+    path: "{{ legacy_compose_root }}/home-assistant/docker-compose.yml"
+  register: legacy
+  tags: [home_assistant]
+
+- name: Stop the hand-built stack
+  community.docker.docker_compose_v2:
+    project_src: "{{ legacy_compose_root }}/home-assistant"
+    state: absent
+  when: legacy.stat.exists
+  tags: [home_assistant]
+
+- name: Create the project dir
+  ansible.builtin.file:
+    path: "{{ home_assistant.dir }}"
+    state: directory
+    mode: "0755"
+  tags: [home_assistant]
+
+- name: Move the config over
+  # Reason: HA keeps integrations and history in config/, so it moves rather than being rebuilt
+  ansible.builtin.command: mv {{ legacy_compose_root }}/home-assistant/config {{ home_assistant.dir }}/config
+  args:
+    creates: "{{ home_assistant.dir }}/config"
+  tags: [home_assistant]
+
+- name: Create the packages dir
+  ansible.builtin.file:
+    path: "{{ home_assistant.dir }}/config/packages"
+    state: directory
+    mode: "0755"
+  tags: [home_assistant]
+
+- name: Write the Home Assistant config
+  ansible.builtin.template:
+    src: configuration.yaml.j2
+    dest: "{{ home_assistant.dir }}/config/configuration.yaml"
+    mode: "0644"
+  notify: Restart Home Assistant
+  tags: [home_assistant]
+
+- name: Write the body BLE package
+  ansible.builtin.template:
+    src: body_ble.yaml.j2
+    dest: "{{ home_assistant.dir }}/config/packages/body_ble.yaml"
+    mode: "0600"
+  no_log: true
+  notify: Restart Home Assistant
+  tags: [home_assistant]
+
+- name: Write the compose project
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: "{{ home_assistant.dir }}/compose.yml"
+    mode: "0644"
+  tags: [home_assistant]
+
+- name: Start Home Assistant
+  community.docker.docker_compose_v2:
+    project_src: "{{ home_assistant.dir }}"
+    files: [compose.yml]
+    project_name: home-assistant
+  tags: [home_assistant]
+
+- name: Check Home Assistant's configuration
+  ansible.builtin.command: >-
+    docker compose -p home-assistant exec -T home-assistant
+    python3 -m homeassistant --script check_config -c /config
+  register: ha_config_check
+  changed_when: false
+  tags: [home_assistant]
+
+- name: Apply Home Assistant config changes
+  ansible.builtin.meta: flush_handlers
+  tags: [home_assistant]
+
+- name: Wait for the wger ingest REST command
+  ansible.builtin.uri:
+    url: http://127.0.0.1:8123/api/services
+    headers:
+      Authorization: "Bearer {{ lookup('env', 'HOME_ASSISTANT_TOKEN') }}"
+  register: ha_services
+  until: >-
+    ha_services.status == 200 and
+    (ha_services.json | selectattr('domain', 'equalto', 'rest_command') | list | length > 0) and
+    'wger_ingest' in (ha_services.json | selectattr('domain', 'equalto', 'rest_command') | map(attribute='services') | first)
+  retries: 30
+  delay: 5
+  no_log: true
+  tags: [home_assistant, verify]
+
+- name: Wait for the body BLE automation
+  ansible.builtin.uri:
+    url: http://127.0.0.1:8123/api/states
+    headers:
+      Authorization: "Bearer {{ lookup('env', 'HOME_ASSISTANT_TOKEN') }}"
+  register: ha_states
+  until: >-
+    ha_states.status == 200 and
+    (ha_states.json | selectattr('entity_id', 'match', '^automation\.')
+      | selectattr('attributes.id', 'defined')
+      | selectattr('attributes.id', 'equalto', 'body_ble_ingest')
+      | list | length) == 1
+  retries: 30
+  delay: 5
+  no_log: true
+  tags: [home_assistant, verify]
+
+- name: The body BLE webhook only accepts POST
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:8123/api/webhook/{{ lookup('env', 'BODY_BLE_WEBHOOK_ID') }}"
+    method: GET
+    status_code: 405
+  no_log: true
+  changed_when: false
+  tags: [home_assistant, verify]
+
+- name: Home Assistant answers
+  ansible.builtin.uri:
+    url: http://127.0.0.1:8123/manifest.json
+  register: health
+  until: health.status == 200
+  retries: 60
+  delay: 5
+  tags: [home_assistant]
+
+- name: Delete the hand-built stack
+  ansible.builtin.file:
+    path: "{{ legacy_compose_root }}/home-assistant"
+    state: absent
+  tags: [home_assistant]
+
+- name: Route ha.{{ domain }}
+  ansible.builtin.include_role:
+    name: caddy
+    tasks_from: site
+    apply:
+      tags: [home_assistant]
+  vars:
+    site: home-assistant
+    site_src: "{{ playbook_dir }}/roles/home_assistant/templates/home-assistant.caddy.j2"
+  tags: [home_assistant]
+
+- name: Home Assistant answers through Caddy
+  ansible.builtin.uri:
+    url: "https://ha.{{ domain }}/manifest.json"
+  register: via_caddy
+  # Reason: a new site waits a few seconds for its certificate, and a restarting upstream 502s
+  until: via_caddy.status not in [-1, 502]
+  retries: 12
+  delay: 5
+  delegate_to: localhost
+  become: false
+  tags: [home_assistant]

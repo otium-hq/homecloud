@@ -1,0 +1,10 @@
+# Managed by playbooks/roles/comfyui.
+services:
+  comfyui:
+    image: {{ comfyui.image }}
+    restart: unless-stopped
+    devices:
+      - nvidia.com/gpu={{ comfyui.gpu }}
+    ports: ["127.0.0.1:{{ comfyui.port }}:8188"]
+    volumes:
+      - ./storage:/root

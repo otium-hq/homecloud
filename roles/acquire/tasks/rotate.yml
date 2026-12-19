@@ -1,0 +1,24 @@
+# Rotate an app's owner password only when it still rejects MEDIA_OWNER_PASSWORD.
+- name: Rotate the arr logins
+  ansible.builtin.include_tasks:
+    file: rotate-arr.yml
+    apply: { tags: [acquire, rotate] }
+  tags: [acquire, rotate]
+
+- name: Rotate SABnzbd's login
+  ansible.builtin.include_tasks:
+    file: rotate-sabnzbd.yml
+    apply: { tags: [acquire, rotate] }
+  tags: [acquire, rotate]
+
+- name: Rotate LazyLibrarian's login
+  ansible.builtin.include_tasks:
+    file: rotate-lazylibrarian.yml
+    apply: { tags: [acquire, rotate] }
+  tags: [acquire, rotate]
+
+- name: Rotate Bazarr's login
+  ansible.builtin.include_tasks:
+    file: rotate-bazarr.yml
+    apply: { tags: [acquire, rotate] }
+  tags: [acquire, rotate]

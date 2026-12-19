@@ -1,0 +1,77 @@
+# Each agent's skills live in its workspace, so only that agent may see them, and they must be ready to use.
+- name: List the skills each agent sees
+  ansible.builtin.command: docker exec openclaw-gateway-1 node dist/index.js skills list --agent {{ item }} --json
+  loop: "{{ openclaw.agents }}"
+  register: agent_skills
+  changed_when: false
+
+- name: Each agent sees only its own skills, and they're ready
+  vars:
+    ready: "{{ (item.stdout | from_json).skills | selectattr('eligible') | map(attribute='name') | list }}"
+    seen: "{{ (item.stdout | from_json).skills | map(attribute='name') | list }}"
+    own: "{{ openclaw.skills[item.item] | default([]) }}"
+    others: "{{ openclaw.skills | dict2items | rejectattr('key', 'equalto', item.item) | map(attribute='value') | flatten }}"
+  ansible.builtin.assert:
+    that:
+      - own | difference(ready) | length == 0
+      - others | intersect(seen) | length == 0
+    fail_msg: "{{ item.item }}: ready={{ ready }}"
+    quiet: true
+  loop: "{{ agent_skills.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+# Reason: whether each agent uses its skill well is ai-engineer's eval in agents (src/skill_eval); here the
+# deploy only proves the skills are ready, and each skill's credentials are checked by the role that issues them
+
+# Reason: strangers talk to the front desk on inbound calls, so it must have no tool to misuse;
+# the assistant calling the same tool proves the probe itself works
+- name: The front desk can't call tools that the assistant can
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:18789/tools/invoke"
+    method: POST
+    body_format: json
+    body: { tool: sessions_list, args: {}, agentId: "{{ item.agent }}" }
+    headers: { Authorization: "Bearer {{ lookup('env', 'OPENCLAW_GATEWAY_TOKEN') }}" }
+    status_code: "{{ item.status }}"
+  loop:
+    - { agent: "{{ openclaw.phone.agent }}", status: 200 }
+    - { agent: "{{ openclaw.phone.frontdesk }}", status: [403, 404] }
+  loop_control: { label: "{{ item.agent }}" }
+  no_log: true
+
+# Reason: agents look up current library docs through remote MCP servers. Probing needs the state dir to
+# itself, so it runs in a throwaway container of the gateway's image with only that server configured
+- name: The gateway has each remote MCP server
+  ansible.builtin.command: docker exec openclaw-gateway-1 node dist/index.js config get mcp.servers --json
+  register: mcp_servers
+  changed_when: false
+  failed_when: (mcp_servers.stdout | from_json).keys() | list | sort != openclaw.mcp.keys() | list | sort
+
+- name: Each remote MCP server answers with its tools
+  vars:
+    server: { url: "{{ item.value }}", transport: streamable-http }
+  ansible.builtin.command:
+    argv: [docker, run, --rm, -e, OPENCLAW_STATE_DIR=/tmp/probe, --entrypoint, sh, "{{ openclaw.image }}", -c,
+           'node dist/index.js mcp set "$0" "$1" >/dev/null && node dist/index.js mcp probe "$0" --json',
+           "{{ item.key }}", "{{ server | to_json }}"]
+  loop: "{{ openclaw.mcp | dict2items }}"
+  loop_control: { label: "{{ item.key }}" }
+  register: mcp_probe
+  changed_when: false
+  failed_when: mcp_probe.rc != 0 or (mcp_probe.stdout | from_json).servers[item.key].tools | default(0) == 0
+
+# Reason: agents.defaults.models doubles as the allowlist for model overrides, so a session asking for any
+# configured model by name must find it there
+- name: Read the models sessions may ask for
+  ansible.builtin.command: docker exec openclaw-gateway-1 node dist/index.js config get agents.defaults.models --json
+  register: allowed_models
+  changed_when: false
+
+- name: Every configured model is allowed
+  ansible.builtin.assert:
+    that: >-
+      [openclaw.cloud_model, 'ollama/' ~ openclaw.model, openclaw.phone.model]
+      | difference(allowed_models.stdout | from_json | list) | length == 0
+    fail_msg: "allowed: {{ allowed_models.stdout | from_json | list }}"
+    quiet: true

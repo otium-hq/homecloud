@@ -1,0 +1,30 @@
+# One agent signs in, sets its display name and signs out, so no device lingers on the account.
+- name: "{{ agent.key }} signs in to set its name"
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ matrix.port }}/_matrix/client/v3/login"
+    method: POST
+    body_format: json
+    body:
+      type: m.login.password
+      identifier: { type: m.id.user, user: "{{ agent.key }}" }
+      password: "{{ lookup('env', 'MATRIX_' ~ agent.key | upper ~ '_PASSWORD') }}"
+      initial_device_display_name: playbook-name
+  register: name_login
+  no_log: true
+
+- name: "{{ agent.key }} takes the name {{ agent.value }}"
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ matrix.port }}/_matrix/client/v3/profile/{{ ('@' ~ agent.key ~ ':' ~ domain) | urlencode }}/displayname"
+    method: PUT
+    body_format: json
+    body: { displayname: "{{ agent.value }}" }
+    headers: { Authorization: "Bearer {{ name_login.json.access_token }}" }
+  changed_when: true
+  no_log: true
+
+- name: "{{ agent.key }} signs out"
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ matrix.port }}/_matrix/client/v3/logout"
+    method: POST
+    headers: { Authorization: "Bearer {{ name_login.json.access_token }}" }
+  no_log: true

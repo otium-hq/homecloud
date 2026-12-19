@@ -1,0 +1,55 @@
+- name: Find the hand-built stack
+  ansible.builtin.stat:
+    path: "{{ legacy_compose_root }}/comfyui/docker-compose.yml"
+  register: legacy
+  tags: [comfyui]
+
+- name: Stop the hand-built stack
+  community.docker.docker_compose_v2:
+    project_src: "{{ legacy_compose_root }}/comfyui"
+    state: absent
+  when: legacy.stat.exists
+  tags: [comfyui]
+
+- name: Create the project dir
+  ansible.builtin.file:
+    path: "{{ comfyui.dir }}"
+    state: directory
+    mode: "0755"
+  tags: [comfyui]
+
+- name: Move the storage over
+  # Reason: storage/ holds the models and custom nodes (23 GB), so it moves rather than re-downloads
+  ansible.builtin.command: mv {{ legacy_compose_root }}/comfyui/storage {{ comfyui.dir }}/storage
+  args:
+    creates: "{{ comfyui.dir }}/storage"
+  tags: [comfyui]
+
+- name: Write the compose project
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: "{{ comfyui.dir }}/compose.yml"
+    mode: "0644"
+  tags: [comfyui]
+
+- name: Start ComfyUI
+  community.docker.docker_compose_v2:
+    project_src: "{{ comfyui.dir }}"
+    files: [compose.yml]
+    project_name: comfyui
+  tags: [comfyui]
+
+- name: ComfyUI answers
+  ansible.builtin.uri:
+    url: http://127.0.0.1:{{ comfyui.port }}/system_stats
+  register: stats
+  until: stats.status == 200
+  retries: 60
+  delay: 5
+  tags: [comfyui]
+
+- name: Delete the hand-built stack
+  ansible.builtin.file:
+    path: "{{ legacy_compose_root }}/comfyui"
+    state: absent
+  tags: [comfyui]

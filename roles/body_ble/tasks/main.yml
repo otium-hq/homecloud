@@ -1,0 +1,58 @@
+- name: Create the project dir
+  ansible.builtin.file:
+    path: "{{ body_ble.dir }}"
+    state: directory
+    mode: "0755"
+  tags: [body_ble]
+
+- name: Create the state dir
+  ansible.builtin.file:
+    path: "{{ body_ble.dir }}/data"
+    state: directory
+    mode: "0755"
+  tags: [body_ble]
+
+- name: Write the compose project
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: "{{ body_ble.dir }}/compose.yml"
+    mode: "0644"
+  notify: Restart body-ble client
+  tags: [body_ble]
+
+- name: Write the client config
+  ansible.builtin.template:
+    src: config.yml.j2
+    dest: "{{ body_ble.dir }}/config.yml"
+    mode: "0644"
+  notify: Restart body-ble client
+  tags: [body_ble]
+
+- name: Write the client environment
+  ansible.builtin.template:
+    src: body-ble.env.j2
+    dest: "{{ body_ble.dir }}/body-ble.env"
+    mode: "0600"
+  no_log: true
+  notify: Restart body-ble client
+  tags: [body_ble]
+
+- name: Start the body-ble client
+  community.docker.docker_compose_v2:
+    project_src: "{{ body_ble.dir }}"
+    files: [compose.yml]
+    project_name: body-ble
+    wait: true
+    wait_timeout: 60
+  tags: [body_ble]
+
+- name: Flush handlers before verifying
+  ansible.builtin.meta: flush_handlers
+  tags: [body_ble]
+
+- name: The client is running
+  ansible.builtin.command: docker compose -p body-ble ps --status running --services
+  register: body_ble_ps
+  changed_when: false
+  failed_when: "'client' not in body_ble_ps.stdout_lines"
+  tags: [body_ble]

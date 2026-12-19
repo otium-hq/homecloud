@@ -1,0 +1,37 @@
+# Managed by playbooks/roles/media.
+services:
+  jellyfin:
+    image: {{ media.apps.jellyfin.image }}
+    restart: unless-stopped
+    environment:
+      PUID: "{{ media.uid }}"
+      PGID: "{{ media.uid }}"
+      TZ: "{{ timezone }}"
+      JELLYFIN_PublishedServerUrl: https://jellyfin.{{ domain }}
+    volumes:
+      - ./jellyfin:/config
+      - {{ media.data }}/media:/data/media
+    ports: ["127.0.0.1:{{ media.apps.jellyfin.port }}:8096"]
+  navidrome:
+    image: {{ media.apps.navidrome.image }}
+    restart: unless-stopped
+    user: "{{ media.uid }}:{{ media.uid }}"
+    environment:
+      ND_MUSICFOLDER: /data/media/music
+      ND_BASEURL: ""
+    volumes:
+      - ./navidrome:/data
+      - {{ media.data }}/media/music:/data/media/music:ro
+    ports: ["127.0.0.1:{{ media.apps.navidrome.port }}:4533"]
+  audiobookshelf:
+    image: {{ media.apps.audiobookshelf.image }}
+    restart: unless-stopped
+    user: "{{ media.uid }}:{{ media.uid }}"
+    environment:
+      TZ: "{{ timezone }}"
+    volumes:
+      - ./audiobookshelf/config:/config
+      - ./audiobookshelf/metadata:/metadata
+      - {{ media.data }}/media/audiobooks:/audiobooks
+      - {{ media.data }}/media/books:/books
+    ports: ["127.0.0.1:{{ media.apps.audiobookshelf.port }}:80"]

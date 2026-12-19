@@ -1,0 +1,31 @@
+# Managed by playbooks/roles/life. First matching section wins; no match means no access.
+# Reason: the agent books for the owner, so it gets the owner's calendars and nothing else
+[agent-home]
+user: {{ life.agent }}
+collection: {{ matrix.owner }}
+permissions: R
+
+[agent-calendars]
+user: {{ life.agent }}
+collection: {{ matrix.owner }}/[^/]+
+permissions: rw
+
+[agent-elsewhere]
+user: {{ life.agent }}
+collection: .*
+permissions:
+
+[root]
+user: .+
+collection:
+permissions: R
+
+[home]
+user: .+
+collection: {user}
+permissions: RW
+
+[collections]
+user: .+
+collection: {user}/[^/]+
+permissions: rw

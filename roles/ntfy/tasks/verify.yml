@@ -1,0 +1,45 @@
+# Push answers under the house's name, is private, and still lets a homeserver push to UnifiedPush topics.
+- name: ntfy answers through Caddy
+  ansible.builtin.uri:
+    url: "https://ntfy.{{ domain }}/v1/health"
+    return_content: true
+  register: ntfy_health
+  # Reason: a new site's first request waits for Caddy to fetch its certificate
+  until: ntfy_health.status == 200
+  retries: 12
+  delay: 5
+  failed_when: not (ntfy_health.json.healthy | default(false))
+  delegate_to: localhost
+  become: false
+
+- name: Strangers can't publish to an ordinary topic
+  ansible.builtin.uri:
+    url: "https://ntfy.{{ domain }}/otium-check"
+    method: POST
+    body: check
+    status_code: 403
+  delegate_to: localhost
+  become: false
+
+# Reason: Synapse pushes through ntfy's Matrix gateway with no login, and the phone reads with none;
+# the topic name is the capability, so up* is open while every other topic stays denied
+- name: The Matrix push gateway delivers to a UnifiedPush topic
+  ansible.builtin.uri:
+    url: "https://ntfy.{{ domain }}/_matrix/push/v1/notify"
+    method: POST
+    body_format: json
+    body: { notification: { devices: [{ pushkey: "https://ntfy.{{ domain }}/upOtiumCheck?up=1" }] } }
+    return_content: true
+  register: ntfy_matrix
+  failed_when: ntfy_matrix.status != 200 or ntfy_matrix.json.rejected != []
+  delegate_to: localhost
+  become: false
+
+- name: Anyone can read the pushed message back
+  ansible.builtin.uri:
+    url: "https://ntfy.{{ domain }}/upOtiumCheck/json?poll=1&since=1m"
+    return_content: true
+  register: ntfy_poll
+  failed_when: ntfy_poll.status != 200 or 'upOtiumCheck?up=1' not in ntfy_poll.content
+  delegate_to: localhost
+  become: false

@@ -1,0 +1,7 @@
+# Managed by playbooks/roles/garage. Path-style S3 for containers, browsers and phones.
+s3.{{ domain }} {
+	reverse_proxy 127.0.0.1:{{ garage.s3_port }} {
+		# Reason: S3 signatures cover the Host header, so it must reach Garage unchanged
+		header_up Host {host}
+	}
+}

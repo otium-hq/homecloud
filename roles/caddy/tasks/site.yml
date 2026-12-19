@@ -1,0 +1,14 @@
+# Usage: include_role caddy, tasks_from site, with vars site (file name) and site_src (template path).
+- name: Write the {{ site }} routes
+  ansible.builtin.template:
+    src: "{{ site_src }}"
+    dest: /etc/caddy/sites/{{ site }}.caddy
+    mode: "0644"
+  notify: Reload caddy
+
+- name: Validate the Caddyfile
+  ansible.builtin.command: caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+  changed_when: false
+
+- name: Apply route changes before verifying
+  ansible.builtin.meta: flush_handlers

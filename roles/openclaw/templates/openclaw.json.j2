@@ -1,0 +1,222 @@
+{
+  "gateway": {
+    "mode": "local",
+    "bind": "loopback",
+    "port": 18789,
+    "auth": { "mode": "token" },
+    "trustedProxies": ["127.0.0.1"],
+    "controlUi": { "allowedOrigins": ["https://openclaw.{{ domain }}"] },
+    "http": { "endpoints": { "chatCompletions": { "enabled": true } } }
+  },
+  "models": {
+    "providers": {
+      "ollama": {
+        "baseUrl": "http://127.0.0.1:{{ ollama.port }}",
+        "api": "ollama",
+        "apiKey": "ollama-local",
+        "timeoutSeconds": 300,
+        "models": [{ "id": "{{ openclaw.model }}", "name": "{{ openclaw.model }}", "input": ["text", "image"] }]
+      },
+      "deepseek": {
+        "apiKey": { "source": "file", "provider": "agentkeys", "id": "/deepseek" },
+{# Reason: cap the runtime context so long sessions compact sooner instead of resending ~200k tokens each turn #}
+        "models": [{ "id": "deepseek-flash", "name": "DeepSeek Flash", "contextTokens": {{ openclaw.context_tokens }} }]
+      }
+    }
+  },
+  "agents": {
+    "ownership": "explicit",
+    "defaults": {
+      "systemAgent": { "agentId": "assistant" },
+      "skipBootstrap": true,
+      "model": { "primary": "{{ openclaw.cloud_model }}", "fallbacks": ["ollama/{{ openclaw.model }}"] },
+      "mediaModels": { "image": { "primary": "comfy/workflow" } },
+{# Reason: this map is also the allowlist for model overrides, so every configured model must be listed #}
+      "models": {
+        "{{ openclaw.cloud_model }}": {},
+        "ollama/{{ openclaw.model }}": { "params": { "thinking": "{{ openclaw.thinking }}" } }
+      }
+    },
+    "entries": {
+{% for id in openclaw.agents %}
+      "{{ id }}": {
+        "workspace": "~/.openclaw/workspace-{{ id }}",
+        "identity": { "name": "{{ openclaw.names[id] }}", "emoji": "{{ openclaw.emojis[id] }}", "avatar": "https://assets.{{ domain }}/avatars/light/{{ id }}.svg" },
+        "tts": { "providers": { "openai": { "speakerVoice": "{{ openclaw.voices[id] }}" } } }
+{%- if id == 'assistant' %},
+        "subagents": { "allowAgents": {{ openclaw.agents | reject('equalto', 'assistant') | list | to_json }} }
+{%- elif id == 'engineer' %},
+        "tools": { "exec": { "host": "node", "node": "{{ openclaw.laptop_node }}" } }
+{%- endif %}
+
+      },
+{% endfor %}
+{# Reason: deny always wins in tool policy, so a caller has nothing to talk the front desk into #}
+      "{{ openclaw.phone.frontdesk }}": {
+        "workspace": "~/.openclaw/workspace-{{ openclaw.phone.frontdesk }}",
+        "identity": { "name": "{{ openclaw.names[openclaw.phone.frontdesk] }}", "emoji": "{{ openclaw.emojis[openclaw.phone.frontdesk] }}", "avatar": "https://assets.{{ domain }}/avatars/light/{{ openclaw.phone.frontdesk }}.svg" },
+        "tools": { "deny": ["*"] }
+      }
+    }
+  },
+  "mcp": {
+    "servers": {
+{% for name, url in openclaw.mcp.items() %}
+      "{{ name }}": { "url": "{{ url }}", "transport": "streamable-http" }{{ "," if not loop.last }}
+{% endfor %}
+    }
+  },
+  "secrets": {
+    "providers": {
+      "agentkeys": { "source": "file", "path": "~/.openclaw/secrets.json", "mode": "json" }
+    }
+  },
+  "skills": {
+    "entries": {
+      "wger": {
+        "apiKey": { "source": "file", "provider": "agentkeys", "id": "/wger" },
+        "env": { "WGER_URL": "https://wger.{{ domain }}" }
+      },
+      "open-wearables": {
+        "apiKey": { "source": "file", "provider": "agentkeys", "id": "/openWearables" },
+        "env": { "OPEN_WEARABLES_URL": "https://wearables.{{ domain }}" }
+      },
+      "paperless": {
+        "apiKey": { "source": "file", "provider": "agentkeys", "id": "/life" },
+        "env": {
+          "PAPERLESS_URL": "http://127.0.0.1:{{ life.paperless.port }}",
+          "PAPERLESS_USER": "{{ life.agent }}"
+        }
+      },
+      "calendar": {
+        "apiKey": { "source": "file", "provider": "agentkeys", "id": "/life" },
+        "env": {
+          "CALDAV_URL": "http://127.0.0.1:{{ life.radicale.port }}/{{ matrix.owner }}/{{ life.radicale.calendar }}/",
+          "CALDAV_USER": "{{ life.agent }}",
+          "CALENDAR_TZ": "{{ timezone }}"
+        }
+      },
+      "concerts": {
+        "apiKey": { "source": "file", "provider": "agentkeys", "id": "/life" },
+        "env": {
+          "CALDAV_URL": "http://127.0.0.1:{{ life.radicale.port }}/{{ matrix.owner }}/{{ life.radicale.calendar }}/",
+          "CALDAV_USER": "{{ life.agent }}",
+          "CALENDAR_TZ": "{{ timezone }}"
+        }
+      },
+{# Reason: the gateway is on the host network, so assistant reaches each media app's loopback port without Caddy's login #}
+{% for app in openclaw.skills.assistant if app in acquire.apps %}
+      "{{ app }}": {
+        "apiKey": { "source": "file", "provider": "agentkeys", "id": "/{{ app }}" },
+        "env": { "{{ app | upper }}_URL": "http://127.0.0.1:{{ acquire.apps[app].port }}" }
+      }{{ "," if not loop.last }}
+{% endfor %}
+    }
+  },
+  "plugins": {
+    "entries": {
+      "matrix": { "enabled": true },
+{# Reason: calls hear through the local WhisperLiveKit, which speaks Deepgram's /listen and ignores the key;
+   the provider refuses to start without one #}
+      "voice-call": {
+        "enabled": true,
+        "config": {
+          "provider": "twilio",
+          "agentId": "{{ openclaw.phone.frontdesk }}",
+          "responseModel": "{{ openclaw.phone.model }}",
+          "fromNumber": "{{ lookup('env', 'TWILIO_PHONE_NUMBER') }}",
+          "toNumber": "{{ openclaw.phone.owner }}",
+          "twilio": {
+            "accountSid": "{{ lookup('env', 'TWILIO_ACCOUNT_SID') }}",
+            "authToken": { "source": "file", "provider": "agentkeys", "id": "/twilio" }
+          },
+          "serve": { "port": {{ openclaw.phone.port }}, "path": "/voice/webhook" },
+          "publicUrl": "https://openclaw.{{ domain }}/voice/webhook",
+          "webhookSecurity": { "allowedHosts": ["openclaw.{{ domain }}"], "trustedProxyIPs": ["127.0.0.1"] },
+          "inboundPolicy": "open",
+          "inboundGreeting": "Hi, this is {{ openclaw.names[openclaw.phone.frontdesk] }}, an AI assistant answering this line. Who's calling, and what's it about?",
+          "outbound": { "defaultMode": "conversation" },
+{# Reason: inbound reports land in the assistant's chat with the owner, so screened calls show up where the owner reads #}
+          "reports": { "enabled": true, "inboundSessionKey": "agent:{{ openclaw.phone.agent }}:matrix:channel:@{{ matrix.owner }}:{{ domain }}" },
+          "streaming": {
+            "enabled": true,
+            "provider": "deepgram",
+            "providers": {
+              "deepgram": { "apiKey": "local", "baseUrl": "ws://127.0.0.1:{{ speech.calls.port }}/v1", "model": "nova-3", "language": "en" }
+            }
+          },
+          "tts": { "providers": { "openai": { "speakerVoice": "{{ openclaw.voices[openclaw.phone.agent] }}" } } }
+        }
+      },
+      "comfy": {
+        "enabled": true,
+        "config": {
+          "mode": "local",
+          "baseUrl": "http://127.0.0.1:{{ comfyui.port }}",
+{# Reason: node ids point into files/comfy-image.json: 2 is the prompt, 5 the sampler, 7 the saved image #}
+          "image": {
+            "workflow": {{ lookup('file', role_path ~ '/files/comfy-image.json') | from_json | to_json }},
+            "promptNodeId": "2",
+            "seedNodeId": "5",
+            "outputNodeId": "7"
+          }
+        }
+      }
+    }
+  },
+  "channels": {
+    "matrix": {
+      "enabled": true,
+      "homeserver": "http://127.0.0.1:{{ matrix.port }}",
+      "network": { "dangerouslyAllowPrivateNetwork": true },
+      "encryption": false,
+      "dm": { "policy": "allowlist", "allowFrom": ["@{{ matrix.owner }}:{{ domain }}"] },
+      "defaultAccount": "{{ openclaw.agents[0] }}",
+      "accounts": {
+{% for id in openclaw.agents %}
+        "{{ id }}": {
+          "userId": "@{{ id }}:{{ domain }}",
+          "password": { "source": "file", "provider": "agentkeys", "id": "/matrix/{{ id }}" },
+          "deviceName": "OpenClaw"
+        }{{ "," if not loop.last }}
+{% endfor %}
+      }
+    }
+  },
+  "bindings": [
+{% for id in openclaw.agents %}
+    { "agentId": "{{ id }}", "match": { "channel": "matrix", "accountId": "{{ id }}" } }{{ "," if not loop.last }}
+{% endfor %}
+  ],
+{# Reason: Kokoro answers only mp3/flac/wav/pcm; Matrix still sends mp3 as a voice message.
+   Model overrides stay off: each agent's voice is set here, and the directive hint makes the model
+   repeat its spoken line in the text reply #}
+  "tts": {
+    "auto": "inbound",
+    "modelOverrides": { "enabled": false },
+    "provider": "openai",
+    "providers": {
+      "openai": {
+        "apiKey": "local",
+        "baseUrl": "http://127.0.0.1:{{ speech.port }}/v1",
+        "model": "{{ speech.tts_model }}",
+        "responseFormat": "mp3"
+      }
+    }
+  },
+  "tools": {
+    "exec": { "mode": "full" },
+    "media": {
+      "audio": { "enabled": true },
+{# Reason: a CLI entry reaches the tower's Whisper with no fake OpenAI auth profile #}
+      "models": [{
+        "type": "cli",
+        "command": "curl",
+        "args": ["-sS", "-F", "file=@{{ '{{' }}AttachmentPath{{ '}}' }}", "-F", "model={{ speech.stt_model }}", "-F", "response_format=text",
+                 "http://127.0.0.1:{{ speech.port }}/v1/audio/transcriptions"],
+        "timeoutSeconds": 120,
+        "capabilities": ["audio"]
+      }]
+    }
+  }
+}

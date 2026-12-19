@@ -1,0 +1,106 @@
+# The agent gets its own Paperless login, and a workflow hands it every new document.
+# Reason: owned documents are private to their owner, so each one names the owner and lets the agent view and edit it
+- name: Look up the owner and the agent in Paperless
+  ansible.builtin.uri:
+    url: "{{ paperless_api }}/users/?username__iexact={{ item }}"
+    url_username: "{{ matrix.owner }}"
+    url_password: "{{ lookup('env', 'LIFE_OWNER_PASSWORD') }}"
+    force_basic_auth: true
+  loop: ["{{ matrix.owner }}", "{{ life.agent }}"]
+  register: paperless_users
+  no_log: true
+
+- name: Create the agent's Paperless login
+  ansible.builtin.uri:
+    url: "{{ paperless_api }}/users/"
+    method: POST
+    body_format: json
+    body:
+      username: "{{ life.agent }}"
+      password: "{{ lookup('env', 'LIFE_AGENT_PASSWORD') }}"
+      user_permissions: "{{ paperless_agent_permissions }}"
+    status_code: 201
+    url_username: "{{ matrix.owner }}"
+    url_password: "{{ lookup('env', 'LIFE_OWNER_PASSWORD') }}"
+    force_basic_auth: true
+  when: paperless_users.results[1].json.count == 0
+  register: agent_created
+  changed_when: true
+  no_log: true
+
+- name: Find the agent's user id
+  ansible.builtin.set_fact:
+    paperless_agent: "{{ agent_created.json if agent_created is not skipped else paperless_users.results[1].json.results[0] }}"
+    paperless_owner_id: "{{ paperless_users.results[0].json.results[0].id }}"
+  no_log: true
+
+- name: Keep the agent's permissions to documents and their labels
+  ansible.builtin.uri:
+    url: "{{ paperless_api }}/users/{{ paperless_agent.id }}/"
+    method: PATCH
+    body_format: json
+    body: { user_permissions: "{{ paperless_agent_permissions }}" }
+    url_username: "{{ matrix.owner }}"
+    url_password: "{{ lookup('env', 'LIFE_OWNER_PASSWORD') }}"
+    force_basic_auth: true
+  when: paperless_agent.user_permissions | sort != paperless_agent_permissions | sort
+  changed_when: true
+  no_log: true
+
+# Reason: a rotated secret shows up as a refused login
+- name: Try the agent's login
+  ansible.builtin.uri:
+    url: "{{ paperless_api }}/profile/"
+    status_code: [200, 401, 403]
+    url_username: "{{ life.agent }}"
+    url_password: "{{ lookup('env', 'LIFE_AGENT_PASSWORD') }}"
+    force_basic_auth: true
+  register: agent_login
+  no_log: true
+
+- name: Give the agent its current password
+  ansible.builtin.uri:
+    url: "{{ paperless_api }}/users/{{ paperless_agent.id }}/"
+    method: PATCH
+    body_format: json
+    body: { password: "{{ lookup('env', 'LIFE_AGENT_PASSWORD') }}" }
+    url_username: "{{ matrix.owner }}"
+    url_password: "{{ lookup('env', 'LIFE_OWNER_PASSWORD') }}"
+    force_basic_auth: true
+  when: agent_login.status != 200
+  changed_when: true
+  no_log: true
+
+- name: Look for the sharing workflow
+  ansible.builtin.uri:
+    url: "{{ paperless_api }}/workflows/"
+    url_username: "{{ matrix.owner }}"
+    url_password: "{{ lookup('env', 'LIFE_OWNER_PASSWORD') }}"
+    force_basic_auth: true
+  register: workflows
+  no_log: true
+
+- name: Share every new document with the agent
+  ansible.builtin.uri:
+    url: "{{ paperless_api }}/workflows/"
+    method: POST
+    body_format: json
+    body:
+      name: "{{ paperless_workflow }}"
+      order: 0
+      enabled: true
+      # Reason: type 2 is "document added", after any source (folder, API, mail) has filed it
+      triggers: [{ type: 2, matching_algorithm: 0 }]
+      # Reason: type 1 is "assignment"
+      actions:
+        - type: 1
+          assign_owner: "{{ paperless_owner_id | int }}"
+          assign_view_users: ["{{ paperless_agent.id | int }}"]
+          assign_change_users: ["{{ paperless_agent.id | int }}"]
+    status_code: 201
+    url_username: "{{ matrix.owner }}"
+    url_password: "{{ lookup('env', 'LIFE_OWNER_PASSWORD') }}"
+    force_basic_auth: true
+  when: paperless_workflow not in workflows.json.results | map(attribute='name')
+  changed_when: true
+  no_log: true

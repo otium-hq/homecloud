@@ -1,0 +1,73 @@
+- name: The client API answers on matrix.{{ domain }}
+  ansible.builtin.uri:
+    url: "https://matrix.{{ domain }}/_matrix/client/versions"
+  register: versions
+  until: versions.status not in [-1, 502]
+  retries: 30
+  delay: 5
+  delegate_to: localhost
+  become: false
+
+- name: Clients find the homeserver from the {{ domain }} address
+  ansible.builtin.uri:
+    url: "https://{{ domain }}/.well-known/matrix/client"
+    return_content: true
+  register: well_known
+  failed_when: >-
+    well_known.json['m.homeserver'].base_url != 'https://matrix.' ~ domain
+    or not well_known.json['io.element.e2ee'].force_disable
+  delegate_to: localhost
+  become: false
+
+- name: Federation is not reachable
+  ansible.builtin.uri:
+    url: "https://matrix.{{ domain }}/_matrix/federation/v1/version"
+    status_code: 404
+  delegate_to: localhost
+  become: false
+
+- name: Registration is closed
+  ansible.builtin.uri:
+    url: "https://matrix.{{ domain }}/_matrix/client/v3/register"
+    method: POST
+    body_format: json
+    body: { username: playbook-probe, password: playbook-probe-password, auth: { type: m.login.dummy } }
+    status_code: 403
+  delegate_to: localhost
+  become: false
+
+- name: Element is served and points at the homeserver
+  ansible.builtin.uri:
+    url: "https://element.{{ domain }}/config.json"
+    return_content: true
+  register: element_cfg
+  failed_when: element_cfg.json.default_server_config['m.homeserver'].server_name != domain
+  delegate_to: localhost
+  become: false
+
+- name: Each account logs in with its secret password
+  ansible.builtin.include_tasks:
+    file: login.yml
+    apply: { tags: [matrix] }
+  loop: "{{ [matrix.owner] + openclaw.agents + matrix.bots }}"
+  loop_control:
+    loop_var: account
+
+- name: Each agent shows its name in Matrix
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ matrix.port }}/_matrix/client/v3/profile/{{ ('@' ~ item.key ~ ':' ~ domain) | urlencode }}/displayname"
+  loop: "{{ openclaw.names | dict2items | selectattr('key', 'in', openclaw.agents) }}"
+  loop_control: { label: "{{ item.key }}" }
+  register: shown
+  failed_when: shown.json.displayname | default('') != item.value
+  tags: [matrix]
+
+
+- name: Each agent shows its avatar in Matrix
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ matrix.port }}/_matrix/client/v3/profile/{{ ('@' ~ item ~ ':' ~ domain) | urlencode }}/avatar_url"
+  loop: "{{ openclaw.agents }}"
+  loop_control: { label: "{{ item }}" }
+  register: avatar_shown
+  failed_when: avatar_shown.json.avatar_url | default('') is not match('^mxc://')
+  tags: [matrix]

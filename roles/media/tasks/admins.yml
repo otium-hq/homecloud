@@ -1,0 +1,69 @@
+# First run only: claim each app's admin before anyone else can, through its own setup API.
+# Reason: the setup wizards are public until an admin exists
+- name: Read each app's first-run state
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ item.port }}{{ item.path }}"
+    return_content: true
+  loop:
+    - { app: jellyfin, port: "{{ media.apps.jellyfin.port }}", path: /System/Info/Public }
+    - { app: navidrome, port: "{{ media.apps.navidrome.port }}", path: /app/ }
+    - { app: audiobookshelf, port: "{{ media.apps.audiobookshelf.port }}", path: /status }
+  loop_control: { label: "{{ item.app }}" }
+  register: first_run
+  tags: [media]
+
+- name: Jellyfin runs its setup wizard
+  vars:
+    jf: "http://127.0.0.1:{{ media.apps.jellyfin.port }}/Startup"
+  when: not first_run.results[0].json.StartupWizardCompleted
+  block:
+    - name: Jellyfin sets its language
+      ansible.builtin.uri:
+        url: "{{ jf }}/Configuration"
+        method: POST
+        body_format: json
+        body: { UICulture: en-US, MetadataCountryCode: US, PreferredMetadataLanguage: en }
+        status_code: [200, 204]
+
+    # Reason: the wizard creates its first user on this GET; the POST then names it
+    - name: Jellyfin readies its first user
+      ansible.builtin.uri:
+        url: "{{ jf }}/User"
+
+    - name: Jellyfin creates the owner as admin
+      ansible.builtin.uri:
+        url: "{{ jf }}/User"
+        method: POST
+        body_format: json
+        body: { Name: "{{ matrix.owner }}", Password: "{{ lookup('env', 'MEDIA_OWNER_PASSWORD') }}" }
+        status_code: [200, 204]
+      no_log: true
+
+    - name: Jellyfin finishes the wizard
+      ansible.builtin.uri:
+        url: "{{ jf }}/Complete"
+        method: POST
+        status_code: [200, 204]
+  tags: [media]
+
+- name: Navidrome creates the owner as admin
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ media.apps.navidrome.port }}/auth/createAdmin"
+    method: POST
+    body_format: json
+    body: { username: "{{ matrix.owner }}", password: "{{ lookup('env', 'MEDIA_OWNER_PASSWORD') }}" }
+  when: first_run.results[1].content is search('firstTime\\W+true')
+  no_log: true
+  changed_when: true
+  tags: [media]
+
+- name: Audiobookshelf creates the owner as admin
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ media.apps.audiobookshelf.port }}/init"
+    method: POST
+    body_format: json
+    body: { newRoot: { username: "{{ matrix.owner }}", password: "{{ lookup('env', 'MEDIA_OWNER_PASSWORD') }}" } }
+  when: not first_run.results[2].json.isInit
+  no_log: true
+  changed_when: true
+  tags: [media]

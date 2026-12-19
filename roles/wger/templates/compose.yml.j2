@@ -1,0 +1,96 @@
+# Managed by playbooks/roles/wger. Shaped after github.com/wger-project/docker, with host Caddy in place of nginx.
+services:
+  web:
+    image: {{ wger.image }}
+    env_file: wger.env
+    volumes:
+      - ./static:/home/wger/static
+      - ./media:/home/wger/media
+    ports: ["127.0.0.1:{{ wger.port }}:8000"]
+    depends_on:
+      db: { condition: service_healthy }
+      cache: { condition: service_healthy }
+    stop_grace_period: 60s
+    healthcheck:
+      test: [CMD, wget, --no-verbose, --tries=1, -O, /dev/null, "http://localhost:8000/api/v2/version/"]
+      interval: 10s
+      timeout: 5s
+      start_period: 300s
+      retries: 5
+    restart: unless-stopped
+
+  celery_worker:
+    image: {{ wger.image }}
+    command: /start-worker
+    env_file: wger.env
+    volumes:
+      - ./static:/home/wger/static:ro
+      - ./media:/home/wger/media
+    depends_on:
+      web: { condition: service_healthy }
+    healthcheck:
+      test: [CMD, celery, -A, wger, inspect, ping]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 5
+    restart: unless-stopped
+
+  celery_beat:
+    image: {{ wger.image }}
+    command: /start-beat
+    env_file: wger.env
+    volumes:
+      - celery-beat:/home/wger/beat/
+    depends_on:
+      celery_worker: { condition: service_healthy }
+    restart: unless-stopped
+
+  powersync:
+    # Offline sync for the wger mobile app
+    image: {{ wger.powersync_image }}
+    command: [start, -r, unified]
+    env_file: wger.env
+    environment:
+      POWERSYNC_CONFIG_PATH: /config/powersync.yaml
+      PS_JWKS_URL: http://web:8000/api/v2/powersync-keys
+    volumes:
+      - ./powersync:/config:ro
+    ports: ["127.0.0.1:{{ wger.powersync_port }}:8080"]
+    depends_on:
+      db: { condition: service_healthy }
+      web: { condition: service_healthy }
+    restart: unless-stopped
+
+  db:
+    image: {{ wger.postgres_image }}
+    env_file: wger.env
+    # Reason: logical WAL lets PowerSync replicate from the wger database
+    command: [postgres, -c, wal_level=logical, -c, shared_buffers=256MB, -c, effective_cache_size=768MB, -c, work_mem=8MB, -c, random_page_cost=1.1, -c, max_connections=30]
+    shm_size: 256mb
+    volumes:
+      - postgres-data:/var/lib/postgresql/data/
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -h localhost -U "$$POSTGRES_USER"']
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 5
+    restart: unless-stopped
+
+  cache:
+    image: {{ wger.redis_image }}
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: redis-cli ping
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  redis-data:
+  celery-beat:

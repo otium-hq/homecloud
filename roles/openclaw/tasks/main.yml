@@ -1,0 +1,196 @@
+- name: Install the pinned Ollama
+  ansible.builtin.shell: >-
+    ollama -v 2>/dev/null | grep -q ' {{ ollama.version }}$'
+    || { curl -fsSL https://ollama.com/install.sh | OLLAMA_VERSION={{ ollama.version }} sh >/dev/null && echo installed; }
+  register: ollama_install
+  changed_when: "'installed' in ollama_install.stdout"
+  tags: [openclaw]
+
+- name: Keep Ollama on loopback
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/ollama.service.d/override.conf
+    content: |
+      [Service]
+      Environment="OLLAMA_HOST=127.0.0.1:{{ ollama.port }}"
+    mode: "0644"
+  register: ollama_unit
+  tags: [openclaw]
+
+- name: Restart Ollama on changes
+  ansible.builtin.systemd_service:
+    name: ollama
+    state: restarted
+    daemon_reload: true
+  when: ollama_install.changed or ollama_unit.changed
+  tags: [openclaw]
+
+- name: Wait for Ollama
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ ollama.port }}"
+  tags: [openclaw]
+
+- name: Pull the default model
+  ansible.builtin.shell: ollama list | grep -q '^{{ openclaw.model }} ' || { ollama pull {{ openclaw.model }} >/dev/null && echo pulled; }
+  environment:
+    OLLAMA_HOST: "127.0.0.1:{{ ollama.port }}"
+  register: pull
+  changed_when: "'pulled' in pull.stdout"
+  tags: [openclaw]
+
+- name: Create the state dirs
+  ansible.builtin.file:
+    path: "{{ openclaw.dir }}/state/workspace-{{ item }}"
+    state: directory
+    # Reason: the image runs as node (uid 1000)
+    owner: "1000"
+    group: "1000"
+    mode: "0700"
+  loop: "{{ openclaw.agents + [openclaw.phone.frontdesk] }}"
+  tags: [openclaw]
+
+- name: Ship each agent's workspace from the agents repo
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../agents/workspaces/{{ item }}/"
+    dest: "{{ openclaw.dir }}/state/workspace-{{ item }}/"
+    owner: "1000"
+    group: "1000"
+    mode: "0600"
+  loop: "{{ openclaw.agents + [openclaw.phone.frontdesk] }}"
+  notify: Restart openclaw
+  tags: [openclaw]
+
+- name: Seed USER.md from the owner's local config
+  # Reason: personal, so it lives outside git; seeded once because the agent keeps it current
+  ansible.builtin.copy:
+    src: ~/.config/otium/USER.md
+    dest: "{{ openclaw.dir }}/state/workspace-assistant/USER.md"
+    owner: "1000"
+    group: "1000"
+    mode: "0600"
+    force: false
+  tags: [openclaw]
+
+- name: Find which agents have greeted the owner
+  ansible.builtin.stat:
+    path: "{{ openclaw.dir }}/greeted-{{ item }}"
+  loop: "{{ openclaw.agents }}"
+  register: greeted
+  tags: [openclaw]
+
+- name: Seed the opener for agents that haven't greeted yet
+  # Reason: OpenClaw marks a workspace set up for good if it first sees it without BOOTSTRAP.md,
+  # so the opener has to land before the gateway looks at the workspace
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../agents/bootstrap/{{ item.item }}.md"
+    dest: "{{ openclaw.dir }}/state/workspace-{{ item.item }}/BOOTSTRAP.md"
+    owner: "1000"
+    group: "1000"
+    mode: "0600"
+  loop: "{{ greeted.results | rejectattr('stat.exists') | list }}"
+  loop_control: { label: "{{ item.item }}" }
+  tags: [openclaw]
+
+# Reason: while BOOTSTRAP.md exists every new session opens with the interview, voice included
+- name: Retire the opener for agents that have greeted
+  ansible.builtin.file:
+    path: "{{ openclaw.dir }}/state/workspace-{{ item.item }}/BOOTSTRAP.md"
+    state: absent
+  loop: "{{ greeted.results | selectattr('stat.exists') | list }}"
+  loop_control: { label: "{{ item.item }}" }
+  tags: [openclaw]
+
+- name: Install the gateway plugins
+  ansible.builtin.include_tasks:
+    file: plugins.yml
+    apply: { tags: [openclaw] }
+  tags: [openclaw]
+
+- name: Write the gateway config
+  ansible.builtin.template:
+    src: openclaw.json.j2
+    dest: "{{ openclaw.dir }}/state/openclaw.json"
+    owner: "1000"
+    group: "1000"
+    mode: "0600"
+    # Reason: checks the rendered file in a throwaway state dir, so a live gateway's lock doesn't block it
+    validate: >-
+      docker run --rm --user root -v %s:/tmp/openclaw.json:ro
+      -e OPENCLAW_STATE_DIR=/tmp/state -e OPENCLAW_CONFIG_PATH=/tmp/openclaw.json
+      {{ openclaw.image }} node dist/index.js config validate
+  notify: Restart openclaw
+  tags: [openclaw]
+
+- name: Write the compose project
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: "{{ openclaw.dir }}/compose.yml"
+    mode: "0644"
+  tags: [openclaw]
+
+- name: Write the gateway secrets
+  ansible.builtin.copy:
+    dest: "{{ openclaw.dir }}/.env"
+    content: "OPENCLAW_GATEWAY_TOKEN={{ lookup('env', 'OPENCLAW_GATEWAY_TOKEN') }}\n"
+    mode: "0600"
+  no_log: true
+  tags: [openclaw]
+
+- name: Write the agents' API keys
+  # Reason: a file SecretRef keeps keys out of the gateway env, which every agent's exec would inherit
+  ansible.builtin.template:
+    src: secrets.json.j2
+    dest: "{{ openclaw.dir }}/state/secrets.json"
+    owner: "1000"
+    group: "1000"
+    mode: "0600"
+  no_log: true
+  notify: Restart openclaw
+  tags: [openclaw]
+
+- name: Start the gateway and wait until healthy
+  community.docker.docker_compose_v2:
+    project_src: "{{ openclaw.dir }}"
+    files: [compose.yml]
+    wait: true
+    wait_timeout: 120
+  tags: [openclaw]
+
+- name: Apply config changes before checking
+  ansible.builtin.meta: flush_handlers
+  tags: [openclaw]
+
+- name: All four agents are connected to Matrix
+  ansible.builtin.command: docker exec openclaw-gateway-1 node dist/index.js channels status --channel matrix --probe --json
+  register: mx_status
+  changed_when: false
+  vars:
+    gateway_accounts: "{{ ((mx_status.stdout | from_json).channelAccounts | default({})).matrix | default([]) }}"
+  until: mx_status.rc == 0 and gateway_accounts | selectattr('connected') | map(attribute='accountId') | sort == openclaw.agents | sort
+  retries: 12
+  delay: 10
+  tags: [openclaw]
+
+- name: Check the agents' models
+  ansible.builtin.include_tasks:
+    file: models.yml
+    apply: { tags: [openclaw] }
+  tags: [openclaw]
+
+- name: Each agent greets the owner in Element, once
+  ansible.builtin.include_tasks:
+    file: greet.yml
+    apply: { tags: [openclaw] }
+  tags: [openclaw]
+
+- name: Check skills, voice notes and Home Assistant, set the balance alert and route the phone number
+  ansible.builtin.include_tasks:
+    file: "{{ check }}.yml"
+    apply: { tags: [openclaw] }
+  loop: [skills, voice, ha, balance, phone]
+  loop_control: { loop_var: check }
+  tags: [openclaw]
+
+- name: Include the Caddy routes
+  ansible.builtin.include_tasks: caddy.yml
+  tags: [openclaw]

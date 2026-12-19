@@ -1,0 +1,26 @@
+{#- Bazarr language profile: English subtitles, any audio track. -#}
+{% set profiles = bazarr_live.results[1].json %}
+{% set named = profiles | selectattr('name', 'equalto', acquire.subtitles.language) | list %}
+{% set ids = profiles | map(attribute='profileId') | list %}
+{% set pid = named[0].profileId if named else ((ids | max) + 1 if ids else 1) %}
+{
+  "profileId": {{ pid }},
+  "name": {{ acquire.subtitles.language | to_json }},
+  "tag": null,
+  "cutoff": null,
+  "mustContain": [],
+  "mustNotContain": [],
+  "originalFormat": false,
+  "items": [
+    {
+      "id": 1,
+      "language": {{ acquire.subtitles.code | to_json }},
+      "audioExclude": "False",
+      "audioOnlyInclude": "False",
+      "audio_exclude": "False",
+      "audio_only_include": "False",
+      "hi": "False",
+      "forced": "False"
+    }
+  ]
+}

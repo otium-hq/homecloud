@@ -1,0 +1,10 @@
+# Managed by playbooks/roles/pay.
+services:
+  server:
+    image: {{ pay.image }}
+    restart: unless-stopped
+    env_file: pay.env
+    environment: { ENV: beta }
+    ports: ["127.0.0.1:{{ pay.port }}:8000"]
+    # Reason: the issued cards and each card's last approved ATC live here; losing it declines every card
+    volumes: ["./data:/data"]

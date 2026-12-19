@@ -1,0 +1,30 @@
+# Seeded once; SABnzbd fills in its defaults and owns the file after that.
+[misc]
+host = ::
+port = {{ acquire.apps.sabnzbd.port }}
+api_key = {{ lookup('env', 'SABNZBD_API_KEY') }}
+username = {{ matrix.owner }}
+password = {{ lookup('env', 'MEDIA_OWNER_PASSWORD') }}
+# Reason: SABnzbd refuses hostnames it doesn't know; the arrs reach it as sabnzbd on the compose network
+host_whitelist = sabnzbd.{{ domain }}, sabnzbd
+download_dir = /data/usenet/incomplete
+complete_dir = /data/usenet/complete
+[categories]
+{% for app, a in acquire.apps.items() if a.library is defined %}
+[[{{ a.library }}]]
+name = {{ a.library }}
+dir = {{ a.library }}
+{% endfor %}
+[[books]]
+name = books
+dir = books
+[servers]
+[[newsgroup-ninja]]
+displayname = Newsgroup Ninja
+host = news.newsgroup.ninja
+port = 563
+ssl = 1
+connections = 20
+enable = 1
+username = {{ lookup('env', 'NEWSGROUP_NINJA_USERNAME') }}
+password = {{ lookup('env', 'NEWSGROUP_NINJA_PASSWORD') }}

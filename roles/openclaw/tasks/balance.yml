@@ -1,0 +1,32 @@
+# Assistant DMs the owner each morning the DeepSeek balance is below the threshold; silent otherwise.
+- name: Ship the balance check into the gateway's state dir
+  ansible.builtin.copy:
+    src: deepseek-balance.js
+    dest: "{{ openclaw.dir }}/state/deepseek-balance.js"
+    owner: "1000"
+    group: "1000"
+    mode: "0644"
+
+- name: The balance check nudges below its threshold and stays quiet above it
+  ansible.builtin.command: docker exec openclaw-gateway-1 node /home/node/.openclaw/deepseek-balance.js {{ item.usd }}
+  loop:
+    - { usd: 1000000, nudge: true }
+    - { usd: 0, nudge: false }
+  loop_control: { label: "{{ item.usd }}" }
+  register: balance_check
+  changed_when: false
+  failed_when: balance_check.rc != 0 or ('platform.deepseek.com/top_up' in balance_check.stdout) != item.nudge
+
+- name: Read the gateway's automations
+  ansible.builtin.command: docker exec openclaw-gateway-1 node dist/index.js cron list --json
+  register: automations
+  changed_when: false
+
+- name: Schedule the morning balance check
+  ansible.builtin.command:
+    argv: [docker, exec, openclaw-gateway-1, node, dist/index.js, cron, add,
+           --declaration-key, "otium:deepseek-balance", --name, "DeepSeek balance",
+           --cron, "{{ openclaw.deepseek_alert.cron }}", --tz, "{{ timezone }}", --agent, assistant,
+           --command, "node /home/node/.openclaw/deepseek-balance.js {{ openclaw.deepseek_alert.usd }}",
+           --announce, --channel, matrix, --account, assistant, --delivery-target, owner]
+  when: "'otium:deepseek-balance' not in (automations.stdout | from_json).jobs | map(attribute='declarationKey', default='')"

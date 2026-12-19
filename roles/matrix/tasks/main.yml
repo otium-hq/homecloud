@@ -1,0 +1,205 @@
+- name: Create the matrix dirs
+  ansible.builtin.file:
+    path: "{{ matrix.dir }}"
+    state: directory
+    mode: "0755"
+  tags: [matrix]
+
+- name: Create Synapse's data dir
+  ansible.builtin.file:
+    path: "{{ matrix.dir }}/data"
+    state: directory
+    # Reason: the image only chowns /data in generate mode; at run time it's already uid 991
+    owner: "991"
+    group: "991"
+    mode: "0700"
+  tags: [matrix]
+
+- name: Write the compose project
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: "{{ matrix.dir }}/compose.yml"
+    mode: "0600"
+  no_log: true
+  notify: Restart matrix
+  tags: [matrix]
+
+- name: Write the Synapse config
+  ansible.builtin.template:
+    src: homeserver.yaml.j2
+    dest: "{{ matrix.dir }}/homeserver.yaml"
+    # Reason: Synapse drops to uid 991 inside the image
+    owner: "991"
+    group: "991"
+    mode: "0600"
+  no_log: true
+  notify: Restart matrix
+  tags: [matrix]
+
+# Reason: Synapse (991) reads the registrations; each bridge (1337) reads its own config
+- name: Write each bridge's config and registration
+  ansible.builtin.template:
+    src: "{{ item.1.src }}"
+    dest: "{{ matrix.dir }}/{{ item.0 }}{{ item.1.suffix }}"
+    owner: "{{ item.1.owner }}"
+    group: "{{ item.1.owner }}"
+    mode: "0600"
+  vars: { bridge: "{{ item.0 }}" }
+  loop: "{{ matrix.bridges.keys() | product([
+    {'src': 'bridge.yaml.j2', 'suffix': '.yaml', 'owner': '1337'},
+    {'src': 'bridge-registration.yaml.j2', 'suffix': '-registration.yaml', 'owner': '991'}]) | list }}"
+  loop_control: { label: "{{ item.0 }}{{ item.1.suffix }}" }
+  no_log: true
+  notify: Restart matrix
+  tags: [matrix]
+
+- name: Write the double-puppet registration
+  ansible.builtin.template:
+    src: doublepuppet.yaml.j2
+    dest: "{{ matrix.dir }}/doublepuppet.yaml"
+    owner: "991"
+    group: "991"
+    mode: "0600"
+  no_log: true
+  notify: Restart matrix
+  tags: [matrix]
+
+# Reason: the bridges crash-loop if they start before their database exists
+- name: Start the database first
+  community.docker.docker_compose_v2:
+    project_src: "{{ matrix.dir }}"
+    files: [compose.yml]
+    project_name: matrix
+    services: [db]
+    wait: true
+    wait_timeout: 300
+  tags: [matrix]
+
+# Reason: Postgres only creates the first database at init; each bridge needs its own
+- name: Give each bridge its own database
+  ansible.builtin.shell: >-
+    docker compose -p matrix exec -T db psql -U synapse -d synapse -tAc
+    "SELECT 1 FROM pg_database WHERE datname = '{{ item }}'" | grep -q 1
+    || { docker compose -p matrix exec -T db createdb -U synapse {{ item }} && echo created; }
+  args: { chdir: "{{ matrix.dir }}" }
+  loop: "{{ matrix.bridges.keys() | list }}"
+  register: bridge_db
+  changed_when: "'created' in bridge_db.stdout"
+  tags: [matrix]
+
+- name: Start Synapse and the bridges, and wait until healthy
+  community.docker.docker_compose_v2:
+    project_src: "{{ matrix.dir }}"
+    files: [compose.yml]
+    project_name: matrix
+    wait: true
+    wait_timeout: 300
+  tags: [matrix]
+
+- name: Apply config changes before creating accounts
+  ansible.builtin.meta: flush_handlers
+  tags: [matrix]
+
+- name: Create the owner's admin account and one account per agent and bot
+  ansible.builtin.command:
+    argv:
+      - docker
+      - compose
+      - -p
+      - matrix
+      - exec
+      - -T
+      - synapse
+      - register_new_matrix_user
+      - --exists-ok
+      - "{{ '--admin' if item == matrix.owner else '--no-admin' }}"
+      - -u
+      - "{{ item }}"
+      - -p
+      - "{{ lookup('env', 'MATRIX_' ~ ('OWNER' if item == matrix.owner else item | upper) ~ '_PASSWORD') }}"
+      - -k
+      - "{{ lookup('env', 'SYNAPSE_REGISTRATION_SECRET') }}"
+      - http://localhost:8008
+  loop: "{{ [matrix.owner] + openclaw.agents + matrix.bots }}"
+  register: matrix_accounts
+  changed_when: "'already exists' not in matrix_accounts.stdout + matrix_accounts.stderr"
+  no_log: true
+  tags: [matrix]
+
+- name: Read each agent's display name
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ matrix.port }}/_matrix/client/v3/profile/{{ ('@' ~ item.key ~ ':' ~ domain) | urlencode }}/displayname"
+    status_code: [200, 404]
+  loop: "{{ openclaw.names | dict2items | selectattr('key', 'in', openclaw.agents) }}"
+  loop_control: { label: "{{ item.key }}" }
+  register: display_names
+  tags: [matrix]
+
+- name: Give each agent its name
+  ansible.builtin.include_tasks:
+    file: name.yml
+    apply: { tags: [matrix] }
+  vars:
+    agent: "{{ shown.item }}"
+  loop: "{{ display_names.results }}"
+  loop_control: { loop_var: shown, label: "{{ shown.item.key }}" }
+  when: shown.json.displayname | default('') != shown.item.value
+  tags: [matrix]
+
+
+- name: Give each agent its avatar
+  ansible.builtin.include_tasks:
+    file: avatar.yml
+    apply: { tags: [matrix] }
+  vars:
+    agent: "{{ shown.item }}"
+  loop: "{{ display_names.results }}"
+  loop_control: { loop_var: shown, label: "{{ shown.item.key }}" }
+  tags: [matrix]
+
+- name: Download Element Web
+  ansible.builtin.get_url:
+    url: "https://github.com/element-hq/element-web/releases/download/{{ matrix.element_version }}/element-{{ matrix.element_version }}.tar.gz"
+    dest: "{{ matrix.dir }}/element-{{ matrix.element_version }}.tar.gz"
+    checksum: "sha256:{{ matrix.element_sha256 }}"
+    mode: "0644"
+  tags: [matrix]
+
+- name: Unpack Element Web
+  ansible.builtin.unarchive:
+    src: "{{ matrix.dir }}/element-{{ matrix.element_version }}.tar.gz"
+    dest: "{{ matrix.dir }}"
+    remote_src: true
+    creates: "{{ matrix.dir }}/element-{{ matrix.element_version }}/index.html"
+  tags: [matrix]
+
+- name: Point Element at the homeserver
+  ansible.builtin.template:
+    src: element.json.j2
+    dest: "{{ matrix.dir }}/element-{{ matrix.element_version }}/config.json"
+    mode: "0644"
+  tags: [matrix]
+
+- name: Route matrix.{{ domain }}, element.{{ domain }} and the {{ domain }} pointer
+  ansible.builtin.include_role:
+    name: caddy
+    tasks_from: site
+    apply: { tags: [matrix] }
+  vars:
+    site: matrix
+    site_src: "{{ playbook_dir }}/roles/matrix/templates/matrix.caddy.j2"
+  tags: [matrix]
+
+- name: Verify
+  ansible.builtin.include_tasks:
+    file: verify.yml
+    apply: { tags: [matrix] }
+  tags: [matrix]
+
+- name: Verify each bridge
+  ansible.builtin.include_tasks:
+    file: bridge_verify.yml
+    apply: { tags: [matrix] }
+  loop: "{{ matrix.bridges.keys() | list }}"
+  loop_control: { loop_var: bridge }
+  tags: [matrix]

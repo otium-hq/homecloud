@@ -1,0 +1,18 @@
+# Seeded once; Bazarr fills in its defaults and owns the file after that.
+auth:
+  apikey: {{ lookup('env', 'BAZARR_API_KEY') }}
+  type: form
+  username: {{ matrix.owner }}
+  # Reason: Bazarr stores the md5 of the password and compares against that
+  password: {{ lookup('env', 'MEDIA_OWNER_PASSWORD') | hash('md5') }}
+general:
+  use_sonarr: true
+  use_radarr: true
+{% for arr in ['sonarr', 'radarr'] %}
+{{ arr }}:
+  ip: {{ arr }}
+  port: {{ acquire.apps[arr].port }}
+  apikey: {{ lookup('env', arr | upper ~ '_API_KEY') }}
+  base_url: ''
+  ssl: false
+{% endfor %}

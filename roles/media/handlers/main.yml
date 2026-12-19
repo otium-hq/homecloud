@@ -1,0 +1,9 @@
+# Reason: Jellyfin only starts a library's inotify watcher when its options are loaded at startup
+- name: Restart Jellyfin
+  community.docker.docker_compose_v2:
+    project_src: "{{ media.dir }}"
+    files: [compose.yml]
+    project_name: media
+    services: [jellyfin]
+    state: restarted
+  tags: [media]

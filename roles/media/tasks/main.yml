@@ -1,0 +1,84 @@
+- name: Create the media user
+  ansible.builtin.user:
+    name: media
+    uid: "{{ media.uid }}"
+    system: true
+    create_home: false
+    shell: /usr/sbin/nologin
+  tags: [media]
+
+- name: Create the data tree and each app's config dir
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ media.uid }}"
+    group: "{{ media.uid }}"
+    mode: "0775"
+  loop: >-
+    {{ [media.data ~ '/usenet/incomplete', media.data ~ '/usenet/complete']
+       + media.libraries | map('regex_replace', '^', media.data ~ '/media/') | list
+       + ['jellyfin', 'navidrome', 'audiobookshelf/config', 'audiobookshelf/metadata']
+         | map('regex_replace', '^', media.dir ~ '/') | list }}
+  tags: [media]
+
+- name: Write the compose project
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: "{{ media.dir }}/compose.yml"
+    mode: "0644"
+  tags: [media]
+
+- name: Start the players
+  community.docker.docker_compose_v2:
+    project_src: "{{ media.dir }}"
+    files: [compose.yml]
+    project_name: media
+    wait: true
+  tags: [media]
+
+- name: Wait until each app answers
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ item.value.port }}{{ item.value.health }}"
+  loop: "{{ media.apps | dict2items }}"
+  loop_control: { label: "{{ item.key }}" }
+  register: up
+  until: up.status == 200
+  retries: 30
+  delay: 5
+  tags: [media]
+
+- name: Claim each app's admin
+  ansible.builtin.include_tasks:
+    file: admins.yml
+    apply: { tags: [media] }
+  tags: [media]
+
+- name: Rotate the owner's password where a player still rejects it
+  ansible.builtin.include_tasks:
+    file: rotate.yml
+    apply: { tags: [media] }
+  when: not ansible_check_mode
+  tags: [media, rotate]
+
+- name: Give Jellyfin and Audiobookshelf their libraries
+  ansible.builtin.include_tasks:
+    file: libraries.yml
+    apply: { tags: [media] }
+  tags: [media]
+
+- name: Route each player's subdomain
+  ansible.builtin.include_role:
+    name: caddy
+    tasks_from: site
+    apply:
+      tags: [media]
+  vars:
+    site: media
+    site_src: "{{ playbook_dir }}/roles/media/templates/media.caddy.j2"
+  tags: [media]
+
+- name: Verify
+  ansible.builtin.include_tasks:
+    file: verify.yml
+    apply: { tags: [media] }
+  tags: [media, rotate]

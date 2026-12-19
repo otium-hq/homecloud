@@ -1,0 +1,79 @@
+# Reason: lookup('env') returns '' for an unset var, so a missing secret would deploy as a blank password.
+# Checking every name up front stops the run before anything changes; the check itself runs on the controller.
+- name: Preflight
+  hosts: all
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Every secret in template-secrets.env is set
+      ansible.builtin.assert:
+        that: missing | length == 0
+        fail_msg: "Unset or empty: {{ missing | join(', ') }}. Export them in ~/.zshrc (names in template-secrets.env)."
+        quiet: true
+      vars:
+        names: "{{ lookup('file', 'template-secrets.env').splitlines() | select('match', '^[A-Z0-9_]+=') | map('regex_replace', '=.*$', '') }}"
+        missing: "{{ names | zip(query('env', *names)) | rejectattr('1') | map(attribute='0') }}"
+      run_once: true
+      tags: [always]
+
+    # Reason: sample.instance.yml lists every value a home must set, so a new home fails here, not mid-run
+    - name: This home's instance.yml sets every value the sample lists
+      ansible.builtin.assert:
+        that: missing | length == 0
+        fail_msg: "instance.yml is missing: {{ missing | join(', ') }}. Copy sample.instance.yml to ~/.config/otium/instance.yml and symlink it here."
+        quiet: true
+      vars:
+        required: "{{ (lookup('file', 'sample.instance.yml') | from_yaml).keys() | list }}"
+        instance: "{{ lookup('file', 'instance.yml', errors='ignore') | default('{}', true) | from_yaml }}"
+        missing: "{{ required | difference(instance.keys() | list) }}"
+      run_once: true
+      tags: [always]
+
+- name: Router
+  hosts: router
+  # Reason: OpenWrt has no python, so the role speaks raw shell and skips fact gathering
+  gather_facts: false
+  vars_files:
+    - cfg.yml
+    - instance.yml
+  roles:
+    - router
+
+- name: Tower
+  hosts: tower
+  become: true
+  vars_files:
+    - cfg.yml
+    - instance.yml
+  roles:
+    - tower
+    - otium
+    - home_assistant
+    - body_ble
+    - speech
+    - garage
+    - wger
+    - open_wearables
+    - matrix
+    - media
+    - acquire
+    - life
+    - pay
+    - ntfy
+
+- name: Mini
+  hosts: mini
+  become: true
+  vars_files:
+    - cfg.yml
+    - instance.yml
+
+- name: AI
+  hosts: ai
+  become: true
+  vars_files:
+    - cfg.yml
+    - instance.yml
+  roles:
+    - openclaw
+    - comfyui

@@ -1,0 +1,132 @@
+# Radarr ranks every real quality equal, scores smaller releases higher by size tier, prefers the
+# profile's audio language plus MULTI releases, and refuses releases above the size cap.
+- name: Read Radarr's custom formats, profiles, size limits and indexer config
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ acquire.apps.radarr.port }}/api/{{ acquire.apps.radarr.api }}/{{ item }}"
+    headers: { X-Api-Key: "{{ lookup('env', 'RADARR_API_KEY') }}" }
+  loop: [customformat, qualityprofile, qualitydefinition, config/indexer, language]
+  register: radarr_size
+  no_log: true
+
+- name: Radarr scores releases by size tier
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ acquire.apps.radarr.port }}/api/{{ acquire.apps.radarr.api }}/customformat"
+    method: POST
+    headers: { X-Api-Key: "{{ lookup('env', 'RADARR_API_KEY') }}" }
+    body_format: json
+    body:
+      name: "{{ item.name }}"
+      includeCustomFormatWhenRenaming: false
+      specifications:
+        - name: "{{ item.name }}"
+          implementation: SizeSpecification
+          negate: false
+          required: false
+          fields:
+            - { name: min, value: "{{ item.min_gb }}" }
+            - { name: max, value: "{{ item.max_gb }}" }
+    status_code: 201
+  loop: "{{ acquire.size.tiers }}"
+  loop_control: { label: "{{ item.name }}" }
+  when: item.name not in radarr_size.results[0].json | map(attribute='name') | list
+  no_log: true
+
+- name: Radarr prefers releases that carry several audio tracks
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ acquire.apps.radarr.port }}/api/{{ acquire.apps.radarr.api }}/customformat"
+    method: POST
+    headers: { X-Api-Key: "{{ lookup('env', 'RADARR_API_KEY') }}" }
+    body_format: json
+    body:
+      name: "{{ acquire.size.multi.name }}"
+      includeCustomFormatWhenRenaming: false
+      specifications:
+        - name: "{{ acquire.size.multi.name }}"
+          implementation: ReleaseTitleSpecification
+          negate: false
+          required: false
+          fields:
+            - { name: value, value: "{{ acquire.size.multi.regex }}" }
+    status_code: 201
+  when: acquire.size.multi.name not in radarr_size.results[0].json | map(attribute='name') | list
+  no_log: true
+
+- name: Radarr finds the existing multi-audio format
+  ansible.builtin.set_fact:
+    radarr_multi_live: "{{ radarr_size.results[0].json | selectattr('name', 'equalto', acquire.size.multi.name) | list }}"
+  no_log: true
+
+- name: Radarr keeps its multi-audio format rule current
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ acquire.apps.radarr.port }}/api/{{ acquire.apps.radarr.api }}/customformat/{{ radarr_multi_live[0].id }}"
+    method: PUT
+    headers: { X-Api-Key: "{{ lookup('env', 'RADARR_API_KEY') }}" }
+    body_format: json
+    body:
+      id: "{{ radarr_multi_live[0].id }}"
+      name: "{{ acquire.size.multi.name }}"
+      includeCustomFormatWhenRenaming: false
+      specifications:
+        - name: "{{ acquire.size.multi.name }}"
+          implementation: ReleaseTitleSpecification
+          negate: false
+          required: false
+          fields:
+            - { name: value, value: "{{ acquire.size.multi.regex }}" }
+    status_code: [200, 202]
+  when: >-
+    radarr_multi_live and
+    (radarr_multi_live[0].specifications[0].fields | selectattr('name', 'equalto', 'value') | map(attribute='value') | first)
+    != acquire.size.multi.regex
+  no_log: true
+
+- name: Read Radarr's custom formats after grading them
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ acquire.apps.radarr.port }}/api/{{ acquire.apps.radarr.api }}/customformat"
+    headers: { X-Api-Key: "{{ lookup('env', 'RADARR_API_KEY') }}" }
+  register: radarr_formats
+  no_log: true
+
+- name: Radarr renders the release profile it wants
+  ansible.builtin.set_fact:
+    radarr_profile: "{{ lookup('template', 'radarr-profile.json.j2') | from_json }}"
+    radarr_profile_live: "{{ radarr_size.results[1].json | selectattr('name', 'equalto', acquire.size.profile) | list }}"
+  no_log: true
+
+- name: Radarr creates or updates its release profile
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ acquire.apps.radarr.port }}/api/{{ acquire.apps.radarr.api }}/qualityprofile{{ ('/' ~ radarr_profile_live[0].id) if radarr_profile_live else '' }}"
+    method: "{{ 'PUT' if radarr_profile_live else 'POST' }}"
+    headers: { X-Api-Key: "{{ lookup('env', 'RADARR_API_KEY') }}" }
+    body_format: json
+    body: "{{ radarr_profile | combine({'id': radarr_profile_live[0].id}) if radarr_profile_live else radarr_profile }}"
+    status_code: [200, 201, 202]
+  when: >
+    not radarr_profile_live
+    or radarr_profile_live[0].language.name != radarr_profile.language.name
+    or (radarr_profile_live[0].formatItems | sort(attribute='format')) != (radarr_profile.formatItems | sort(attribute='format'))
+  no_log: true
+
+- name: Radarr refuses releases over the size cap
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ acquire.apps.radarr.port }}/api/{{ acquire.apps.radarr.api }}/config/indexer"
+    method: PUT
+    headers: { X-Api-Key: "{{ lookup('env', 'RADARR_API_KEY') }}" }
+    body_format: json
+    body: "{{ radarr_size.results[3].json | combine({'maximumSize': acquire.size.max_mb}) }}"
+    status_code: [200, 202]
+  when: radarr_size.results[3].json.maximumSize != acquire.size.max_mb
+  no_log: true
+
+- name: Radarr breaks ties towards the smaller file
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ acquire.apps.radarr.port }}/api/{{ acquire.apps.radarr.api }}/qualitydefinition/{{ item.id }}"
+    method: PUT
+    headers: { X-Api-Key: "{{ lookup('env', 'RADARR_API_KEY') }}" }
+    body_format: json
+    body: "{{ item | combine({'preferredSize': 0}) }}"
+    status_code: [200, 202]
+  loop: "{{ radarr_size.results[2].json }}"
+  loop_control: { label: "{{ item.quality.name }}" }
+  when: item.get('preferredSize') != 0
+  no_log: true

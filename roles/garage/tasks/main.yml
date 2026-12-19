@@ -1,0 +1,118 @@
+- name: Create the garage user
+  ansible.builtin.user:
+    name: garage
+    system: true
+    shell: /usr/sbin/nologin
+    home: "{{ garage.dir }}"
+    create_home: false
+  tags: [garage]
+
+- name: Create the data dirs
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: garage
+    group: garage
+    mode: "0700"
+  loop: ["{{ garage.dir }}", "{{ garage.dir }}/meta", "{{ garage.dir }}/data"]
+  tags: [garage]
+
+- name: Install the pinned binary
+  ansible.builtin.get_url:
+    url: "https://garagehq.deuxfleurs.fr/_releases/{{ garage.version }}/x86_64-unknown-linux-musl/garage"
+    dest: /usr/local/bin/garage
+    checksum: "sha256:{{ garage.sha256 }}"
+    mode: "0755"
+  notify: Restart garage
+  tags: [garage]
+
+- name: Write the config
+  ansible.builtin.template:
+    src: garage.toml.j2
+    dest: /etc/garage.toml
+    owner: garage
+    group: garage
+    mode: "0600"
+  no_log: true
+  notify: Restart garage
+  tags: [garage]
+
+- name: Write the systemd unit
+  ansible.builtin.template:
+    src: garage.service.j2
+    dest: /etc/systemd/system/garage.service
+    mode: "0644"
+  notify: Restart garage
+  tags: [garage]
+
+- name: Start garage
+  ansible.builtin.systemd_service:
+    name: garage
+    state: started
+    enabled: true
+    daemon_reload: true
+  tags: [garage]
+
+- name: Apply pending restarts
+  ansible.builtin.meta: flush_handlers
+  tags: [garage]
+
+- name: Wait for the RPC port
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ garage.rpc_port }}"
+    timeout: 60
+  tags: [garage]
+
+- name: Read the cluster status
+  ansible.builtin.command: garage -c /etc/garage.toml status
+  register: status
+  changed_when: false
+  tags: [garage]
+
+- name: Give the single node its role
+  # Reason: a fresh node serves nothing until the layout assigns it storage
+  ansible.builtin.shell: |
+    set -e
+    id=$(garage -c /etc/garage.toml node id -q | cut -c1-16)
+    garage -c /etc/garage.toml layout assign -z home -c 1T "$id"
+    garage -c /etc/garage.toml layout apply --version 1
+  when: "'NO ROLE ASSIGNED' in status.stdout"
+  tags: [garage]
+
+- name: Garage reports healthy
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ garage.admin_port }}/health"
+  register: health
+  until: health.status == 200
+  retries: 12
+  delay: 5
+  tags: [garage]
+
+- name: Provision each app's bucket
+  ansible.builtin.include_tasks:
+    file: bucket.yml
+    apply:
+      tags: [garage]
+  loop: "{{ garage.buckets }}"
+  loop_control:
+    loop_var: bucket
+  tags: [garage]
+
+- name: Route s3.{{ domain }}
+  ansible.builtin.include_role:
+    name: caddy
+    tasks_from: site
+    apply:
+      tags: [garage]
+  vars:
+    site: s3
+    site_src: "{{ playbook_dir }}/roles/garage/templates/s3.caddy.j2"
+  tags: [garage]
+
+- name: Verify through Caddy
+  ansible.builtin.include_tasks:
+    file: verify.yml
+    apply:
+      tags: [garage]
+  tags: [garage]

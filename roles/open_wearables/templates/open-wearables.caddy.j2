@@ -1,0 +1,5 @@
+# Managed by playbooks/roles/open_wearables. The API only; the portal is deferred.
+wearables.{{ domain }} {
+	encode
+	reverse_proxy 127.0.0.1:{{ open_wearables.port }}
+}

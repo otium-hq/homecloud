@@ -1,0 +1,38 @@
+- name: S3 answers through Caddy and refuses anonymous reads
+  ansible.builtin.uri:
+    url: "https://s3.{{ domain }}/{{ garage.buckets[0].name }}/"
+    status_code: 403
+  register: anon
+  # Reason: a new site waits a few seconds for its certificate
+  until: anon.status != -1
+  retries: 12
+  delay: 5
+  delegate_to: localhost
+  become: false
+
+- name: A signed write and read round-trips through Caddy
+  # Reason: proves the Host header survives the proxy, which every S3 signature depends on
+  ansible.builtin.shell: |
+    set -e
+    url="https://s3.{{ domain }}/{{ garage.buckets[0].name }}/playbook-check"
+    sig() { curl -sSf --aws-sigv4 "aws:amz:garage:s3" --user "$KEY_ID:$SECRET" "$@"; }
+    sig -X PUT --data-binary "ok" "$url"
+    test "$(sig "$url")" = ok
+    sig -X DELETE "$url"
+  environment:
+    KEY_ID: "{{ lookup('env', garage.buckets[0].key_env ~ '_KEY_ID') }}"
+    SECRET: "{{ lookup('env', garage.buckets[0].key_env ~ '_SECRET') }}"
+  changed_when: false
+  no_log: true
+
+- name: Browsers from the app's origin pass the CORS preflight
+  ansible.builtin.uri:
+    url: "https://s3.{{ domain }}/{{ garage.buckets[0].name }}/x"
+    method: OPTIONS
+    headers:
+      Origin: "{{ garage.buckets[0].cors_origins[0] }}"
+      Access-Control-Request-Method: PUT
+  register: preflight
+  failed_when: preflight.access_control_allow_origin | default('') != garage.buckets[0].cors_origins[0]
+  delegate_to: localhost
+  become: false

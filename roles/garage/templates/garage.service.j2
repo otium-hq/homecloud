@@ -1,0 +1,18 @@
+# Managed by playbooks/roles/garage. From the upstream systemd cookbook, with a fixed user so the 0600 config stays readable.
+[Unit]
+Description=Garage S3 store
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Environment='RUST_LOG=garage=info' 'RUST_BACKTRACE=1'
+ExecStart=/usr/local/bin/garage -c /etc/garage.toml server
+User=garage
+Group=garage
+ProtectHome=true
+NoNewPrivileges=true
+LimitNOFILE=42000
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

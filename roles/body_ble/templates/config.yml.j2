@@ -1,0 +1,17 @@
+# Managed by playbooks/roles/body_ble.
+service:
+  log_level: {{ body_ble.log_level }}
+  device_id: {{ body_ble.device_id }}
+  proxy_host: '{{ body_ble.proxy_host }}'
+  proxy_port: {{ body_ble.proxy_port }}
+  scale_address: '{{ body_ble.scale_address }}'
+  height_cm: {{ body_ble.height_cm }}
+  slot: {{ body_ble.slot }}
+  profile_byte: {{ body_ble.profile_byte }}
+  last_weight_kg: {{ body_ble.last_weight_kg }}
+  state_file: {{ body_ble.state_file }}
+  arm_timeout_s: {{ body_ble.arm_timeout_s }}
+  subscribe_settle_s: {{ body_ble.subscribe_settle_s }}
+  clock_delay_s: {{ body_ble.clock_delay_s }}
+  hold_s: {{ body_ble.hold_s }}
+  session_timeout_s: {{ body_ble.session_timeout_s }}

@@ -1,0 +1,6 @@
+- name: Restart wger
+  community.docker.docker_compose_v2:
+    project_src: "{{ wger.dir }}"
+    files: [compose.yml]
+    project_name: wger
+    state: restarted

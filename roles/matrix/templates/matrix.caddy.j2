@@ -1,0 +1,30 @@
+# Managed by playbooks/roles/matrix.
+matrix.{{ domain }} {
+	# Reason: client API only; federation and the admin API stay unrouted
+	@client path /_matrix/client/* /_matrix/media/* /_synapse/client/*
+	handle @client {
+		reverse_proxy 127.0.0.1:{{ matrix.port }}
+	}
+	handle {
+		respond 404
+	}
+}
+
+element.{{ domain }} {
+	root * {{ matrix.dir }}/element-{{ matrix.element_version }}
+	file_server
+	header X-Frame-Options SAMEORIGIN
+	header X-Content-Type-Options nosniff
+}
+
+{{ domain }} {
+	# Reason: private server; agents and bridges talk unencrypted, so Element skips key setup and identity prompts
+	handle /.well-known/matrix/client {
+		header Content-Type application/json
+		header Access-Control-Allow-Origin *
+		respond `{"m.homeserver": {"base_url": "https://matrix.{{ domain }}"}, "io.element.e2ee": {"default": false, "force_disable": true}}`
+	}
+	handle {
+		respond 404
+	}
+}

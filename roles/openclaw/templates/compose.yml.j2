@@ -1,0 +1,29 @@
+# Managed by playbooks/roles/openclaw. Trimmed from the official docker-compose.yml.
+services:
+  gateway:
+    image: {{ openclaw.image }}
+    # Reason: host network so the gateway reaches loopback Ollama and Caddy reaches loopback 18789
+    network_mode: host
+    env_file: .env
+    environment:
+      HOME: /home/node
+      OPENCLAW_HOME: /home/node
+      OPENCLAW_STATE_DIR: /home/node/.openclaw
+      OPENCLAW_CONFIG_PATH: /home/node/.openclaw/openclaw.json
+      OPENCLAW_DISABLE_BONJOUR: "1"
+      OPENCLAW_NO_AUTO_UPDATE: "1"
+      CLAWHUB_DISABLE_TELEMETRY: "1"
+      TZ: "{{ timezone }}"
+    volumes:
+      - {{ openclaw.dir }}/state:/home/node/.openclaw
+    cap_drop: [NET_RAW, NET_ADMIN]
+    security_opt: [no-new-privileges:true]
+    init: true
+    restart: unless-stopped
+    command: [node, dist/index.js, gateway, --bind, loopback, --port, "18789"]
+    healthcheck:
+      test: [CMD, node, dist/docker-healthcheck.js]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s

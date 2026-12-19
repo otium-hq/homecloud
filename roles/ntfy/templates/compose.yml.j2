@@ -1,0 +1,10 @@
+# Managed by playbooks/roles/ntfy.
+services:
+  server:
+    image: {{ ntfy.image }}
+    command: serve
+    restart: unless-stopped
+    ports: ["127.0.0.1:{{ ntfy.port }}:80"]
+    volumes:
+      - ./server.yml:/etc/ntfy/server.yml:ro
+      - ./data:/var/lib/ntfy

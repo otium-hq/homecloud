@@ -1,0 +1,196 @@
+# Paperless files a PDF and finds its text; Radicale keeps an event for the owner only.
+- name: Paperless reports its database, broker and worker healthy
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ life.paperless.port }}/api/status/"
+    url_username: "{{ matrix.owner }}"
+    url_password: "{{ lookup('env', 'LIFE_OWNER_PASSWORD') }}"
+    force_basic_auth: true
+  register: status
+  until: >-
+    status.status == 200 and status.json.database.status == 'OK'
+    and status.json.tasks.redis_status == 'OK' and status.json.tasks.celery_status == 'OK'
+  retries: 30
+  delay: 5
+  no_log: true
+  tags: [life]
+
+- name: Paperless and Radicale answer through Caddy
+  ansible.builtin.uri:
+    url: "https://{{ item.host }}.{{ domain }}{{ item.path }}"
+    status_code: "{{ item.status }}"
+  loop:
+    - { host: paperless, path: /accounts/login/, status: 200 }
+    # Reason: the root redirects to the public web UI; the owner's collections need a login
+    - { host: radicale, path: "/{{ matrix.owner }}/", status: 401 }
+  loop_control: { label: "{{ item.host }}" }
+  register: via_caddy
+  # Reason: a new site waits a few seconds for its certificate
+  until: via_caddy.status == item.status
+  retries: 12
+  delay: 5
+  delegate_to: localhost
+  become: false
+  tags: [life]
+
+- name: Paperless files a PDF and reads its text
+  vars:
+    api: "http://127.0.0.1:{{ life.paperless.port }}/api"
+    auth: &auth
+      url_username: "{{ matrix.owner }}"
+      url_password: "{{ lookup('env', 'LIFE_OWNER_PASSWORD') }}"
+      force_basic_auth: true
+    agent_auth: &agent
+      url_username: "{{ life.agent }}"
+      url_password: "{{ lookup('env', 'LIFE_AGENT_PASSWORD') }}"
+      force_basic_auth: true
+  block:
+    - name: Upload the check PDF
+      ansible.builtin.uri:
+        url: "{{ api }}/documents/post_document/"
+        method: POST
+        body_format: form-multipart
+        body:
+          title: otium-life-check
+          # Reason: the uri action reads multipart files from the controller
+          document: { filename: "{{ role_path }}/files/check.pdf", mime_type: application/pdf }
+        <<: *auth
+      register: upload
+      no_log: true
+
+    - name: Wait for Paperless to file it
+      ansible.builtin.uri:
+        url: "{{ api }}/tasks/?task_id={{ upload.json }}"
+        <<: *auth
+      register: task
+      until: task.json.results | length > 0 and task.json.results[0].status in ['success', 'failure']
+      retries: 30
+      delay: 5
+      no_log: true
+
+    - name: Read the filed document
+      ansible.builtin.uri:
+        url: "{{ api }}/documents/{{ task.json.results[0].related_document_ids[0] }}/"
+        <<: *auth
+      register: doc
+      no_log: true
+
+    - name: The document holds the PDF's text
+      ansible.builtin.assert:
+        that:
+          - task.json.results[0].status == 'success'
+          - "'otium life check' in doc.json.content"
+        quiet: true
+
+    # Reason: the agent works the owner's documents through its own login, without delete or admin rights
+    - name: The agent reads the owner's document
+      ansible.builtin.uri:
+        url: "{{ api }}/documents/{{ task.json.results[0].related_document_ids[0] }}/"
+        <<: *agent
+      register: agent_doc
+      failed_when: "'otium life check' not in agent_doc.json.content | default('')"
+      no_log: true
+
+    - name: The agent can't delete it or reach the user list
+      ansible.builtin.uri:
+        url: "{{ api }}/{{ item.path }}"
+        method: "{{ item.method }}"
+        status_code: 403
+        <<: *agent
+      loop:
+        - { path: "documents/{{ task.json.results[0].related_document_ids[0] }}/", method: DELETE }
+        - { path: users/, method: GET }
+      no_log: true
+  always:
+    # Reason: a filed copy would make the next run's upload a rejected duplicate
+    - name: Delete the check document
+      ansible.builtin.uri:
+        url: "{{ api }}/documents/{{ task.json.results[0].related_document_ids[0] }}/"
+        method: DELETE
+        status_code: 204
+        <<: *auth
+      when: task.json.results | default([]) | map(attribute='related_document_ids') | first | default([]) | length > 0
+      no_log: true
+
+    - name: Empty it from the trash
+      ansible.builtin.uri:
+        url: "{{ api }}/trash/"
+        method: POST
+        body_format: json
+        body: { action: empty, documents: ["{{ task.json.results[0].related_document_ids[0] | int }}"] }
+        <<: *auth
+      when: task.json.results | default([]) | map(attribute='related_document_ids') | first | default([]) | length > 0
+      no_log: true
+  tags: [life]
+
+- name: Radicale keeps an event for the owner
+  vars:
+    cal: "http://127.0.0.1:{{ life.radicale.port }}/{{ matrix.owner }}/otium-check/"
+    auth: &rauth
+      url_username: "{{ matrix.owner }}"
+      url_password: "{{ lookup('env', 'LIFE_OWNER_PASSWORD') }}"
+      force_basic_auth: true
+  block:
+    - name: Create a check calendar
+      ansible.builtin.uri:
+        url: "{{ cal }}"
+        method: MKCOL
+        headers: { Content-Type: application/xml }
+        body: >-
+          <?xml version="1.0"?><D:mkcol xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:set><D:prop>
+          <D:resourcetype><D:collection/><C:calendar/></D:resourcetype></D:prop></D:set></D:mkcol>
+        status_code: 201
+        <<: *rauth
+      no_log: true
+
+    - name: Add an event
+      ansible.builtin.uri:
+        url: "{{ cal }}check.ics"
+        method: PUT
+        headers: { Content-Type: text/calendar }
+        body: "{{ lookup('template', 'check.ics.j2') }}"
+        status_code: 201
+        <<: *rauth
+      no_log: true
+
+    - name: Read the event back
+      ansible.builtin.uri:
+        url: "{{ cal }}check.ics"
+        return_content: true
+        <<: *rauth
+      register: check_event
+      failed_when: "'UID:otium-life-check' not in check_event.content"
+      no_log: true
+
+    - name: Strangers can't read the calendar
+      ansible.builtin.uri:
+        url: "{{ cal }}check.ics"
+        status_code: 401
+
+    # Reason: the agent's login reaches the owner's calendars and nothing else
+    - name: The agent reads the owner's event
+      ansible.builtin.uri:
+        url: "{{ cal }}check.ics"
+        status_code: 200
+        url_username: "{{ life.agent }}"
+        url_password: "{{ lookup('env', 'LIFE_AGENT_PASSWORD') }}"
+        force_basic_auth: true
+      no_log: true
+
+    - name: The agent can't create calendars of its own beside the owner's
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ life.radicale.port }}/{{ life.agent }}/stray/"
+        method: MKCOL
+        status_code: 403
+        url_username: "{{ life.agent }}"
+        url_password: "{{ lookup('env', 'LIFE_AGENT_PASSWORD') }}"
+        force_basic_auth: true
+      no_log: true
+  always:
+    - name: Remove the check calendar
+      ansible.builtin.uri:
+        url: "{{ cal }}"
+        method: DELETE
+        status_code: [200, 204, 404]
+        <<: *rauth
+      no_log: true
+  tags: [life]

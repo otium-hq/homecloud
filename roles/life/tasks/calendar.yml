@@ -1,0 +1,41 @@
+# Radicale picks up config changes, then the owner's calendar is created once.
+- name: Apply Radicale config changes before using it
+  ansible.builtin.meta: flush_handlers
+  tags: [life]
+
+- name: Look for the owner's calendar
+  ansible.builtin.uri:
+    url: "{{ owner_calendar }}"
+    method: PROPFIND
+    headers: { Depth: "0" }
+    status_code: [207, 404]
+    url_username: "{{ matrix.owner }}"
+    url_password: "{{ lookup('env', 'LIFE_OWNER_PASSWORD') }}"
+    force_basic_auth: true
+  vars:
+    owner_calendar: "http://127.0.0.1:{{ life.radicale.port }}/{{ matrix.owner }}/{{ life.radicale.calendar }}/"
+  register: calendar
+  # Reason: Radicale can take a moment to accept requests after a restart
+  until: calendar.status in [207, 404]
+  retries: 10
+  delay: 2
+  no_log: true
+  tags: [life]
+
+- name: Create the owner's calendar
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ life.radicale.port }}/{{ matrix.owner }}/{{ life.radicale.calendar }}/"
+    method: MKCOL
+    headers: { Content-Type: application/xml }
+    body: >-
+      <?xml version="1.0"?><D:mkcol xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:set><D:prop>
+      <D:resourcetype><D:collection/><C:calendar/></D:resourcetype>
+      <D:displayname>{{ life.radicale.calendar | capitalize }}</D:displayname></D:prop></D:set></D:mkcol>
+    status_code: 201
+    url_username: "{{ matrix.owner }}"
+    url_password: "{{ lookup('env', 'LIFE_OWNER_PASSWORD') }}"
+    force_basic_auth: true
+  when: calendar.status == 404
+  changed_when: true
+  no_log: true
+  tags: [life]

@@ -1,0 +1,12 @@
+# Managed by playbooks/roles/ntfy.
+base-url: https://ntfy.{{ domain }}
+listen-http: ":80"
+# Reason: Caddy sits in front, so rate limits must key on the real client, not the proxy
+behind-proxy: true
+cache-file: /var/lib/ntfy/cache.db
+auth-file: /var/lib/ntfy/auth.db
+attachment-cache-dir: /var/lib/ntfy/attachments
+auth-default-access: deny-all
+auth-access:
+  # Reason: UnifiedPush topic names are unguessable capabilities: the homeserver writes and the phone reads, neither logs in
+  - "*:up*:rw"

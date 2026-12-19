@@ -1,0 +1,101 @@
+- name: Find the hand-built stack
+  ansible.builtin.stat:
+    path: "{{ legacy_compose_root }}/speech/docker-compose.yml"
+  register: legacy
+  tags: [speech]
+
+- name: Stop the hand-built stack
+  community.docker.docker_compose_v2:
+    project_src: "{{ legacy_compose_root }}/speech"
+    state: absent
+  when: legacy.stat.exists
+  tags: [speech]
+
+- name: Create the project dir
+  ansible.builtin.file:
+    path: "{{ speech.dir }}"
+    state: directory
+    mode: "0755"
+  tags: [speech]
+
+- name: Check out the pinned call-hearing server
+  ansible.builtin.git:
+    repo: "{{ speech.calls.repo }}"
+    version: "{{ speech.calls.version }}"
+    dest: "{{ speech.dir }}/whisperlivekit"
+    depth: 1
+  tags: [speech]
+
+- name: Copy the call check into the project
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ speech.dir }}/check/"
+    mode: "0644"
+  loop: [call_check.py, call-check.ulaw]
+  tags: [speech]
+
+- name: Write the compose project
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: "{{ speech.dir }}/compose.yml"
+    mode: "0644"
+  tags: [speech]
+
+- name: Look for the pinned call-hearing image
+  ansible.builtin.command: docker image inspect whisperlivekit:{{ speech.calls.version[:12] }}
+  register: calls_image
+  changed_when: false
+  failed_when: false
+  tags: [speech]
+
+# Reason: a container compose creates in the same "up" that built its image gets a config hash the next
+# "up" disagrees with, so it's recreated once; building first keeps "up" a no-op on reruns
+- name: Build the pinned call-hearing image
+  ansible.builtin.command: docker compose -f compose.yml -p speech build calls
+  args: { chdir: "{{ speech.dir }}" }
+  when: calls_image.rc != 0
+  tags: [speech]
+
+- name: Start speech
+  community.docker.docker_compose_v2:
+    project_src: "{{ speech.dir }}"
+    files: [compose.yml]
+    # Reason: same project name as the old stack, so the downloaded models volume carries over
+    project_name: speech
+    build: never
+    wait: true
+    # Reason: the first build of the CUDA image and model download take a while
+    wait_timeout: 1800
+  tags: [speech]
+
+- name: Speaches answers
+  ansible.builtin.uri:
+    url: http://127.0.0.1:{{ speech.port }}/health
+  register: health
+  until: health.status == 200
+  retries: 30
+  delay: 5
+  tags: [speech]
+
+- name: Wyoming bridge listens
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: 10300
+    timeout: 60
+  tags: [speech]
+
+- name: Delete the hand-built stack
+  ansible.builtin.file:
+    path: "{{ legacy_compose_root }}/speech"
+    state: absent
+  tags: [speech]
+
+- name: Calls transcribe phone audio
+  # Reason: the voice-call plugin streams Twilio's 8 kHz mu-law over Deepgram's protocol
+  ansible.builtin.command:
+    argv: [docker, compose, -p, speech, exec, -T, calls, python, /check/call_check.py, /check/call-check.ulaw]
+    chdir: "{{ speech.dir }}"
+  register: call_check
+  changed_when: false
+  failed_when: "'member' not in call_check.stdout | lower"
+  tags: [speech]

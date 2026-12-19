@@ -1,0 +1,7 @@
+# Managed by playbooks/roles/tower.
+# Reason: wg-quick drops packets to the tunnel's address that arrive on any other interface from a
+# non-local source, which includes our own containers; accepting the Docker bridges first in its
+# own chain lets them reach this host's public sites, and every other interface stays guarded
+[Service]
+ExecStartPost=/usr/sbin/nft 'insert rule ip wg-quick-%i preraw iifname "br-*" accept'
+ExecStartPost=/usr/sbin/nft 'insert rule ip wg-quick-%i preraw iifname "docker0" accept'

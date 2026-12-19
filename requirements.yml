@@ -1,0 +1,4 @@
+# Collections the roles use, pinned to what deploys run with. Install: ansible-galaxy collection install -r requirements.yml
+collections:
+  - { name: ansible.posix, version: 2.2.2 }
+  - { name: community.docker, version: 5.4.2 }

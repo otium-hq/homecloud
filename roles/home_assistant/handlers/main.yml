@@ -1,0 +1,7 @@
+- name: Restart Home Assistant
+  community.docker.docker_compose_v2:
+    project_src: "{{ home_assistant.dir }}"
+    files: [compose.yml]
+    project_name: home-assistant
+    state: restarted
+    wait: true
