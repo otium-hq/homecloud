@@ -10,4 +10,3 @@ ddns_nameserver: ns1.example.net    # the zone's authoritative server, to check 
 legacy_compose_root: /home/admin/docker   # hand-built stacks the roles migrate from, then delete
 retired_compose: []                 # stacks under legacy_compose_root that must stay down
 retired_services: []                # systemd units that must stay off
-wifi_ssid: example-2g               # the home 2.4 GHz network the body-ble proxy boards join

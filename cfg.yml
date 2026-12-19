@@ -5,14 +5,12 @@ ddns:
   minutes: 5                  # cron interval
   nameserver: "{{ ddns_nameserver }}"
 public_ports: "{{ [ssh_port, 80, 443] }}"   # the only ports the tower answers on its public address
-public_listeners_kept: [18555, 6054]  # HA go2rtc WebRTC; HA ESPHome device-initiated API (Noise-encrypted)
+public_listeners_kept: [18555]  # HA go2rtc WebRTC
 closed_ports: [5432, 6379, 9000, 3000, 9090, 8666, 8123]
 docker_prune:
   images_until: 168h           # unused images stay a week so a rollback still has its old tag
   cache_until: 24h              # build cache is disposable; a day covers repeat builds
 probe_image: curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c   # egress checks from a container
-wifi:
-  ssid: "{{ wifi_ssid }}"            # home value from instance.yml
 tailscale:
   version: 1.106.4              # tower apt pin; matches the router feed's 1.106.4
   router_version: 1.106.4-r2    # apk pins the OpenWrt package revision too
@@ -107,25 +105,6 @@ matrix:
 home_assistant:
   image: ghcr.io/home-assistant/home-assistant:2026.12.0
   dir: /srv/home-assistant
-body_ble:
-  image: "registry.gitlab.com/otium-hq/body-ble:63c6cb78@sha256:7a2e6dd2d8d80fbb6d5ebdd9fbeb47c9228a9c8f3d9cc9c160a36b61af999b15"
-  dir: /srv/body-ble
-  cfg_path: /etc/body-ble/config.yml
-  state_file: /data/state.json
-  device_id: renpho-scale
-  log_level: INFO
-  proxy_host: '10.0.0.221'          # board #2 ESPHome BLE proxy on the LAN
-  proxy_port: 6053
-  scale_address: 'D0:5C:00:23:66:FC'
-  height_cm: 170.0
-  slot: 9
-  profile_byte: 173
-  last_weight_kg: 81.4
-  arm_timeout_s: 3600
-  subscribe_settle_s: 1.0
-  clock_delay_s: 0.25
-  hold_s: 30.0
-  session_timeout_s: 180.0
 
 media:
   dir: /srv/media

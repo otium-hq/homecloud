@@ -49,7 +49,6 @@
     - tower
     - otium
     - home_assistant
-    - body_ble
     - speech
     - garage
     - wger

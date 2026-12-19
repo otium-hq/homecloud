@@ -25,27 +25,11 @@
     creates: "{{ home_assistant.dir }}/config"
   tags: [home_assistant]
 
-- name: Create the packages dir
-  ansible.builtin.file:
-    path: "{{ home_assistant.dir }}/config/packages"
-    state: directory
-    mode: "0755"
-  tags: [home_assistant]
-
 - name: Write the Home Assistant config
   ansible.builtin.template:
     src: configuration.yaml.j2
     dest: "{{ home_assistant.dir }}/config/configuration.yaml"
     mode: "0644"
-  notify: Restart Home Assistant
-  tags: [home_assistant]
-
-- name: Write the body BLE package
-  ansible.builtin.template:
-    src: body_ble.yaml.j2
-    dest: "{{ home_assistant.dir }}/config/packages/body_ble.yaml"
-    mode: "0600"
-  no_log: true
   notify: Restart Home Assistant
   tags: [home_assistant]
 
@@ -88,32 +72,6 @@
   retries: 30
   delay: 5
   no_log: true
-  tags: [home_assistant, verify]
-
-- name: Wait for the body BLE automation
-  ansible.builtin.uri:
-    url: http://127.0.0.1:8123/api/states
-    headers:
-      Authorization: "Bearer {{ lookup('env', 'HOME_ASSISTANT_TOKEN') }}"
-  register: ha_states
-  until: >-
-    ha_states.status == 200 and
-    (ha_states.json | selectattr('entity_id', 'match', '^automation\.')
-      | selectattr('attributes.id', 'defined')
-      | selectattr('attributes.id', 'equalto', 'body_ble_ingest')
-      | list | length) == 1
-  retries: 30
-  delay: 5
-  no_log: true
-  tags: [home_assistant, verify]
-
-- name: The body BLE webhook only accepts POST
-  ansible.builtin.uri:
-    url: "http://127.0.0.1:8123/api/webhook/{{ lookup('env', 'BODY_BLE_WEBHOOK_ID') }}"
-    method: GET
-    status_code: 405
-  no_log: true
-  changed_when: false
   tags: [home_assistant, verify]
 
 - name: Home Assistant answers
