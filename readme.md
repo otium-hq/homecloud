@@ -1,34 +1,72 @@
-# ISO 📜
+# Home Cloud ☁️
 
-![](https://img.shields.io/gitlab/pipeline-status/otium-hq/iso?branch=main&logo=gitlab)
-![](https://img.shields.io/badge/ansible-gray?logo=ansible)
+![](https://img.shields.io/gitlab/pipeline-status/otium-hq/homecloud?branch=main&logo=gitlab)
+![](https://img.shields.io/badge/nixos-gray?logo=nixos)
 
-## 📖 About
-
-Ansible for the OTIUM home server (the tower): home, media and life services, the OpenClaw gateway and ComfyUI. The models run on the DGX Spark, set up with NVIDIA's own guides. Versions live in `cfg.yml`, secret names in `template-secrets.env`. See the [system](../otium/readme.md).
+> The home cloud: the home server's NixOS image and the router's settings. One generic image; each home's values are written onto it at flash, and first boot brings every service up, with accounts made and signed in, and no one at the keyboard. See the [system](../otium/readme.md).
 
 ## Diagrams
 
+### Build and flash
+
 ```plantuml
-rectangle "tower.<domain>" as tower #line.dashed {
-    rectangle caddy
-    rectangle home_assistant
-    rectangle music_assistant
-    queue snapserver
-    rectangle speech
-    collections media
-    collections acquire
-    rectangle wger
-    collections life
-    rectangle openclaw_gateway
-    rectangle comfyui
-}
+participant gitlab
+participant vm
+participant order
 
-rectangle playbooks #line.dashed {
-    rectangle main.yml
-    rectangle cfg.yml
-}
-
-main.yml -u-> tower: ssh
-cfg.yml -r- main.yml
+gitlab -> gitlab: nix build: the generic image (services, agents' workspaces, brand)
+gitlab -> vm: NixOS test: install, first boot, every service answers, update, roll back
+gitlab -> gitlab: release: the signed image, router settings inside
+order -> order: flash the image; write the home's values (name, owner, enrol token, DDNS password)
 ```
+
+### First boot
+
+```plantuml
+participant home_server
+participant lets_encrypt
+participant dgx_spark
+participant phone
+
+home_server -> home_server: read the home's values; each service makes its own secrets
+home_server -> lets_encrypt: a certificate per <service>.<domain>
+home_server -> home_server: make the owner's account, and the agent's own login, in every service
+opt DGX Spark
+    home_server -> dgx_spark: route local models to it
+end
+phone -> home_server: enrol over the home network (one-time token)
+home_server --> phone: each app's sign-in, OpenClaw's gateway setup code, ntfy URL
+phone -> home_server: OpenClaw node joins the gateway
+```
+
+### Update
+
+```plantuml
+participant platform
+participant home_server
+participant router
+
+home_server -> platform: a newer release for me? (staged)
+home_server -> home_server: switch to it, check every service
+alt a check fails
+    home_server -> home_server: roll back to the last good generation
+end
+home_server -> router: re-apply router/ settings, if the release changed them
+home_server -> platform: result (version, pass or fail)
+```
+
+## Layout
+
+| dir | what |
+|---|---|
+| `server/` | the NixOS flake: services, first boot, updates |
+| `router/` | the GL.iNet's settings: DDNS, port forwarding, the CGNAT fallback |
+| `cfg.yml` | what both share: forwarded ports, the server's local address, the order-time value names |
+
+## Rules
+
+- The image holds no secrets: each home's are written at flash or made on first boot.
+- Only 80 and 443 answer on the public address.
+- Services sit on loopback behind Caddy as `<service>.<domain>`.
+- GL.iNet updates the router's firmware; we only apply `router/`.
+- The names of the flash-time values live in `template-secrets.env`.

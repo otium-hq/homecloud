@@ -19,6 +19,6 @@ mirror:
     GIT_DEPTH: 0
   script:
     - git checkout -B main
-    - git push --mirror git@github.com:otium-hq/iso.git
+    - git push --mirror git@github.com:otium-hq/homecloud.git
   only:
     - main
