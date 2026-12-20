@@ -29,7 +29,7 @@ openclaw:
   emojis: { assistant: "🏛️", mind: "🧠", body: "⚕️", engineer: "⚒", frontdesk: "🚪" }   # each agent’s glyph in chat and as its avatar
   voices: { assistant: bm_george, mind: bm_lewis, body: bm_daniel, engineer: bm_fable }   # Kokoro voice each agent replies in
   skills:                           # agent -> skills shipped in its workspace; no other agent may see them
-    body: [wger, open-wearables]
+    body: [wger]
     assistant: [radarr, sonarr, lidarr, lazylibrarian, sabnzbd, calendar, phone, phone-errand]   # media skills' keys and URLs come from the acquire block
   laptop_node: laptop               # engineer's exec target
   # Reason: plugins ship in lockstep with the gateway; keep this on the image version
@@ -64,13 +64,6 @@ wger:
   dir: /srv/wger
   port: 8002                        # loopback; Caddy fronts it as wger.<domain>
   powersync_port: 8003              # loopback; served under wger.<domain>/ps/
-open_wearables:
-  backend_image: themomentum/open-wearables-backend:0.11.0
-  postgres_image: postgres:18.7
-  redis_image: redis:8.12.0-alpine
-  dir: /srv/open-wearables
-  port: 8004                        # API, loopback; Caddy fronts it as wearables.<domain>
-  admin_email: "admin@{{ domain }}"
 garage:
   version: v2.6.0
   # Reason: upstream publishes no checksums; this is the binary we vetted on 2026-12-03
