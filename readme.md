@@ -19,7 +19,6 @@ rectangle "tower.<domain>" as tower #line.dashed {
     collections media
     collections acquire
     rectangle wger
-    database garage
     collections life
 }
 

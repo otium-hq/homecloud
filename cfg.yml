@@ -64,18 +64,6 @@ wger:
   dir: /srv/wger
   port: 8002                        # loopback; Caddy fronts it as wger.<domain>
   powersync_port: 8003              # loopback; served under wger.<domain>/ps/
-garage:
-  version: v2.6.0
-  # Reason: upstream publishes no checksums; this is the binary we vetted on 2026-12-03
-  sha256: c270bd65431ca32f0b0d5df23bab71e3b64a08517fdf9037968f146ed17c51c7
-  dir: /var/lib/garage
-  s3_port: 3900                     # loopback; Caddy fronts it as s3.<domain>
-  rpc_port: 3901                    # loopback, single node
-  admin_port: 3903                  # loopback
-  buckets:                          # one bucket + key per app; key from <key_env>_KEY_ID / _SECRET
-    - name: open-wearables
-      key_env: OPEN_WEARABLES_S3
-      cors_origins: ["https://wearables.{{ domain }}"]
 matrix:
   synapse_image: matrixdotorg/synapse:v1.166.0@sha256:2cdc84f1de4687af89e4b7b1fe7b5f93e0ee7913243b63f79b05319cb6a8f525
   postgres_image: postgres:18.7
