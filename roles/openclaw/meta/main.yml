@@ -1,2 +1,0 @@
-# Reason: loads the Reload caddy handler before any task notifies it
-dependencies: [caddy]

@@ -1,8 +1,0 @@
-- name: Restart matrix
-  community.docker.docker_compose_v2:
-    project_src: "{{ matrix.dir }}"
-    files: [compose.yml]
-    project_name: matrix
-    state: restarted
-    wait: true
-    wait_timeout: 300

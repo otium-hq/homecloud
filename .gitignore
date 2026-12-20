@@ -1,4 +1,3 @@
 .idea
-inventory.ini
-instance.yml
-.collections
+result
+result-*

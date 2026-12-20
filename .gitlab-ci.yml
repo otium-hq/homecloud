@@ -1,16 +1,5 @@
 stages:
-  - check
   - mirror
-
-check:
-  stage: check
-  variables:
-    # Reason: the runner is shared, so the pinned collections go in the job's own dir, not the user's
-    ANSIBLE_COLLECTIONS_PATH: $CI_PROJECT_DIR/.collections
-  script:
-    - ansible-galaxy collection install -r requirements.yml -p .collections
-    - cp sample.instance.yml instance.yml
-    - ansible-playbook -i sample.inventory.ini --syntax-check main.yml
 
 mirror:
   stage: mirror
