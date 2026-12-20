@@ -59,7 +59,7 @@ home_server -> platform: result (version, pass or fail)
 
 | dir | what |
 |---|---|
-| `server/` | the NixOS flake: services, first boot, updates |
+| `server/` | the NixOS flake: services, first boot, phone sign-up, updates |
 | `router/` | the GL.iNet's settings: DDNS, port forwarding, the CGNAT fallback |
 | `cfg.yml` | what both share: forwarded ports, the server's local address, the order-time value names |
 
