@@ -69,4 +69,4 @@ home_server -> platform: result (version, pass or fail)
 - Only 80 and 443 answer on the public address.
 - Services sit on loopback behind Caddy as `<service>.<domain>`.
 - GL.iNet updates the router's firmware; we only apply `router/`.
-- The names of the flash-time values live in `template-secrets.env`.
+- The names of the flash-time secrets live in `template-secrets.env`; the other flash-time value names in `cfg.nix`.
