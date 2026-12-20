@@ -118,3 +118,26 @@
   delay: 5
   no_log: true
   tags: [media, rotate]
+
+# Reason: the check book's table of contents sits outside its reading order, so one chapter means one mp3;
+# the broken book must fail once and then stay quiet instead of retrying every run
+- name: An ebook with no audiobook becomes one, once; a broken one fails once
+  ansible.builtin.shell: |
+    set -e
+    c={{ media.dir }}/convert-check
+    rm -rf "$c"
+    mkdir -p "$c/books/Check Author/Check Title" "$c/books/Broken Author/Broken Title" "$c/audiobooks" "$c/work"
+    cp {{ media.dir }}/check.epub "$c/books/Check Author/Check Title/"
+    echo "not an epub" > "$c/books/Broken Author/Broken Title/book.epub"
+    chown -R {{ media.uid }}:{{ media.uid }} "$c"
+    {{ media.dir }}/audiobooks.sh "$c/books" "$c/audiobooks" "$c/work"
+    echo "mp3s: $(ls "$c/audiobooks/Check Author/Check Title/" | grep -c '\.mp3$')"
+    echo "second pass: $({{ media.dir }}/audiobooks.sh "$c/books" "$c/audiobooks" "$c/work")"
+    rm -rf "$c"
+  register: convert_check
+  changed_when: false
+  failed_when: >-
+    convert_check.rc != 0
+    or convert_check.stdout_lines[-3:] != ['converted: Check Author/Check Title', 'mp3s: 1', 'second pass: ']
+    or convert_check.stdout_lines[0] is not match('failed: Broken Author/Broken Title')
+  tags: [media]

@@ -15,7 +15,7 @@
     group: "{{ media.uid }}"
     mode: "0775"
   loop: >-
-    {{ [media.data ~ '/usenet/incomplete', media.data ~ '/usenet/complete']
+    {{ [media.data ~ '/work/audiobooks']
        + media.libraries | map('regex_replace', '^', media.data ~ '/media/') | list
        + ['jellyfin', 'navidrome', 'audiobookshelf/config', 'audiobookshelf/metadata']
          | map('regex_replace', '^', media.dir ~ '/') | list }}
@@ -64,6 +64,25 @@
   ansible.builtin.include_tasks:
     file: libraries.yml
     apply: { tags: [media] }
+  tags: [media]
+
+- name: Install the audiobook converter and its check book
+  ansible.builtin.copy: "{{ item }}"
+  loop:
+    - { content: "{{ lookup('template', 'audiobooks.sh.j2') }}", dest: "{{ media.dir }}/audiobooks.sh", mode: "0755" }
+    - { src: check.epub, dest: "{{ media.dir }}/check.epub", mode: "0644" }
+  loop_control: { label: "{{ item.dest }}" }
+  tags: [media]
+
+- name: Voice new ebooks every few minutes
+  ansible.builtin.cron:
+    name: audiobooks
+    minute: "*/{{ media.audiobooks.minutes }}"
+    # Reason: flock skips a run while the last one is still converting a long book;
+    # the work dir sits beside the library, so a finished book moves in instantly
+    job: >-
+      flock -n /run/audiobooks.lock {{ media.dir }}/audiobooks.sh {{ media.data }}/media/books
+      {{ media.data }}/media/audiobooks {{ media.data }}/work/audiobooks 2>&1 | logger -t audiobooks
   tags: [media]
 
 - name: Route each player's subdomain

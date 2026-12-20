@@ -99,14 +99,7 @@
           "CALDAV_USER": "{{ life.agent }}",
           "CALENDAR_TZ": "{{ timezone }}"
         }
-      },
-{# Reason: the gateway is on the host network, so assistant reaches each media app's loopback port without Caddy's login #}
-{% for app in openclaw.skills.assistant if app in acquire.apps %}
-      "{{ app }}": {
-        "apiKey": { "source": "file", "provider": "agentkeys", "id": "/{{ app }}" },
-        "env": { "{{ app | upper }}_URL": "http://127.0.0.1:{{ acquire.apps[app].port }}" }
-      }{{ "," if not loop.last }}
-{% endfor %}
+      }
     }
   },
   "plugins": {

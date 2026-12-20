@@ -30,7 +30,7 @@ openclaw:
   voices: { assistant: bm_george, mind: bm_lewis, body: bm_daniel, engineer: bm_fable }   # Kokoro voice each agent replies in
   skills:                           # agent -> skills shipped in its workspace; no other agent may see them
     body: [wger]
-    assistant: [radarr, sonarr, lidarr, lazylibrarian, sabnzbd, calendar, phone, phone-errand]   # media skills' keys and URLs come from the acquire block
+    assistant: [calendar, phone, phone-errand]
   laptop_node: laptop               # engineer's exec target
   # Reason: plugins ship in lockstep with the gateway; keep this on the image version
   plugins:                          # plugin id -> pinned npm spec
@@ -89,9 +89,13 @@ home_assistant:
 
 media:
   dir: /srv/media
-  data: /srv/media/data             # one tree for downloads and library, so imports are hardlinks
+  data: /srv/media/data             # every library lives under media/ here
   uid: 2000                         # every media app runs as this user, so they all can read and write the tree
   libraries: [movies, tv, music, books, audiobooks]
+  audiobooks:                       # ebooks with no audiobook get voiced by the speech stack's Kokoro
+    image: "registry.gitlab.com/otium-hq/epub-audiobook:0.8.8-6c4678c0@sha256:4cd4f4cf93377f445971f885c82b5ce5e722e3af1f4c8aafe7d0bd80b4890204"   # our fork: reads in spine order, skips the TOC
+    voice: bm_george                # British male; the speech stack keeps its own voice
+    minutes: 15                     # cron interval
   apps:                             # app -> loopback port; Caddy fronts each as <app>.<domain>
     jellyfin: { image: "lscr.io/linuxserver/jellyfin:12.4ubu2604-ls62@sha256:9f26191bf81291cc4b5daf8459813b28bbeec8f3ded052d0c17cba892b261f6d", port: 8096, health: /health }
     navidrome: { image: "deluan/navidrome:0.65.0@sha256:9e53a54af883627d7c4ca54a7a11c804e4b89844544eb715656fa93badce0ce4", port: 4533, health: /ping }
@@ -119,38 +123,6 @@ pay:                                # OTIUM Pay's card server: issues cards, che
   image: registry.gitlab.com/otium-hq/pay-server:f33b6f3@sha256:7ff6012a7ba3a11dba2f61973a5dfe199d5335c01d1f896c6187549796abb3af
   dir: /srv/pay
   port: 8020                        # loopback; Caddy fronts it as pay.<domain>
-acquire:
-  dir: /srv/acquire
-  apps:                             # app -> loopback port; Caddy fronts each as <app>.<domain>
-    sabnzbd: { image: "lscr.io/linuxserver/sabnzbd:5.1.3-ls284@sha256:a3f7aef32b8c534b85ebe4880423c2c9d783f0b23be8402c6c9593779bf44b52", port: 8080 }
-    prowlarr: { image: "lscr.io/linuxserver/prowlarr:3.1.0.5799-ls171@sha256:5411875d60114c4cedeb0a681b531da790b22e1901d7b15563a742dccea6e628", port: 9696, api: v1 }
-    radarr: { image: "lscr.io/linuxserver/radarr:7.0.3.10918-ls329@sha256:77dff080a4596fc5d13ed3af0753aa34747d7b600b8d7b831b6f5bb9e1cbeb9b", port: 7878, api: v3, library: movies, category_field: movieCategory }
-    sonarr: { image: "lscr.io/linuxserver/sonarr:4.0.20.3014-ls8@sha256:8f4571cb63ab8f187723a0aa23c9346f5d12b85352e864267e1885ccbafca535", port: 8989, api: v3, library: tv, category_field: tvCategory }
-    lidarr: { image: "lscr.io/linuxserver/lidarr:3.1.6.5079-ls51@sha256:3f8b3852b29be71c5cc3d070350d9993931323c96d0fadfbc64235794b3fc1af", port: 8686, api: v1, library: music, category_field: musicCategory }
-    lazylibrarian: { image: "lscr.io/linuxserver/lazylibrarian:9427867b-ls415@sha256:f2953d96f10cc687156761b1c18c99e54e2e21d9750a3383cab3c334a1cc925e", port: 5299 }
-    bazarr: { image: "lscr.io/linuxserver/bazarr:v1.6.2-ls375@sha256:77e30b8d0b2c2c5e23b011bb14b37ca590f17627bf2f0b4852323a3e6acd3ec6", port: 6767 }
-  audiobooks:                       # ebooks with no audiobook get voiced by the speech stack's Kokoro
-    image: "registry.gitlab.com/otium-hq/epub-audiobook:0.8.8-6c4678c0@sha256:4cd4f4cf93377f445971f885c82b5ce5e722e3af1f4c8aafe7d0bd80b4890204"   # our fork: reads in spine order, skips the TOC
-    voice: bm_george                # British male; the speech stack keeps its own voice
-    minutes: 15                     # cron interval
-  size:                             # Radarr: all real qualities rank equal; smaller releases win
-    profile: Smallest
-    language: Original              # the movie's own audio language; never an English dub
-    multi:                          # releases carrying several audio tracks (original plus others)
-      name: MULTI audio
-      regex: "\\b(MULTI|DUAL)\\b"
-      score: 100                    # breaks a size-tier tie, never outranks a smaller release
-    skip: [Unknown, WORKPRINT, CAM, TELESYNC, TELECINE, REGIONAL, DVDSCR, Raw-HD]   # not the real release
-    tiers:                          # a release over min_gb and at or under max_gb earns the score
-      - { name: "Size up to 1 GB", min_gb: 0, max_gb: 1, score: 8000 }
-      - { name: "Size 1-2 GB", min_gb: 1, max_gb: 2, score: 6000 }
-      - { name: "Size 2-4 GB", min_gb: 2, max_gb: 4, score: 4000 }
-    max_mb: 4096                    # anything larger is refused outright
-  subtitles:                        # Bazarr: English subtitles for every movie and series
-    language: English
-    code: en
-    providers: [embeddedsubtitles, opensubtitlescom, subf2m, subsource]   # embedded tracks first, then downloaders
-    user_agent: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36   # subf2m refuses requests without a browser User-Agent
 speech:
   dir: /srv/speech
   port: 8001                        # loopback; Speaches' OpenAI-style API
