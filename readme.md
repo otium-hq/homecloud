@@ -5,7 +5,7 @@
 
 ## 📖 About
 
-Ansible for the two OTIUM servers: the tower runs the home, media and life services, the mini PC runs the models and the OpenClaw gateway. Versions live in `cfg.yml`, secret names in `template-secrets.env`. See the [system](../otium/readme.md).
+Ansible for the two OTIUM servers: the tower runs the home, media and life services, the DGX Spark runs the models and the OpenClaw gateway. Versions live in `cfg.yml`, secret names in `template-secrets.env`. See the [system](../otium/readme.md).
 
 ## Diagrams
 
@@ -24,7 +24,7 @@ rectangle "tower.<domain>" as tower #line.dashed {
     collections life
 }
 
-rectangle "mini.<domain>" as mini #line.dashed {
+rectangle "spark.<domain>" as spark #line.dashed {
     person ollama
     rectangle openclaw_gateway
     rectangle comfyui
@@ -36,6 +36,6 @@ rectangle playbooks #line.dashed {
 }
 
 main.yml -u-> tower: ssh
-main.yml -u-> mini: ssh
+main.yml -u-> spark: ssh
 cfg.yml -r- main.yml
 ```

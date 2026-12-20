@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-Ansible playbooks that deploy the homelab tower and the AI mini PC. See [`../otium/readme.md`](../otium/readme.md) for the system and [`../otium/system_adr.md`](../otium/system_adr.md) for its invariants.
+Ansible playbooks that deploy the homelab tower and the DGX Spark. See [`../otium/readme.md`](../otium/readme.md) for the system and [`../otium/system_adr.md`](../otium/system_adr.md) for its decisions.
 
 ## Core Directive
 

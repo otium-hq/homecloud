@@ -60,8 +60,8 @@
     - pay
     - ntfy
 
-- name: Mini
-  hosts: mini
+- name: Spark
+  hosts: spark
   become: true
   vars_files:
     - cfg.yml
