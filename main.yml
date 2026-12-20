@@ -58,13 +58,6 @@
     - pay
     - ntfy
 
-- name: Spark
-  hosts: spark
-  become: true
-  vars_files:
-    - cfg.yml
-    - instance.yml
-
 - name: AI
   hosts: ai
   become: true
