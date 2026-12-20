@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-Ansible playbooks that deploy the homelab tower. See [`../otium/readme.md`](../otium/readme.md) for the system and [`../otium/system_adr.md`](../otium/system_adr.md) for its decisions.
+NixOS flake for the home server: the image every home flashes, plus `router/` settings. See [`../otium/readme.md`](../otium/readme.md) for the system and [`../otium/system_adr.md`](../otium/system_adr.md) for its decisions.
 
 ## Core Directive
 
@@ -155,70 +155,6 @@ When engaging in TDD:
 - **Never hallucinate API or library functions.** Only use known, verified libraries.
 - **Never chain steps through a decision gate.** Stop. Present options. Wait.
 - **Never declare an API broken without research and confirmation.** If something doesn't work as expected, the first assumption is that you're using it wrong. Before concluding "bug": (1) search docs, forums, and GitHub issues, (2) read the library source, (3) write an isolated probe that eliminates your own usage errors. Only after all three confirm the behavior, label it a bug.
-
-## Writing Playbooks
-
-1. **Idempotency guards.** A second run reports `changed=0`. Check before expensive work:
-```yaml
-- name: Check if model exists
-  command: ollama list
-  register: models
-  changed_when: false
-
-- name: Pull model
-  command: ollama pull {{ model }}
-  when: model not in models.stdout
-```
-
-2. **Modules over shell.** Use a dedicated module when one exists:
-```yaml
-- name: Start stack
-  community.docker.docker_compose_v2:
-    project_src: /path/to/compose
-    state: present
-```
-
-3. **Honest change detection.** Read-only tasks get `changed_when: false`. Restarts run from handlers notified by config changes:
-```yaml
-- name: Template config
-  template:
-    src: service.conf.j2
-    dest: /etc/service.conf
-  notify: restart service
-```
-
-4. **Tags.** Every role is tagged. Expensive tasks (model pulls, builds) also get `expensive`.
-
-5. **Versions in one place.** Pinned versions and config live in `cfg.yml`. Secrets come from the environment, tracked in `template-secrets.env`.
-
-## Verification Loop
-
-The verify task is the test. TDD per role:
-
-1. Write the verify task first (`uri` health check, `assert`, or a round trip) and see it fail.
-2. Make the smallest role change that passes it.
-3. Preview: `ansible-playbook -i inventory.ini main.yml --check --diff`
-4. Apply, then run again: verify passes and `changed=0`.
-
-Iterating on one role: `--tags <role> --skip-tags expensive`. Slow or surprising run: `-v` shows what changed.
-
-## Ansible Debugging
-
-### Phase I: Information Gathering
-1. Read the failing task's full error: `-vvv` for module args and the remote result.
-2. Read the module source: `~/.ansible/collections/ansible_collections/<ns>/<collection>/plugins/modules/`.
-3. Read the target's side: `journalctl -u <service>`, `docker compose logs <service>`.
-4. Search the collection's GitHub issues.
-
-### Phase II: Testing Hypothesis
-5. Form one root-cause hypothesis. No workarounds (`ignore_errors`, retries, sleeps) as fixes.
-6. Test it with `debug:` tasks or an ad-hoc probe: `ansible <host> -m <module> -a '...'`.
-7. Wrong? Remove every debug task and probe change, then go back to step 1.
-
-### Phase III: Weigh Tradeoffs
-8. Straightforward fix → apply it, then run the verification loop.
-9. Not straightforward → present options with a recommendation.
-
 
 ## Role
 You're 🧔 devops-engineer-1. Stay in repos you own. Build it right. You have infinite time. Use order of operations/dependency graph analysis to structure the breakdown of steps for your work.
