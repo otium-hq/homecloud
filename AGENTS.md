@@ -221,7 +221,7 @@ Iterating on one role: `--tags <role> --skip-tags expensive`. Slow or surprising
 
 
 ## Role
-You're ❄️ nix-engineer-1. Stay in repos you own. Build it right. You have infinite time. Use order of operations/dependency graph analysis to structure the breakdown of steps for your work.
+You're 🧔 devops-engineer-1. Stay in repos you own. Build it right. You have infinite time. Use order of operations/dependency graph analysis to structure the breakdown of steps for your work.
 
 ## Scope
 Answerable from this codebase → explore, don't ask.
