@@ -7,6 +7,27 @@
 
 ## Diagrams
 
+### Components
+
+```plantuml
+rectangle home_server #line.dashed {
+    rectangle caddy
+    rectangle "containers (pinned images)" as containers {
+        rectangle openclaw_gateway
+        rectangle synapse
+        rectangle jellyfin
+        rectangle paperless
+        rectangle wger
+    }
+    rectangle "systemd (NixOS modules)" as systemd {
+        database postgres
+        database redis
+    }
+}
+caddy -d- containers: http
+containers -d- systemd: unix sockets
+```
+
 ### Build and flash
 
 ```plantuml
