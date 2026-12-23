@@ -39,7 +39,7 @@ participant order
 gitlab -> gitlab: nix build: the generic image (services, agents' workspaces, brand)
 gitlab -> vm: NixOS test: install, first boot, every service answers, update, roll back
 gitlab -> gitlab: release: the signed home server image, one router image per model
-order -> order: flash the image; write the home's values (name, owner, enrol token, DDNS password)
+order -> order: flash the image; write otium-home.json onto its boot partition (ESP); otium-check-home
 ```
 
 ### First boot
@@ -50,7 +50,11 @@ participant lets_encrypt
 participant ai_server
 participant phone
 
-home_server -> home_server: read the home's values; each service makes its own secrets
+home_server -> home_server: check otium-home.json, move it off the boot partition to a root-only file
+alt missing or bad
+    home_server -> home_server: say what's wrong on a plugged-in monitor; services that need it stay off
+end
+home_server -> home_server: each service makes its own secrets
 home_server -> lets_encrypt: a certificate per <service>.<domain>
 home_server -> home_server: make the owner's account, and the agent's own login, in every service
 opt AI server
@@ -82,8 +86,9 @@ home_server -> platform: result (version, pass or fail)
 CI has no Nix runner yet, so run the VM tests on a NixOS box with KVM:
 
 ```sh
-nix flake check -L   # boots the real image, updates it, rolls it back
-nix build .#image    # the raw disk image
+nix flake check -L                         # every test in tests/
+nix build .#image                          # the raw disk image
+nix run .#check-home -- otium-home.json    # is a home's values file good? exit 1 names each bad field
 ```
 
 The home server is a Framework Desktop (Ryzen AI Max 300), and no VM can stand in for its devices. On the first one, check by hand:
@@ -100,7 +105,7 @@ The home server is a Framework Desktop (Ryzen AI Max 300), and no VM can stand i
 | `server/` | one file per service, plus the disk image, first boot, phone sign-up and updates |
 | `tests/` | a NixOS test per service, and one that boots the image |
 | `router/` | one OpenWrt image per model, built with Image Builder, and the script that applies a home's values |
-| `cfg.nix` | what both share: forwarded ports, the server's local address, the order-time value names |
+| `cfg.nix` | what both share: forwarded ports, the server's local address |
 
 ## Rules
 
@@ -110,4 +115,4 @@ The home server is a Framework Desktop (Ryzen AI Max 300), and no VM can stand i
 - The image is nixpkgs' raw disk image: a full NixOS install, so a home can update and roll back.
 - Apps run in docker containers; Caddy, Postgres and Redis run as systemd services from NixOS's modules (system ADR §25).
 - Routers run upstream OpenWrt (system ADR §27).
-- The names of the flash-time secrets live in `template-secrets.env`; the other flash-time value names in `cfg.nix`.
+- A home's values are the fields of `otium-home.json`; `server/check-home.sh` is their one list. A service that reads them requires `home-values.service`.

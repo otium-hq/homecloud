@@ -1,11 +1,15 @@
-# Boots the real image file on a bigger disk, updates it to a second generation and rolls it back.
+# Flashes the real image file onto a bigger disk as the order station does, home's values included; boots it,
+# updates it to a second generation and rolls it back.
 # A reboot after each step proves the boot loader follows, not just the running system.
-{ lib, ... }:
+{ lib, pkgs, ... }:
+let
+  image = (pkgs.nixos ../server/image.nix).config;
+in
 {
   name = "image";
 
   nodes.machine = { config, ... }: {
-    imports = [ ../server/image.nix ];
+    imports = [ ../server/image.nix ../server/values.nix ];
 
     # Reason: boot our own disk and boot loader, not the test driver's kernel and shared store
     virtualisation = {
@@ -14,10 +18,9 @@
       useEFIBoot = true;
       useDefaultFilesystems = false;
       diskSize = 4096;
-      fileSystems = lib.mkForce {
-        "/" = { device = "/dev/disk/by-label/nixos"; fsType = "ext4"; autoResize = true; };
-        "/boot" = { device = "/dev/disk/by-label/ESP"; fsType = "vfat"; };
-      };
+      fileSystems = lib.mkForce (lib.genAttrs [ "/" "/boot" ] (mount: {
+        inherit (image.fileSystems.${mount}) device fsType options autoResize;
+      }));
     };
     system.switch.enable = true;
 
@@ -34,10 +37,18 @@
     LIMIT = ${toString nodes.machine.boot.loader.systemd-boot.configurationLimit}
     SWITCH = f"{PROFILE}/bin/switch-to-configuration switch"
 
+    flashed = tempfile.NamedTemporaryFile()
+    subprocess.run([
+        "cp", "--sparse=always", "${nodes.machine.system.build.image}/${nodes.machine.image.filePath}", flashed.name,
+    ], check=True)
+    # The boot partition starts 8M in
+    subprocess.run([
+        "${pkgs.mtools}/bin/mcopy", "-i", f"{flashed.name}@@8M", "${pkgs.callPackage ./home.nix { }}", "::otium-home.json",
+    ], check=True)
     disk = tempfile.NamedTemporaryFile()
     subprocess.run([
         "${nodes.machine.virtualisation.qemu.package}/bin/qemu-img", "create", "-f", "qcow2", "-F", "raw",
-        "-b", "${nodes.machine.system.build.image}/${nodes.machine.image.filePath}", disk.name, "8G",
+        "-b", flashed.name, disk.name, "8G",
     ], check=True)
     os.environ["NIX_DISK_IMAGE"] = disk.name
 
@@ -56,6 +67,13 @@
         machine.succeed("ls /run/current-system/firmware/rtl_nic/rtl8126a-3.fw*")
         machine.succeed("ls /run/current-system/firmware/amdgpu/gc_11_5_1_pfp.bin*")
         machine.fail("test -e /etc/next-release")
+
+    with subtest("it takes the home's values off the boot partition, which only root can open"):
+        machine.wait_for_unit("home-values.service")
+        with open("${pkgs.callPackage ./home.nix { }}") as home:
+            assert machine.succeed("cat /var/lib/otium/home.json") == home.read()
+        machine.fail("test -e /boot/otium-home.json")
+        assert machine.succeed("stat -c %a /boot").strip() == "700"
 
     with subtest("an update past the generation cap survives a reboot"):
         old = machine.succeed("readlink -f /run/current-system").strip()

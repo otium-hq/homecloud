@@ -18,6 +18,8 @@
   # Reason: the home server is a Framework Desktop (Ryzen AI Max 300); its Ethernet, GPU and Wi-Fi load firmware
   hardware.enableRedistributableFirmware = true;
   hardware.cpu.amd.updateMicrocode = true;
+  # Reason: FAT keeps no owners or modes, and the flashed secrets land here
+  fileSystems."/boot".options = [ "umask=0077" ];
   networking.hostName = "homecloud";
   system.stateVersion = "26.11";
 }
