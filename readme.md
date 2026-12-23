@@ -13,6 +13,7 @@
 rectangle home_server #line.dashed {
     rectangle "containers (pinned images)" as containers {
         rectangle openclaw_gateway
+        rectangle ntfy
         rectangle synapse
         rectangle jellyfin
         rectangle paperless
@@ -105,7 +106,7 @@ The home server is a Framework Desktop (Ryzen AI Max 300), and no VM can stand i
 | `server/` | one file per service, plus the disk image, first boot, phone sign-up and updates |
 | `tests/` | a NixOS test per service, and one that boots the image |
 | `router/` | one OpenWrt image per model, built with Image Builder, and the script that applies a home's values |
-| `cfg.nix` | what both share: forwarded ports, the server's local address |
+| `cfg.nix` | each app's pinned image and loopback port, and what the router shares: forwarded ports, the server's local address |
 
 ## Rules
 
