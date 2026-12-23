@@ -10,6 +10,7 @@ let
       # otium-phone new-code    print a code that sets up a new phone and signs the old one out, valid 10 minutes, and
       #                         the commands that give it to a phone on a cable
       # otium-phone sign-out    sign a lost phone out now, before there's a new one
+      umask 007
       out=$(runuser -u signup -- python3 ${../signup}/store.py "''${1:-}" /var/lib/signup/signup.db)
       if [[ $1 == new-code ]]; then
         echo "$out"
@@ -66,7 +67,8 @@ in
 
       if [[ -n $failed ]]; then
         printf %s "$failed" > ${request}.tmp
-        chown signup ${request}.tmp
+        chown signup:signup ${request}.tmp
+        chmod 660 ${request}.tmp # the power button's page writes it too
         mv ${request}.tmp ${request}
         exit 1
       fi

@@ -25,7 +25,7 @@ put() { # from, to
   mv "$1" "$2"
 }
 
-restic restore latest --path /var/lib/otium-copy --target $new
+restic restore latest --no-lock --path /var/lib/otium-copy --target $new
 
 database synapse --template=template0 --encoding=UTF8 --locale=C
 database paperless
@@ -40,6 +40,10 @@ put $new/var/lib/paperless /var/lib/paperless
 put $copy/openclaw /var/lib/openclaw
 put $copy/radicale /var/lib/radicale
 put $copy/signup /var/lib/signup
+
+# From here on the backup is this server's: the old one, switched on again, finds this and leaves it alone (backup.sh)
+restic unlock --remove-all # the old one may have died holding one
+echo moved | restic backup --stdin --stdin-filename otium-moved --tag otium-moved --host "$(cat /etc/machine-id)"
 
 install -m 600 $dir/restoring $dir/sheet
 sync

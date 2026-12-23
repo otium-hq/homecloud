@@ -34,7 +34,7 @@ in
     environmentFile = "${dir}/sheet"; # where, its keys and the password
     # Reason: an app that gives no copy must not keep the others from being saved
     # Reason: a power cut while old copies are being deleted leaves a lock that would stop every backup after it
-    backupPrepareCommand = "${lib.getExe copy} || true\n${lib.getExe restic} unlock";
+    backupPrepareCommand = "${lib.getExe command} mine || exit 1\n${lib.getExe copy} || true\n${lib.getExe restic} unlock";
     inherit (copy) paths exclude;
     timerConfig = { OnCalendar = "hourly"; RandomizedDelaySec = "10m"; Persistent = true; };
     pruneOpts = [ "--group-by host" "--keep-hourly 24" "--keep-daily 30" "--keep-weekly 52" ];

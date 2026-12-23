@@ -4,7 +4,7 @@
 let
   cfg = (import ../cfg.nix).signup;
   lan = config.otium.lanInterface;
-  python = pkgs.python3.withPackages (p: [ p.fastapi p.uvicorn ]);
+  python = pkgs.python3.withPackages (p: [ p.fastapi p.segno p.uvicorn ]);
 in
 {
   imports = [ ./signup.nix ];
@@ -24,19 +24,24 @@ in
       powerEventCommands = "systemctl start --no-block code-page.service";
     };
 
+    # Its own user: sign-up answers the internet, and must not reach what this page may ask for (backup-door.nix). It shares
+    # sign-up's folder, for the codes and the sign-out
+    users.users.code-page = { isSystemUser = true; group = "code-page"; extraGroups = [ "signup" ]; };
+    users.groups.code-page = { };
+
     systemd.services.code-page = {
-      requires = [ "signup.service" ];
-      after = [ "signup.service" ];
+      after = [ "signup.service" ]; # it makes the folder; a server with no home yet has neither, and shows the restore page
       serviceConfig = {
         ExecStart = "${python}/bin/python ${../signup}/code_page.py /var/lib/signup/signup.db \${DOMAIN} ${toString cfg.codePort}";
-        EnvironmentFile = "/run/otium/home.env";
+        EnvironmentFile = "-/run/otium/home.env";
         RuntimeMaxSec = 600; # as long as the code works (signup/store.py)
-        User = "signup";
+        User = "code-page";
+        UMask = "0007";
         # Reason: the home's own network and nobody else. The server's containers (172.17.0.0/16) stay out too, or an agent
         # could read the code and sign the owner out
         IPAddressDeny = "any";
         IPAddressAllow = [ "localhost" "10.0.0.0/8" "192.168.0.0/16" ];
-        ReadWritePaths = [ "/var/lib/signup" ];
+        ReadWritePaths = [ "-/var/lib/signup" ];
         ProtectSystem = "strict";
         ProtectHome = true;
         PrivateTmp = true;

@@ -98,7 +98,7 @@ participant owner
 participant home_server
 participant storage
 
-owner -> home_server: otium-backup use: a storage service, or a USB drive
+owner -> home_server: press the power button, open otium.local:8788/backup: a storage service and its key, or a USB drive
 home_server -> storage: write a file, read it back; only then switch to it
 home_server --> owner: the recovery sheet
 loop every hour, and when the drive is plugged in
@@ -107,7 +107,7 @@ loop every hour, and when the drive is plugged in
 end
 home_server -> owner: one chat message if it stops (3 days; 30 for a drive), one when it works again
 == the drive dies ==
-owner -> home_server: a new server with no home yet, and the sheet: otium-backup restore
+owner -> home_server: a new server with no home yet, the same button and page, and the sheet
 storage -> home_server: everything, otium-home.json included
 home_server -> home_server: put it in place, start every app; each upgrades its own data
 ```
@@ -115,7 +115,7 @@ home_server -> home_server: put it in place, start every app; each upgrades its 
 The recovery sheet is the env file restic runs on: where the backup is, its keys and its password. Without the sheet nobody can open the backup, us included; with it, anyone can, even with plain restic.
 
 - Not in a backup: notifications of the last hours, Paperless's queue and search index (it makes the index again).
-- After a restore the old server stays off for good, or two servers write to one backup and fight over the home's address.
+- A restore marks the backup as the new server's. The old one, switched on again, stops backing up; it should still stay off, because both would answer to the home's address.
 - A restore onto an older release is refused. Onto a newer one, each app upgrades its data at its first start. That has a limit: Paperless 3 only takes data from 2.20.15 or later. Before a release raises such a limit, homes that skipped updates need a way through the version in between.
 - The server's own key can delete old copies, so a backup doesn't protect against someone who has taken over the server. Bucket versioning or object lock would.
 
@@ -134,6 +134,8 @@ end
 home_server -> router: flash its new OpenWrt image, if the release changed it; re-apply the home's values
 home_server -> platform: result (version, pass or fail)
 ```
+
+Tests the updater needs from the start: a server whose home was restored elsewhere (the mark in its backup) never moves the home's address to itself; an update that skips a version an app needs stops there first, by itself.
 
 ## Check
 

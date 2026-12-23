@@ -24,6 +24,8 @@ why() { # from restic's own words to a person's; damage is noted, so the owner h
     *"bucket does not exist"*) echo "the storage service has no bucket with that name" ;;
     *QuotaExceeded* | *"no space left"* | *InsufficientStorage*) echo "the backup's storage is full" ;;
     *"ciphertext verification failed"* | *"does not match"* | *"invalid data returned"*) touch $dir/damaged; echo "part of the backup is damaged" ;;
+    *"lives on another server"*) echo "this home lives on another server now, so this one no longer backs up; switch it off" ;;
+    *"already locked"*) echo "a backup is running there; try again in a few minutes" ;;
     *"wrong password"*) echo "the password doesn't open that backup" ;;
     *"no such host"* | *"connection refused"* | *"no route to host"* | *"i/o timeout"* | *unreachable*) echo "the storage service doesn't answer" ;;
     *"repository does not exist"* | *"unable to open config file"*) echo "there's no backup there" ;;
@@ -34,8 +36,9 @@ why() { # from restic's own words to a person's; damage is noted, so the owner h
 
 load() { # a sheet
   # Reason: a person may have typed it, so take the lines we know and never run it
-  while IFS='=' read -r key value; do
-    value=$(tr -d ' \r' <<< "$value")
+  while read -r line || [[ -n $line ]]; do # the last line may have no end
+    line=$(tr -d ' \r' <<< "$line")
+    key=${line%%=*} value=${line#*=}
     case $key in
       RESTIC_REPOSITORY | RESTIC_PASSWORD | AWS_ACCESS_KEY_ID | AWS_SECRET_ACCESS_KEY)
         [[ $value =~ ^[A-Za-z0-9/+=_.:-]+$ ]] || no "$key has a character it can't have"
@@ -84,12 +87,19 @@ case "${1:-} ${2:-}" in
   "use s3")
     { read -r id && read -r secret; } || no "it needs a key id and a secret, a line each"
     url=$3
+    [[ $url =~ ^(https?://)?[A-Za-z0-9.-]+(:[0-9]+)?/?$ ]] || no "that isn't an address of a storage service"
+    [[ $4 =~ ^[A-Za-z0-9.-]+$ ]] || no "that isn't a bucket's name"
+    url=${url%/}
     [[ $url == http*://* ]] || url=https://$url
     use "" "RESTIC_REPOSITORY=s3:$url/$4" "AWS_ACCESS_KEY_ID=$id" "AWS_SECRET_ACCESS_KEY=$secret"
     ;;
   "use drive") use new "RESTIC_REPOSITORY=$drive/otium-backup" ;;
   "now " | "status ")
     [[ $1 == status || ! -e $sheet ]] || systemctl start restic-backups-home.service || true # the answer is below
+    if [[ -e $dir/restoring ]]; then
+      [[ $(systemctl show -P SubState otium-restore) != auto-restart ]] || no "the home is coming back; it stopped halfway and tries again by itself"
+      no "the home is coming back. This can take hours."
+    fi
     [[ -e $sheet ]] || no "no backup is set up. If this drive dies, everything is gone."
     [[ ! -e $dir/problem ]] || no "$(cat $dir/problem). Last backed up: $(date -r $dir/last-good '+%F %H:%M' 2>/dev/null || echo never)"
     [[ -e $dir/last-good ]] || no "nothing is backed up yet"
@@ -103,7 +113,8 @@ case "${1:-} ${2:-}" in
     [[ ! -e /var/lib/otium/home.json && ! -e /boot/otium-home.json ]] || no "this server already has a home"
     cat > $dir/restoring.new
     load $dir/restoring.new
-    versions=$(quick dump --path /var/lib/otium-copy latest /var/lib/otium-copy/versions.json) || no "$(why)"
+    # Reason: no lock, because the old server may have died while it held one
+    versions=$(quick dump --no-lock --path /var/lib/otium-copy latest /var/lib/otium-copy/versions.json) || no "$(why)"
     # Reason: an app can't read data from a newer version of itself
     newer=$(jq -r 'to_entries[] | "\(.key) \(.value)"' <<< "$versions" | while read -r app version; do
       ours=$(jq -r --arg app "$app" '.[$app] // "0"' "$VERSIONS")
@@ -117,10 +128,14 @@ case "${1:-} ${2:-}" in
     done > $dir/restoring.new
     sync $dir/restoring.new
     mv $dir/restoring.new $dir/restoring
-    systemctl start otium-restore.service || no "it stopped halfway and keeps trying; see: journalctl -u otium-restore"
-    echo "yes: the home is back. Its apps are starting."
+    systemctl start --no-block otium-restore.service
+    echo "yes: the home is coming back; otium-backup status says when it's done"
     ;;
-  # The backup's own unit calls these two (backup.nix): the first only when everything worked, the second always
+  # The backup's own unit calls these three (backup.nix): before it starts, when everything worked, and always at the end
+  "mine ") # unless the home was restored onto another server since; two of them would delete each other's copies
+    owner=$(restic snapshots --no-lock --tag otium-moved --json | jq -r 'max_by(.time).hostname // empty')
+    [[ -z $owner || $owner == $(cat /etc/machine-id) ]] || no "this home lives on another server now"
+    ;;
   "worked ")
     if [[ -s /var/lib/otium-copy/failed ]]; then
       echo "it couldn't copy: $(cat /var/lib/otium-copy/failed)" > $dir/problem

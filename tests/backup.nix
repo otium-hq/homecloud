@@ -120,7 +120,8 @@ in
         answer = new.fail(f"echo '{sheet}' | sed s/RESTIC_PASSWORD=./RESTIC_PASSWORD=x/ | otium-backup restore 2>&1")
         assert "no: the password doesn't open that backup" in answer, answer
         new.succeed(f"cat > /tmp/sheet <<'E'\n{sheet}E")
-        print(new.succeed("otium-backup restore < /tmp/sheet", timeout=900))
+        print(new.succeed("otium-backup restore < /tmp/sheet"))
+        new.wait_until_succeeds("test -e /var/lib/otium/home.json", timeout=900)
         new.wait_for_unit("owner-accounts.service", timeout=600)
         new.wait_until_succeeds("curl -sf http://127.0.0.1:${toString cfg.openclaw.port}/readyz", timeout=300)
         found = new.succeed(f"curl -sS -H 'Authorization: Token {scan_token}' '{PAPERLESS}/documents/?query=zeppelin'")
@@ -138,9 +139,15 @@ in
         assert new.succeed("systemctl list-units --failed --plain --no-legend") == ""
         new.shutdown()
 
-    with subtest("a server on an older release refuses it, instead of breaking the data"):
+    with subtest("the old server, switched on again, leaves the backup to the new one"):
+        before = storage.succeed("ls /var/lib/s3/homes/snapshots")
         old.start()
         old.wait_for_unit("multi-user.target", timeout=300)
+        answer = old.fail("otium-backup now 2>&1", timeout=600)
+        assert "lives on another server" in answer, answer
+        assert storage.succeed("ls /var/lib/s3/homes/snapshots") == before
+
+    with subtest("a server on an older release refuses it, instead of breaking the data"):
         old.succeed("rm /var/lib/otium/home.json", f"cat > /tmp/sheet <<'E'\n{sheet}E")
         answer = old.fail("otium-backup restore < /tmp/sheet 2>&1")
         assert "newer release" in answer, answer

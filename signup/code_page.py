@@ -2,10 +2,12 @@
 
 GET / -> a page for a person. GET /code -> {"code", "domain", "signs_out_phone"} for setup, which reads it by itself.
 Each start makes a new code and drops the last one. POST /sign-out?code= -> signs a lost phone out now.
+/backup -> backups and the recovery sheet; on a server with no home yet, bringing one back (backup_page.py).
 Runs as its own process, so nothing answers outside that window. The unit limits who can connect.
 """
 
 import hmac
+import secrets
 import sys
 from contextlib import closing
 from pathlib import Path
@@ -15,6 +17,7 @@ import uvicorn
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
+from backup_page import restore_routes, setup_routes
 from store import connect, new_code, phone_signed_in, sign_out_now, sign_out_status
 
 NAME = "otium.local"
@@ -24,7 +27,8 @@ PAGE = """<!doctype html><meta name="viewport" content="width=device-width"><tit
 <details><summary>Show the code</summary><p><code>{code}</code></p></details>
 <details><summary>My phone is lost</summary>
 <p>It loses access to everything in your home. You can set up a new phone any time.</p>
-<form method="post" action="/sign-out?code={code}"><button>Sign it out now</button></form></details>"""
+<form method="post" action="/sign-out?code={code}"><button>Sign it out now</button></form></details>
+<p><a href="/backup">Backup and recovery sheet</a></p>"""
 
 
 def _check_host(request: Request) -> None:
@@ -37,6 +41,7 @@ def create_app(db_path: Path, domain: str) -> FastAPI:
     """Make a new code and build the app that shows it."""
     code = new_code(db_path)
     app = FastAPI(openapi_url=None)
+    app.include_router(setup_routes(code, _check_host))
 
     @app.get("/", response_class=HTMLResponse)
     def page(request: Request) -> str:
@@ -63,7 +68,16 @@ def create_app(db_path: Path, domain: str) -> FastAPI:
     return app
 
 
+def create_restore_app() -> FastAPI:
+    """What a server with no home yet shows: only the way to bring one back."""
+    app = FastAPI(openapi_url=None)
+    app.include_router(restore_routes(secrets.token_urlsafe(24), _check_host))
+    app.get("/")(lambda: RedirectResponse("/backup"))
+    return app
+
+
 if __name__ == "__main__":
     db_file, domain, port = sys.argv[1:]
+    page_app = create_app(Path(db_file), domain) if domain else create_restore_app()
     # Reason: IPv4 only; over IPv6 a home device can have a public address, so "from the home" is hard to tell
-    uvicorn.run(create_app(Path(db_file), domain), host="0.0.0.0", port=int(port), access_log=False)  # noqa: S104
+    uvicorn.run(page_app, host="0.0.0.0", port=int(port), access_log=False)  # noqa: S104

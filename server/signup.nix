@@ -21,6 +21,10 @@ let
       } | map_values(map_values(rtrimstr("\n"))) | with_entries(select(.value | all(. != ""))))
     }' /var/lib/otium/home.json > /run/signup/settings.json
     chown signup /run/signup/settings.json
+    # Reason: the power button's page has its own user and writes here too; SQLite would keep the file to its owner
+    touch /var/lib/signup/signup.db
+    chown -R signup:signup /var/lib/signup
+    chmod -R ug+rw,o= /var/lib/signup
   '';
 in
 {
@@ -40,7 +44,8 @@ in
       User = "signup";
       RuntimeDirectory = "signup";
       StateDirectory = "signup";
-      StateDirectoryMode = "0700";
+      StateDirectoryMode = "2770"; # 2: new files belong to the group, whoever makes them
+      UMask = "0007";
       Restart = "on-failure";
       RestartSec = 5;
       # It answers strangers, so it gets nothing it doesn't need
