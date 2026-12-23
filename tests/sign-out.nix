@@ -17,6 +17,7 @@ in
 
   testScript = { nodes, ... }: ''
     import json
+    import re
 
     CURL = "curl -sS --cacert /tmp/ca.pem --max-time 20"
     PAGE = "http://${nodes.home.networking.primaryIPAddress}:${toString ports.signup.codePort}"
@@ -127,6 +128,18 @@ in
         assert (found["domain"], found["signs_out_phone"]) == ("example.org", False), found
         status, sign_ins = enrol(found["code"], THIRD)
         assert (status, sign_ins["ntfy_password"]) == (200, passwords()["ntfy"])
+
+    with subtest("the page's own button signs a lost phone out too"):
+        third = passwords()
+        third_token = tokens(third)
+        assert opens(third, third_token) == IN
+        action = re.search(r'<form method="post" action="([^"]+)"', phone.succeed(f"curl -sS --fail {PAGE}/"))
+        assert action, "no button"
+        assert "Signing out" in phone.succeed(f"curl -sS --fail -L -d ''' '{PAGE}{action[1]}'")
+        home.wait_until_fails("test -e /var/lib/signup/sign-out", timeout=120)
+        assert opens(third, third_token) == OUT
+        enrol_until(409, found["code"], THIRD)
+        assert "No phone is signed in" in phone.succeed(f"curl -sS --fail {PAGE}/")
         assert home.succeed("systemctl list-units --failed --plain --no-legend") == ""
   '';
 }
