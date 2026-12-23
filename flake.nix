@@ -8,7 +8,7 @@
     in
     {
       # Every service, without disks, users or sshd: the tower imports this too
-      nixosModules.server.imports = [ ./server/caddy.nix ./server/ntfy.nix ./server/openclaw.nix ./server/values.nix ];
+      nixosModules.server.imports = [ ./server/caddy.nix ./server/ntfy.nix ./server/openclaw.nix ./server/signup.nix ./server/values.nix ];
 
       nixosConfigurations.server = nixpkgs.lib.nixosSystem {
         system = "x86_64-linux";
@@ -20,6 +20,11 @@
       checks.x86_64-linux.caddy = pkgs.testers.runNixOSTest ./tests/caddy.nix;
       checks.x86_64-linux.ntfy = pkgs.testers.runNixOSTest ./tests/ntfy.nix;
       checks.x86_64-linux.openclaw = pkgs.testers.runNixOSTest ./tests/openclaw.nix;
+      checks.x86_64-linux.load-image = pkgs.testers.runNixOSTest ./tests/load-image.nix;
+      checks.x86_64-linux.signup = pkgs.testers.runNixOSTest ./tests/signup.nix;
+      checks.x86_64-linux.signup-unit = pkgs.runCommand "signup-unit" {
+        nativeBuildInputs = [ (pkgs.python3.withPackages (p: [ p.fastapi p.httpx p.pytest p.uvicorn ])) ];
+      } "cd ${./signup} && pytest -q -p no:cacheprovider && touch $out";
       checks.x86_64-linux.image = pkgs.testers.runNixOSTest ./tests/image.nix;
     };
 }

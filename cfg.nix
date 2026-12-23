@@ -6,7 +6,7 @@
       imageName = "binwiederhier/ntfy";
       finalImageTag = "v2.38.4";
       imageDigest = "sha256:921f9adcb8687d2e72904519b572f7dafdcba51fc37984d0df5466c88ec15559";
-      hash = "sha256-lixji4pbHEOOgtCxyAjcVmvoM9grEL7qUlXUEtg3FiQ=";
+      hash = "sha256-6MhQAf0taucAg+0FpE81G1sH7SbKDdjuDNlMlO4nBXE=";
     };
   };
   openclaw = {
@@ -15,7 +15,8 @@
       imageName = "openclaw/openclaw";
       finalImageTag = "2026.12.4";
       imageDigest = "sha256:390647b005178da03112c382fcfc93a8fac82b3f08603ba13de32b717bdb4cf9";
-      hash = "sha256-qFvp8zFIBkzmCz4v3x90v6q2xB2UyfhEx8kqIw2CJsM=";
+      hash = "sha256-cb0Tsvn07aYjz7fOblGvNF9Iv4geAiA/9imobTTFvx8=";
     };
   };
+  signup.port = 8787; # loopback; Caddy fronts it as signup.<domain>
 }

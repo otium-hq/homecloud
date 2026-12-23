@@ -2,7 +2,6 @@
 # hits the rate limit doesn't hold up the home's own pushes.
 { pkgs, ... }:
 let
-  image = (import ../cfg.nix).ntfy.image;
   lan = import ./lan.nix { inherit pkgs; sites = [ "ntfy" ]; };
 in
 {
@@ -29,10 +28,11 @@ in
         assert phone.succeed(f"{CURL} -o /dev/null -w '%{{http_code}}' -d hi {URL}/otium-check") == "403"
 
     with subtest("a Matrix push reaches the phone's topic"):
+        login = "phone:" + home.succeed("cat /var/lib/otium/ntfy-phone-password").strip()
         push = json.dumps({"notification": {"devices": [{"pushkey": f"{URL}/upCheck?up=1"}]}})
         got = json.loads(phone.succeed(f"{CURL} -d '{push}' {URL}/_matrix/push/v1/notify"))
         assert got == {"rejected": []}, got
-        assert "upCheck?up=1" in phone.succeed(f"{CURL} '{URL}/upCheck/json?poll=1&since=1m'")
+        assert "upCheck?up=1" in phone.succeed(f"{CURL} -u {login} '{URL}/upCheck/json?poll=1&since=1m'")
 
     with subtest("nobody can store a file"):
         code = phone.succeed(f"head -c 9000 /dev/urandom | {CURL} -o /dev/null -w '%{{http_code}}' -T - {URL}/upCheck")
@@ -48,7 +48,7 @@ in
     with subtest("the home's own containers still push, past the stranger's limit"):
         home.succeed(
             "docker run --rm --add-host ntfy.example.org:${nodes.home.networking.primaryIPAddress} --entrypoint sh "
-            "${image.imageName}:${image.finalImageTag} -c 'for i in $(seq 80); do "
+            "${nodes.home.virtualisation.oci-containers.containers.ntfy.image} -c 'for i in $(seq 80); do "
             f"wget -q -O /dev/null --no-check-certificate --post-data=hi \"{URL}/upHome?up=1\" || exit 1; done'"
         )
   '';

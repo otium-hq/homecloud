@@ -61,9 +61,14 @@ home_server -> home_server: make the owner's account, and the agent's own login,
 opt AI server
     home_server -> ai_server: route local models to it
 end
-phone -> home_server: enrol over the home network (one-time token)
+phone -> home_server: enrol (one-time token, and a key the phone keeps)
 home_server --> phone: each app's sign-in, OpenClaw's gateway setup code, ntfy URL
+phone -> home_server: done, so those sign-ins can't be fetched again
 phone -> home_server: OpenClaw node joins the gateway
+opt a service is added later
+    phone -> home_server: enrol again (same key)
+    home_server --> phone: only the new service's sign-in
+end
 ```
 
 ### Update
@@ -104,6 +109,7 @@ The home server is a Framework Desktop (Ryzen AI Max 300), and no VM can stand i
 |---|---|
 | `flake.nix` | the image, the server's modules (the tower imports these) and the tests |
 | `server/` | one file per service, plus the disk image, first boot, phone sign-up and updates |
+| `signup/` | phone sign-up's own code (Python, FastAPI) and its unit tests |
 | `tests/` | a NixOS test per service, and one that boots the image |
 | `router/` | one OpenWrt image per model, built with Image Builder, and the script that applies a home's values |
 | `cfg.nix` | each app's pinned image and loopback port, and what the router shares: forwarded ports, the server's local address |
