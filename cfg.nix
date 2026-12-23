@@ -27,6 +27,15 @@
       hash = "sha256-ouKiOpnIVsIrgdSuzOGg639h6tnnDg1oi9VQi8ACAAY=";
     };
   };
+  paperless = {
+    port = 8010; # loopback; Caddy fronts it as paperless.<domain>
+    image = {
+      imageName = "ghcr.io/paperless-ngx/paperless-ngx";
+      finalImageTag = "3.6.3";
+      imageDigest = "sha256:51992fd0d2b070a52c55b389025ee13d80991f05828f3c07b360e15d6a58b517";
+      hash = "sha256-qxgY5I0RNgrx/xX5AjuKhPfmGcW9M8wfSEEeq/0iTWg=";
+    };
+  };
   signup = {
     port = 8787; # loopback; Caddy fronts it as signup.<domain>
     codePort = 8788; # the home's own network only; routers must never forward it

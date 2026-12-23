@@ -16,7 +16,7 @@ in
       mountHostNixStore = false;
       useEFIBoot = true;
       useDefaultFilesystems = false;
-      diskSize = 12288;
+      diskSize = 16384;
       memorySize = 6144;
       cores = 4;
       fileSystems = lib.mkForce (lib.genAttrs [ "/" "/boot" ] (mount: {
@@ -49,7 +49,7 @@ in
     machine.wait_for_unit("multi-user.target", timeout=600)
 
     with subtest("every app answers"):
-        for url in ["2586/v1/health", "8008/health", "18789/readyz"]:
+        for url in ["2586/v1/health", "8008/health", "8010/accounts/login/", "18789/readyz"]:
             machine.wait_until_succeeds(f"curl -sS --fail http://127.0.0.1:{url}", timeout=300)
         machine.wait_for_open_port(${toString (import ../cfg.nix).signup.port})
 

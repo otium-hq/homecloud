@@ -45,7 +45,7 @@ in
       fi
 
       # What services may know of the home without reading its secrets
-      jq -r '"DOMAIN=\(.domain)"' $stored > /run/otium/home.env
+      jq -r '"DOMAIN=\(.domain)\nTIME_ZONE=\(.time_zone)"' $stored > /run/otium/home.env
     '';
   };
 }
