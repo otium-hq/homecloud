@@ -102,6 +102,7 @@ The home server is a Framework Desktop (Ryzen AI Max 300), and no VM can stand i
 - Ethernet comes up on its own and gets an address (Realtek RTL8126, driver `r8169`).
 - `journalctl -k | grep -i firmware` shows no failed loads.
 - `/dev/dri/renderD128` exists, so Jellyfin and speech can use the GPU.
+- A short press of the power button opens http://otium.local:8788 and the server stays on; holding it still cuts the power.
 
 ## Layout
 
@@ -117,7 +118,7 @@ The home server is a Framework Desktop (Ryzen AI Max 300), and no VM can stand i
 ## Rules
 
 - The image holds no secrets: each home's are written at flash or made on first boot.
-- Only 80 and 443 answer on the public address.
+- Only 80 and 443 answer on the public address. The new-phone code page (8788) answers only on the home's own network, for 10 minutes after a press of the power button; no router may forward it.
 - Services sit on loopback behind Caddy as `<service>.<domain>`.
 - The image is nixpkgs' raw disk image: a full NixOS install, so a home can update and roll back.
 - Apps run in docker containers; Caddy, Postgres and Redis run as systemd services from NixOS's modules (system ADR §25).

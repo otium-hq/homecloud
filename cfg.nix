@@ -27,5 +27,8 @@
       hash = "sha256-ouKiOpnIVsIrgdSuzOGg639h6tnnDg1oi9VQi8ACAAY=";
     };
   };
-  signup.port = 8787; # loopback; Caddy fronts it as signup.<domain>
+  signup = {
+    port = 8787; # loopback; Caddy fronts it as signup.<domain>
+    codePort = 8788; # the home's own network only; routers must never forward it
+  };
 }
