@@ -18,6 +18,8 @@ problems=$(jq -rs '
       | select(.value | type == "string" and test("[[:cntrl:]]")) | "\(.key): has a line break or control character"),
     check("domain"; test("\\A([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]\\z");
       "not a domain name in lower case"),
+    # Reason: sign-up answers on the public address, so the token must hold 128 bits even in hex
+    check("enrol_token"; test("\\A[A-Za-z0-9_-]{32,}\\z"); "needs 32 or more letters, digits, - or _"),
     check("wifi_ssid"; utf8bytelength <= 32; "longer than 32 bytes"),
     check("wifi_password"; test("\\A[ -~]{8,63}\\z"); "WPA takes 8 to 63 plain characters"),
     check("relay_config"; test("\\[Interface\\]") and test("PrivateKey") and test("\\[Peer\\]") and test("Endpoint");

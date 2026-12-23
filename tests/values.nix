@@ -30,7 +30,7 @@
     with subtest("the check names each bad field and never prints a value"):
         for field, value in [
             ("domain", "not a domain"), ("domain", "example"), ("domain", "example.org\n"), ("owner_name", ""),
-            ("enrol_token", 5), ("ddns_password", "two\nlines"), ("router_ssh_key", "SENTINEL"),
+            ("enrol_token", 5), ("enrol_token", "x" * 31), ("ddns_password", "two\nlines"), ("router_ssh_key", "SENTINEL"),
             ("wifi_ssid", "x" * 33), ("wifi_password", "short"), ("wifi_password", "x" * 64),
             ("time_zone", "Mars/Olympus"), ("time_zone", "../../etc"), ("time_zone", "America"),
             ("relay_config", "SENTINEL"), ("relay_confg", RELAY), ("owner_name", None),
