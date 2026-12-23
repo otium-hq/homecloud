@@ -86,6 +86,12 @@ nix flake check -L   # boots the real image, updates it, rolls it back
 nix build .#image    # the raw disk image
 ```
 
+The home server is a Framework Desktop (Ryzen AI Max 300), and no VM can stand in for its devices. On the first one, check by hand:
+
+- Ethernet comes up on its own and gets an address (Realtek RTL8126, driver `r8169`).
+- `journalctl -k | grep -i firmware` shows no failed loads.
+- `/dev/dri/renderD128` exists, so Jellyfin and speech can use the GPU.
+
 ## Layout
 
 | dir | what |

@@ -15,6 +15,9 @@
   });
   # Reason: each generation kept can add its own kernel and initrd to the boot partition
   boot.loader.systemd-boot.configurationLimit = 5;
+  # Reason: the home server is a Framework Desktop (Ryzen AI Max 300); its Ethernet, GPU and Wi-Fi load firmware
+  hardware.enableRedistributableFirmware = true;
+  hardware.cpu.amd.updateMicrocode = true;
   networking.hostName = "homecloud";
   system.stateVersion = "26.11";
 }

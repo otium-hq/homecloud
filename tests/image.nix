@@ -52,6 +52,9 @@
         assert size > 6000, f"root is {size}M on an 8G disk"
         boot = int(machine.succeed("df --output=size -BM /boot | tail -1").strip().rstrip("M"))
         assert boot > 900, f"the boot partition is {boot}M"
+        # Reason: the VM can't use the Framework Desktop's devices, so check its Ethernet's and GPU's firmware is there
+        machine.succeed("ls /run/current-system/firmware/rtl_nic/rtl8126a-3.fw*")
+        machine.succeed("ls /run/current-system/firmware/amdgpu/gc_11_5_1_pfp.bin*")
         machine.fail("test -e /etc/next-release")
 
     with subtest("an update past the generation cap survives a reboot"):
