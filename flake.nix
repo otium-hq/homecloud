@@ -10,9 +10,15 @@
       # Every service, without disks, users or sshd: the tower imports this too
       nixosModules.server.imports = [ ./server/caddy.nix ./server/code-page.nix ./server/ntfy.nix ./server/openclaw.nix ./server/signup.nix ./server/synapse.nix ./server/values.nix ];
 
+      # What a home gets: every service, on its own disk, with the wired port (whatever slot it sits in) as its network
+      nixosModules.home = {
+        imports = [ ./server/image.nix self.nixosModules.server ];
+        otium.lanInterface = "en+";
+      };
+
       nixosConfigurations.server = nixpkgs.lib.nixosSystem {
         system = "x86_64-linux";
-        modules = [ ./server/image.nix self.nixosModules.server ];
+        modules = [ self.nixosModules.home ];
       };
       packages.x86_64-linux.image = self.nixosConfigurations.server.config.system.build.image;
       packages.x86_64-linux.check-home = pkgs.callPackage ./server/check-home.nix { };
@@ -27,6 +33,7 @@
       } "cd ${./signup} && pytest -q -p no:cacheprovider && touch $out";
       checks.x86_64-linux.synapse = pkgs.testers.runNixOSTest ./tests/synapse.nix;
       checks.x86_64-linux.code-page = pkgs.testers.runNixOSTest ./tests/code-page.nix;
+      checks.x86_64-linux.home = pkgs.testers.runNixOSTest (import ./tests/home-boot.nix self.nixosModules.home);
       checks.x86_64-linux.image = pkgs.testers.runNixOSTest ./tests/image.nix;
     };
 }

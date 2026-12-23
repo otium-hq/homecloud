@@ -24,6 +24,5 @@
   # in the Nix store and loads them when a container starts
   virtualisation.docker.autoPrune = { enable = true; flags = [ "--all" ]; };
   networking.hostName = "homecloud";
-  otium.lanInterface = "en+"; # the wired port, whatever slot it sits in
   system.stateVersion = "26.11";
 }
