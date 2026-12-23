@@ -10,4 +10,5 @@ class RefuseEncryption:
         api.register_third_party_rules_callbacks(check_event_allowed=self.check_event_allowed)
 
     async def check_event_allowed(self, event: EventBase, _state: StateMap[EventBase]) -> tuple[bool, None]:
+        """Allow every event but the one that turns encryption on."""
         return event.type != "m.room.encryption", None

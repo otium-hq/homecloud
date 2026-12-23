@@ -21,7 +21,11 @@ let
       baseUrl = model.baseUrl;
       api = "openai-completions";
       apiKey = "none"; # model-router holds the provider's key; OpenClaw just won't start a model without one
-      models = [ { id = model.name; name = model.name; } ];
+      models = [ ({
+        id = model.name;
+        name = model.name;
+        compat.sendSessionAffinityHeaders = true; # model-router tells chats apart by the session_id header
+      } // lib.optionalAttrs (model.contextTokens != null) { inherit (model) contextTokens; }) ];
     };
     agents.defaults.model.primary = "home/${model.name}";
   }));
@@ -53,6 +57,11 @@ in
       options = {
         baseUrl = lib.mkOption { type = lib.types.str; description = "model-router's OpenAI-style address."; };
         name = lib.mkOption { type = lib.types.str; description = "The model to ask model-router for."; };
+        contextTokens = lib.mkOption {
+          type = lib.types.nullOr lib.types.ints.positive;
+          default = null;
+          description = "The smallest context the model may get, so OpenClaw compacts long chats in time.";
+        };
       };
     });
     default = null;

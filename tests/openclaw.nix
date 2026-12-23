@@ -18,14 +18,12 @@ in
     };
     home = { nodes, ... }: {
       imports = [ lan.nodes.home ../server/openclaw.nix ];
-      otium.openclaw.model = { baseUrl = "http://${nodes.phone.networking.primaryIPAddress}:9000/v1"; name = "test-model"; };
+      otium.openclaw.model = { baseUrl = "http://${nodes.phone.networking.primaryIPAddress}:9000/v1"; name = "test-model"; contextTokens = 32000; };
       virtualisation = { memorySize = 4096; diskSize = 10240; cores = 2; };
     };
   };
 
   testScript = ''
-    import json
-
     READY = "curl -sS --fail --cacert /tmp/ca.pem https://openclaw.example.org/readyz"
     HEALTH = "docker exec openclaw node dist/index.js gateway health --token"
 
@@ -46,10 +44,10 @@ in
         home.fail(f"{HEALTH} wrong")
 
     with subtest("model-router answers"):
-        run = json.loads(home.succeed(
-            "docker exec openclaw node dist/index.js infer model run --model home/test-model --prompt hi --json"
-        ))
-        assert run["outputs"][0]["text"] == "smoke-ok", run
+        reply = home.succeed(
+            "docker exec openclaw node dist/index.js agent --agent main --session-id check --message hi --json"
+        )
+        assert "smoke-ok" in reply, reply
 
     with subtest("the token isn't in the environment an agent's commands would inherit"):
         assert first not in home.succeed("docker exec openclaw env")
