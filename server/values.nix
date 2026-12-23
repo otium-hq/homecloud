@@ -10,12 +10,13 @@ in
     description = "Check and store the home's values";
     wantedBy = [ "multi-user.target" ];
     unitConfig.RequiresMountsFor = "/boot /var/lib/otium";
-    path = [ checkHome pkgs.util-linux ];
+    path = [ checkHome pkgs.jq pkgs.util-linux ];
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
       StateDirectory = "otium";
       StateDirectoryMode = "0700";
+      RuntimeDirectory = "otium";
       UMask = "0077";
     };
     script = ''
@@ -23,25 +24,28 @@ in
       stored=/var/lib/otium/home.json
       issue=/run/issue.d/otium.issue
 
-      if [[ ! -e $flashed && -e $stored ]]; then exit 0; fi
+      if [[ -e $flashed || ! -e $stored ]]; then
+        if ! problems=$(otium-check-home $flashed 2>&1); then
+          echo "$problems" >&2
+          # Reason: no screen and no network yet, so the error waits on the login screen for a plugged-in monitor
+          mkdir -p -m 755 /run/issue.d
+          printf '\nOTIUM setup problem in otium-home.json:\n%s\n\n' "$problems" > $issue
+          chmod 644 $issue
+          agetty --reload
+          exit 1
+        fi
 
-      if ! problems=$(otium-check-home $flashed 2>&1); then
-        echo "$problems" >&2
-        # Reason: no screen and no network yet, so the error waits on the login screen for a plugged-in monitor
-        mkdir -p -m 755 /run/issue.d
-        printf '\nOTIUM setup problem in otium-home.json:\n%s\n\n' "$problems" > $issue
-        chmod 644 $issue
-        agetty --reload
-        exit 1
+        # Reason: each step is on disk before the next, so a power cut always leaves one whole copy
+        install -m 600 $flashed $stored.tmp
+        sync $stored.tmp
+        mv $stored.tmp $stored
+        sync /var/lib/otium
+        rm $flashed
+        sync /boot
       fi
 
-      # Reason: each step is on disk before the next, so a power cut always leaves one whole copy
-      install -m 600 $flashed $stored.tmp
-      sync $stored.tmp
-      mv $stored.tmp $stored
-      sync /var/lib/otium
-      rm $flashed
-      sync /boot
+      # What services may know of the home without reading its secrets
+      jq -r '"DOMAIN=\(.domain)"' $stored > /run/otium/home.env
     '';
   };
 }
