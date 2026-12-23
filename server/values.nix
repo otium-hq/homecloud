@@ -1,9 +1,9 @@
 # The home's values: the order station leaves otium-home.json on the boot partition; first boot checks it and
 # moves it to /var/lib/otium/home.json, root-only. A service that reads it sets requires and after on
 # home-values.service, so it stays off while the file is missing or bad.
-{ pkgs, ... }:
+{ config, pkgs, ... }:
 let
-  checkHome = pkgs.callPackage ./check-home.nix { };
+  checkHome = pkgs.callPackage ./check-home.nix { users = config.users.users; };
 in
 {
   systemd.services.home-values = {

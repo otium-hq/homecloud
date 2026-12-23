@@ -3,9 +3,10 @@
 {
   name = "values";
 
-  nodes.machine = { pkgs, ... }: {
+  nodes.machine = { config, pkgs, ... }: {
     imports = [ ../server/values.nix ];
-    environment.systemPackages = [ (pkgs.callPackage ../server/check-home.nix { }) ];
+    environment.systemPackages = [ (pkgs.callPackage ../server/check-home.nix { users = config.users.users; }) ];
+    users.users.grace.isNormalUser = true; # a person's own user, as on the tower
     systemd.tmpfiles.rules = [ "d /boot 0700" ];
   };
 
@@ -24,6 +25,7 @@
 
     with subtest("the check passes good files"):
         for home in [GOOD, GOOD | {"relay_config": RELAY}, GOOD | {"time_zone": "Etc/UTC", "domain": "a-b.co.uk"},
+                     GOOD | {"owner_login": "grace"}, GOOD | {"owner_login": "a2"},
                      {field: value for field, value in GOOD.items() if field != "ddns_password"}]:
             put("/tmp/home.json", json.dumps(home))
             machine.succeed("otium-check-home /tmp/home.json")
@@ -35,6 +37,10 @@
             ("wifi_ssid", "x" * 33), ("wifi_password", "short"), ("wifi_password", "x" * 64),
             ("time_zone", "Mars/Olympus"), ("time_zone", "../../etc"), ("time_zone", "America"),
             ("relay_config", "SENTINEL"), ("relay_confg", RELAY), ("owner_name", None),
+            ("owner_login", None), ("owner_login", "Ada"), ("owner_login", "ada-l"), ("owner_login", "7"), ("owner_login", "x" * 33),
+            # reserved: an agent, the server's own, and a system user
+            ("owner_login", "minerva"), ("owner_login", "frontdesk"), ("owner_login", "admin"), ("owner_login", "otium-server"),
+            ("owner_login", "messagebus"),
         ]:
             home = GOOD | {field: value}
             if value is None:

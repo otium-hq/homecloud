@@ -2,9 +2,9 @@
 # usage: otium-check-home FILE. Exit 0: good. Exit 1: one line per problem on stderr, never a secret's value.
 # The order station runs it before boxing, the home server on first boot.
 # Reason: -s reads the whole file as a list, so an empty file is caught too
-problems=$(jq -rs '
-  def required: ["domain", "owner_name", "enrol_token", "router_ssh_key", "wifi_ssid", "wifi_password",
-                 "time_zone"];
+problems=$(jq -rs --argjson reserved "$RESERVED" '
+  def required: ["domain", "owner_name", "owner_login", "enrol_token", "router_ssh_key", "wifi_ssid",
+                 "wifi_password", "time_zone"];
   # Reason: a home with a fixed address has no DNS to keep up to date
   def optional: ["ddns_password", "relay_config"];
   def multiline: ["router_ssh_key", "relay_config"];
@@ -19,6 +19,9 @@ problems=$(jq -rs '
       | select(.value | type == "string" and test("[[:cntrl:]]")) | "\(.key): has a line break or control character"),
     check("domain"; test("\\A([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]\\z");
       "not a domain name in lower case"),
+    # Reason: every app takes this one name for good. Matrix keeps all-digit names for its guests
+    check("owner_login"; test("\\A[a-z][a-z0-9]{0,31}\\z"); "needs 1 to 32 lowercase letters or digits, a letter first"),
+    check("owner_login"; . as $login | $reserved | index($login) | not; "taken by the server or an agent; choose another"),
     # Reason: sign-up answers on the public address, so the token must hold 128 bits even in hex
     check("enrol_token"; test("\\A[A-Za-z0-9_-]{32,}\\z"); "needs 32 or more letters, digits, - or _"),
     check("wifi_ssid"; utf8bytelength <= 32; "longer than 32 bytes"),
