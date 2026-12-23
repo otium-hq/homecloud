@@ -1,0 +1,67 @@
+# Boots the real image file on a bigger disk, updates it to a second generation and rolls it back.
+# A reboot after each step proves the boot loader follows, not just the running system.
+{ lib, ... }:
+{
+  name = "image";
+
+  nodes.machine = { config, ... }: {
+    imports = [ ../server/image.nix ];
+
+    # Reason: boot our own disk and boot loader, not the test driver's kernel and shared store
+    virtualisation = {
+      directBoot.enable = false;
+      mountHostNixStore = false;
+      useEFIBoot = true;
+      useDefaultFilesystems = false;
+      diskSize = 4096;
+      fileSystems = lib.mkForce {
+        "/" = { device = "/dev/disk/by-label/nixos"; fsType = "ext4"; autoResize = true; };
+        "/boot" = { device = "/dev/disk/by-label/ESP"; fsType = "vfat"; };
+      };
+    };
+    system.switch.enable = true;
+
+    # The update: the same system plus one file
+    specialisation.next.configuration.environment.etc."next-release".text = "next";
+  };
+
+  testScript = { nodes, ... }: ''
+    import os
+    import subprocess
+    import tempfile
+
+    PROFILE = "/nix/var/nix/profiles/system"
+    SWITCH = f"{PROFILE}/bin/switch-to-configuration switch"
+
+    disk = tempfile.NamedTemporaryFile()
+    subprocess.run([
+        "${nodes.machine.virtualisation.qemu.package}/bin/qemu-img", "create", "-f", "qcow2", "-F", "raw",
+        "-b", "${nodes.machine.system.build.image}/${nodes.machine.image.filePath}", disk.name, "8G",
+    ], check=True)
+    os.environ["NIX_DISK_IMAGE"] = disk.name
+
+    def reboot():
+        machine.shutdown()
+        machine.start()
+        machine.wait_for_unit("multi-user.target")
+
+    with subtest("it boots and fills the disk"):
+        machine.wait_for_unit("multi-user.target")
+        size = int(machine.succeed("df --output=size -BM / | tail -1").strip().rstrip("M"))
+        assert size > 6000, f"root is {size}M on an 8G disk"
+        machine.fail("test -e /etc/next-release")
+
+    with subtest("an update survives a reboot"):
+        new = machine.succeed("readlink -f /run/current-system/specialisation/next").strip()
+        machine.succeed(f"nix-env -p {PROFILE} --set {new}", SWITCH)
+        machine.succeed("test -e /etc/next-release")
+        reboot()
+        machine.succeed("test -e /etc/next-release")
+
+    with subtest("a rollback survives a reboot"):
+        machine.succeed(f"nix-env -p {PROFILE} --rollback", SWITCH)
+        machine.fail("test -e /etc/next-release")
+        reboot()
+        machine.fail("test -e /etc/next-release")
+  '';
+}

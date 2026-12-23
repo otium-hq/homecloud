@@ -77,6 +77,15 @@ home_server -> router: flash its new OpenWrt image, if the release changed it; r
 home_server -> platform: result (version, pass or fail)
 ```
 
+## Check
+
+CI has no Nix runner yet, so run the VM tests on a NixOS box with KVM:
+
+```sh
+nix flake check -L   # boots the real image, updates it, rolls it back
+nix build .#image    # the raw disk image
+```
+
 ## Layout
 
 | dir | what |
