@@ -38,17 +38,35 @@ def _client(root: Root, routes: Callable[..., APIRouter] = setup_routes) -> Test
 def test_a_wrong_key_says_so_and_keeps_what_was_typed() -> None:
     """The owner fixes one field instead of finding all four again; stray spaces never reach the server."""
     # Arrange
-    root = Root("no: the storage service refused the key")
+    root = Root("no: the storage service refused the key", "")
     form = {"code": "the-code", "endpoint": " s3.example.com", "bucket": "home", "key_id": "id\n", "secret": "ab cd"}
 
     # Act
     page = _client(root).post("/backup/use", data=form)
 
     # Assert
-    assert root.asked == [("use s3", "s3.example.com", "home", "id", "abcd")]
+    assert root.asked[0] == ("use s3", "s3.example.com", "home", "id", "abcd")
     assert "The storage service refused the key" in page.text
     assert 'value="home"' in page.text
     assert page.headers["cache-control"] == "no-store"
+
+
+def test_an_agents_proposal_shows_its_whole_address() -> None:
+    """The owner sees where it would go and what it replaces; what they typed themselves wins."""
+    # Arrange
+    plan = "s3:https://s3.old.example/home\ns3.new.example\nother<b>"
+    root = Root("yes: last backed up today", plan, "no: the storage service refused the key", plan)
+    typed = {"code": "the-code", "endpoint": "s3.mine.example", "bucket": "mine", "key_id": "id", "secret": "s"}
+
+    # Act
+    first = _client(root).get("/backup").text
+    second = _client(root).post("/backup/use", data=typed).text
+
+    # Assert
+    assert "s3:https://s3.old.example/home" in first
+    assert "https://s3.new.example/other&lt;b&gt;" in first
+    assert 'value="s3.new.example"' in first
+    assert 'value="s3.mine.example"' in second
 
 
 @pytest.mark.parametrize("path", ["use", "use-drive", "sheet"])

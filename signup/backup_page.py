@@ -22,6 +22,7 @@ HEAD = """<!doctype html><meta name="viewport" content="width=device-width"><tit
 @media print{.screen{display:none}}</style>"""
 SETUP = """<h1>Backup</h1><p><strong>{message}</strong></p>
 <p>Your home is copied every hour, encrypted before it leaves this server.</p>
+{plan}
 <h2>To a storage service</h2>
 <p>Make a key there that can open this one bucket and nothing else.</p>
 <form method="post" action="/backup/use">{token}
@@ -36,6 +37,9 @@ SETUP = """<h1>Backup</h1><p><strong>{message}</strong></p>
 <h2>Recovery sheet</h2>
 <p>It brings your home back if this server dies.</p>
 <form method="post" action="/backup/sheet">{token}<button>Show it</button></form>"""
+NOW = """<p>Now it goes to <code>{}</code>. If you choose another place, a new backup starts there, and the old one stays where
+it is.</p>"""
+PROPOSED = """<p>One of your agents suggests <code>https://{}/{}</code>. Is that your own account? Then fill in its key.</p>"""
 SHEET = """<h1>Recovery sheet</h1><p class="screen"><strong>{message}</strong></p>
 <p>Print this and keep it somewhere else than your home. Anyone who has it can read your backup.</p>
 <p>Lost this sheet? Print it again from your home server while it still works. If the server and the sheet are both gone,
@@ -60,7 +64,8 @@ def ask_root(*lines: str) -> str:
         door.connect(DOOR)
         door.sendall("\n".join(lines).encode())
         door.shutdown(socket.SHUT_WR)
-        return b"".join(iter(lambda: door.recv(4096), b"")).decode().strip()
+        # Reason: only the end, an empty first line means something in "plan"
+        return b"".join(iter(lambda: door.recv(4096), b"")).decode().rstrip()
 
 
 def _words(answer: str) -> str:
@@ -105,7 +110,12 @@ def setup_routes(code: str, check_host: Callable[[Request], None], ask: Callable
     routes = _router(code, check_host)
 
     def setup(answer: str, form: dict[str, str]) -> HTMLResponse:
-        return _show(SETUP, answer, code, **{name: escape(form.get(name, "")) for name in FIELDS})
+        place, *proposed = ask("plan").splitlines() or [""]
+        plan = NOW.format("a USB drive" if place.startswith("/") else escape(place)) if place else ""
+        if proposed:
+            plan += PROPOSED.format(*map(escape, proposed))
+            form = dict(zip(FIELDS, proposed, strict=False)) | form
+        return _show(SETUP, answer, code, plan=plan, **{name: escape(form.get(name, "")) for name in FIELDS})
 
     def sheet_page(answer: str) -> HTMLResponse:
         sheet = ask("sheet")

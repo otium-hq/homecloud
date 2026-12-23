@@ -135,6 +135,8 @@ home_server -> router: flash its new OpenWrt image, if the release changed it; r
 home_server -> platform: result (version, pass or fail)
 ```
 
+Vulcan, the engineer agent, has one tool for this, `home_backup`: say how the backup is doing, start one (once an hour), or propose a storage service. A proposal lasts a day and changes nothing until the owner presses the power button and types the key on the page. No agent ever gets a key or the sheet, not even with a shell in OpenClaw's container (`server/agent-door.sh`).
+
 Tests the updater needs from the start: a server whose home was restored elsewhere (the mark in its backup) never moves the home's address to itself; an update that skips a version an app needs stops there first, by itself.
 
 ## Check
@@ -161,6 +163,7 @@ The home server is a Framework Desktop (Ryzen AI Max 300), and no VM can stand i
 |---|---|
 | `flake.nix` | the image, the server's modules (the tower imports these) and the tests |
 | `server/` | one file per service, plus the disk image, first boot, phone sign-up and updates |
+| `server/backup-plugin/` | the OpenClaw plugin behind Vulcan's backup tool |
 | `signup/` | phone sign-up's own code (Python, FastAPI) and its unit tests |
 | `tests/` | a NixOS test per service, and one that boots the image |
 | `router/` | one OpenWrt image per model, built with Image Builder, and the script that applies a home's values |
@@ -171,6 +174,7 @@ The home server is a Framework Desktop (Ryzen AI Max 300), and no VM can stand i
 - The image holds no secrets: each home's are written at flash or made on first boot.
 - Only 80 and 443 answer on the public address. The new-phone code page (8788) answers only on the home's own network, for 10 minutes after a press of the power button; no router may forward it.
 - Caddy refuses Matrix identity keys and key backups, always: an account that ever stored them locks its owner's next phone out of Element X.
+- An agent asks root for things only through `server/agent-door.sh`: a short list of words, never a command, and no answer holds a key.
 - An app that a phone signs in to joins `server/sign-out.nix`, or a lost phone keeps it.
 - An app that keeps data joins `server/copy.sh` or `copy.nix`, and `restore.sh`, or a dead drive loses it.
 - Services sit on loopback behind Caddy as `<service>.<domain>`.

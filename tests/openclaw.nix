@@ -58,6 +58,7 @@ in
         home.wait_for_unit("docker-openclaw.service")
         phone.wait_until_succeeds(READY, timeout=180)
         assert token() == first
-        home.succeed(f"{HEALTH} {first}")
+        # Reason: right after a boot the gateway can be too busy to answer in the 10 s its command waits; a wrong token never gets in
+        home.wait_until_succeeds(f"{HEALTH} {first}", timeout=120)
   '';
 }

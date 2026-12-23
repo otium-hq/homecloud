@@ -78,7 +78,7 @@ use() { # new for a drive that may hold no backup yet, then the sheet's lines wi
   release
   sync $sheet.new
   mv $sheet.new $sheet
-  rm -f $dir/{last-good,problem,warned,damaged,damage-told,read-back}
+  rm -f $dir/{last-good,problem,warned,damaged,damage-told,read-back,proposal}
   systemctl start --no-block restic-backups-home.service
   echo "yes: it can write there and read it back. The first backup is running."
 }
@@ -92,6 +92,19 @@ case "${1:-} ${2:-}" in
     url=${url%/}
     [[ $url == http*://* ]] || url=https://$url
     use "" "RESTIC_REPOSITORY=s3:$url/$4" "AWS_ACCESS_KEY_ID=$id" "AWS_SECRET_ACCESS_KEY=$secret"
+    ;;
+  "propose "*) # an agent's idea; the owner says yes on the page, and types the key there
+    # Reason: no address inside the home, or a tricked agent could have the owner's yes knock on its doors
+    [[ ${2,,} =~ ^(https://)?([a-z0-9-]+\.)+[a-z]{2,}$ && ! ${2,,} =~ \.(local|localdomain|lan|internal|home|arpa)$ ]] \
+      || no "that isn't a public address of a storage service"
+    [[ ${3:-} =~ ^[A-Za-z0-9.-]+$ ]] || no "that isn't a bucket's name"
+    printf '%s\n' "${2#https://}" "$3" > $dir/proposal.new
+    mv $dir/proposal.new $dir/proposal
+    echo "yes: now the owner presses the server's power button, opens http://otium.local:8788/backup within 10 minutes, and types the key there. This proposal lasts a day."
+    ;;
+  "plan ") # for the page: where the backup is now, then the proposed address and bucket
+    sed -n s/^RESTIC_REPOSITORY=//p $sheet 2>/dev/null || echo
+    [[ -z $(find $dir/proposal -mmin -1440 2>/dev/null) ]] || cat $dir/proposal
     ;;
   "use drive") use new "RESTIC_REPOSITORY=$drive/otium-backup" ;;
   "now " | "status ")

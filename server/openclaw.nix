@@ -16,6 +16,7 @@ let
       auth = { mode = "token"; token = { source = "file"; provider = "home"; id = "/gateway"; }; };
       trustedProxies = [ "172.17.0.1" ]; # Caddy, as the container sees it: docker's side of the bridge
     };
+    plugins.load.paths = config.otium.openclaw.plugins;
   } // lib.optionalAttrs (model != null) {
     models.providers.home = {
       baseUrl = model.baseUrl;
@@ -66,6 +67,12 @@ in
     });
     default = null;
     description = "Where agents think. Without it the gateway runs with no model.";
+  };
+
+  options.otium.openclaw.plugins = lib.mkOption {
+    type = lib.types.listOf lib.types.str;
+    default = [ ];
+    description = "Folders in the container with a plugin of ours.";
   };
 
   config.virtualisation.oci-containers.containers.openclaw = {

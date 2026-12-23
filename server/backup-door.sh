@@ -11,6 +11,7 @@ pressed() { # Reason: only root can start that unit, so a bug in the page isn't 
 
 case $word in
   status) otium-backup status ;;
+  plan) otium-backup plan ;;
   sheet) pressed; otium-backup sheet ;;
   "use drive") pressed; otium-backup use drive ;;
   "use s3")
