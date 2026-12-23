@@ -124,4 +124,5 @@ The home server is a Framework Desktop (Ryzen AI Max 300), and no VM can stand i
 - The image is nixpkgs' raw disk image: a full NixOS install, so a home can update and roll back.
 - Apps run in docker containers; Caddy, Postgres and Redis run as systemd services from NixOS's modules (system ADR §25).
 - Routers run upstream OpenWrt (system ADR §27).
+- A new app's system user must never become a login in the other services: an owner may already have that name there.
 - A home's values are the fields of `otium-home.json`; `server/check-home.sh` is their one list. `owner_login` is the owner's name in every app and never changes; `server/check-home.nix` lists the names it can't be. A service that reads them requires `home-values.service`.
