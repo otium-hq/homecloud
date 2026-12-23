@@ -8,7 +8,7 @@
     in
     {
       # Every service, without disks, users or sshd: the tower imports this too
-      nixosModules.server.imports = [ ./server/caddy.nix ./server/code-page.nix ./server/ntfy.nix ./server/openclaw.nix ./server/paperless.nix ./server/signup.nix ./server/synapse.nix ./server/values.nix ];
+      nixosModules.server.imports = [ ./server/caddy.nix ./server/code-page.nix ./server/ntfy.nix ./server/openclaw.nix ./server/paperless.nix ./server/radicale.nix ./server/signup.nix ./server/synapse.nix ./server/values.nix ];
 
       # What a home gets: every service, on its own disk, with the wired port (whatever slot it sits in) as its network
       nixosModules.home = {
@@ -35,6 +35,7 @@
       checks.x86_64-linux.code-page = pkgs.testers.runNixOSTest ./tests/code-page.nix;
       checks.x86_64-linux.home = pkgs.testers.runNixOSTest (import ./tests/home-boot.nix self.nixosModules.home);
       checks.x86_64-linux.paperless = pkgs.testers.runNixOSTest ./tests/paperless.nix;
+      checks.x86_64-linux.radicale = pkgs.testers.runNixOSTest ./tests/radicale.nix;
       checks.x86_64-linux.image = pkgs.testers.runNixOSTest ./tests/image.nix;
     };
 }

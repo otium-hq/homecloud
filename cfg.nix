@@ -36,6 +36,15 @@
       hash = "sha256-qxgY5I0RNgrx/xX5AjuKhPfmGcW9M8wfSEEeq/0iTWg=";
     };
   };
+  radicale = {
+    port = 5232; # loopback; Caddy fronts it as radicale.<domain>
+    image = {
+      imageName = "ghcr.io/kozea/radicale";
+      finalImageTag = "3.9.3";
+      imageDigest = "sha256:93f3677e53cab716562b33fa377457ffc994f684ef7df3764ec391bc51b42797";
+      hash = "sha256-sW1aQQNi2r4QARz4qxqc7vpHatNixVTpBkgkp6qixqI=";
+    };
+  };
   signup = {
     port = 8787; # loopback; Caddy fronts it as signup.<domain>
     codePort = 8788; # the home's own network only; routers must never forward it

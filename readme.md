@@ -89,9 +89,10 @@ home_server -> platform: result (version, pass or fail)
 
 ## Check
 
-CI has no Nix runner yet, so run the VM tests on a NixOS box with KVM:
+A green pipeline doesn't cover the Nix tests yet: CI has no Nix runner. Before every push, run `home` (the image a home gets, booted with no internet) and any test your change touches, on a NixOS box with KVM:
 
 ```sh
+nix build -L .#checks.x86_64-linux.home    # one test
 nix flake check -L                         # every test in tests/
 nix build .#image                          # the raw disk image
 nix run .#check-home -- otium-home.json    # is a home's values file good? exit 1 names each bad field
