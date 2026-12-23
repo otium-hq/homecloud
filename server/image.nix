@@ -20,6 +20,9 @@
   hardware.cpu.amd.updateMicrocode = true;
   # Reason: FAT keeps no owners or modes, and the flashed secrets land here
   fileSystems."/boot".options = [ "umask=0077" ];
+  # Reason: Docker keeps every old version of an app. A rollback doesn't need them: each generation has its images
+  # in the Nix store and loads them when a container starts
+  virtualisation.docker.autoPrune = { enable = true; flags = [ "--all" ]; };
   networking.hostName = "homecloud";
   system.stateVersion = "26.11";
 }

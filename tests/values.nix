@@ -23,7 +23,8 @@
     machine.wait_for_unit("multi-user.target")
 
     with subtest("the check passes good files"):
-        for home in [GOOD, GOOD | {"relay_config": RELAY}, GOOD | {"time_zone": "Etc/UTC", "domain": "a-b.co.uk"}]:
+        for home in [GOOD, GOOD | {"relay_config": RELAY}, GOOD | {"time_zone": "Etc/UTC", "domain": "a-b.co.uk"},
+                     {field: value for field, value in GOOD.items() if field != "ddns_password"}]:
             put("/tmp/home.json", json.dumps(home))
             machine.succeed("otium-check-home /tmp/home.json")
 

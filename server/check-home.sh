@@ -3,9 +3,10 @@
 # The order station runs it before boxing, the home server on first boot.
 # Reason: -s reads the whole file as a list, so an empty file is caught too
 problems=$(jq -rs '
-  def required: ["domain", "owner_name", "enrol_token", "ddns_password", "router_ssh_key", "wifi_ssid",
-                 "wifi_password", "time_zone"];
-  def optional: ["relay_config"];
+  def required: ["domain", "owner_name", "enrol_token", "router_ssh_key", "wifi_ssid", "wifi_password",
+                 "time_zone"];
+  # Reason: a home with a fixed address has no DNS to keep up to date
+  def optional: ["ddns_password", "relay_config"];
   def multiline: ["router_ssh_key", "relay_config"];
   def check(name; ok; why): if has(name) and (.[name] | type == "string" and . != "" and (ok | not))
     then "\(name): \(why)" else empty end;
