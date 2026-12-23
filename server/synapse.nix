@@ -96,6 +96,16 @@ in
   # Reason: only what apps use; the admin API stays off the public address
   services.caddy.virtualHosts."matrix.{$DOMAIN}".extraConfig = ''
     @client path /_matrix/client/* /_matrix/media/* /_synapse/client/*
+    # Reason: once an account has identity keys, Element X won't let a second phone in without the first one. No chat here
+    # is encrypted, so refuse to keep them; it carries on without
+    @identity {
+      method POST PUT
+      path_regexp ^/_matrix/client/[^/]+/(keys/device_signing/upload$|room_keys/)
+    }
+    handle @identity {
+      header Content-Type application/json
+      respond `{"errcode": "M_FORBIDDEN", "error": "This home keeps no encryption keys."}` 403
+    }
     handle @client {
       reverse_proxy 127.0.0.1:${toString cfg.port}
     }

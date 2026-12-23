@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from signup import create_app
+from store import CODE_SECONDS, connect, new_code, sign_out_file, sign_out_now
 
 TOKEN = "t" * 32
 PHONE = "p" * 32
@@ -109,3 +110,103 @@ def test_done_leaves_open_what_the_phone_never_got(tmp_path: Path) -> None:
 
     # Assert
     assert reply.json() == CHAT
+
+
+def enrol(client: TestClient, token: str, phone: str) -> tuple[int, dict[str, str]]:
+    """Ask to join, as a phone does."""
+    reply = client.post("/enrol", json={"token": token, "phone_key": phone})
+    return reply.status_code, reply.json()
+
+
+def test_a_new_phone_gets_nothing_until_the_old_one_is_signed_out(tmp_path: Path) -> None:
+    """The old passwords are never handed to the new phone, and the old phone is out for good."""
+    # Arrange
+    client = home(tmp_path, {"ntfy": NTFY})
+    enrol(client, TOKEN, PHONE)
+    code = new_code(tmp_path / "signup.db")
+    request = sign_out_file(tmp_path / "signup.db")
+
+    # Act
+    waiting = enrol(client, code, OTHER_PHONE)
+    request.write_text("documents")
+    failing = enrol(client, code, OTHER_PHONE)
+    request.unlink()  # server/sign-out.nix is done
+    joined = enrol(client, code, OTHER_PHONE)
+
+    # Assert
+    assert (waiting[0], failing[0]) == (503, 503)
+    assert "documents" in failing[1]["detail"]
+    assert joined == (200, NTFY)
+    assert enrol(client, TOKEN, PHONE)[0] == 409
+
+
+def test_a_code_works_once_and_not_for_long(tmp_path: Path) -> None:
+    """A used, an expired and a replaced code let nobody else in, and sign nobody out."""
+    # Arrange
+    db_path = tmp_path / "signup.db"
+    client = home(tmp_path, {"ntfy": NTFY})
+    enrol(client, TOKEN, PHONE)
+    replaced, expired = new_code(db_path), new_code(db_path)
+    with connect(db_path) as db:
+        db.execute("UPDATE codes SET made_at = made_at - ?", (CODE_SECONDS + 1,))
+
+    # Act
+    refused = [enrol(client, code, OTHER_PHONE)[0] for code in (replaced, expired)]
+    still_in = enrol(client, TOKEN, PHONE)
+    code = new_code(db_path)
+    used = [enrol(client, code, phone)[0] for phone in (OTHER_PHONE, "z" * 32)]
+
+    # Assert
+    assert (refused, still_in) == ([403, 403], (200, NTFY))
+    assert used == [503, 409]
+
+
+def test_the_homes_own_token_works_until_a_phone_has_signed_up(tmp_path: Path) -> None:
+    """A press of the button before the first setup doesn't break it; after a phone is in, a lost box is no way in."""
+    # Arrange
+    pressed, coded = tmp_path / "pressed", tmp_path / "coded"
+    pressed.mkdir()
+    coded.mkdir()
+    code = new_code(coded / "signup.db")
+    new_code(pressed / "signup.db")
+
+    # Act
+    first = enrol(home(pressed, {"ntfy": NTFY}), TOKEN, PHONE)
+    by_code = enrol(home(coded, {"ntfy": NTFY}), code, PHONE)
+    lost_box = enrol(home(coded, {"ntfy": NTFY}), TOKEN, OTHER_PHONE)
+
+    # Assert
+    assert (first, by_code) == ((200, NTFY), (200, NTFY))
+    assert lost_box[0] == 403
+
+
+def test_sign_out_now_shuts_the_phone_out_before_there_is_a_new_one(tmp_path: Path) -> None:
+    """A lost phone is out at once; the next one is let in without another round of new passwords."""
+    # Arrange
+    db_path = tmp_path / "signup.db"
+    client = home(tmp_path, {"ntfy": NTFY})
+    enrol(client, TOKEN, PHONE)
+
+    # Act
+    sign_out_now(db_path)
+    asked = sign_out_file(db_path).exists()
+    lost = enrol(client, TOKEN, PHONE)
+    sign_out_file(db_path).unlink()  # server/sign-out.nix is done
+    replacement = enrol(client, new_code(db_path), OTHER_PHONE)
+
+    # Assert
+    assert asked
+    assert lost[0] == 409
+    assert replacement == (200, NTFY)
+
+
+def test_sign_out_now_cancels_a_token_lost_in_the_post(tmp_path: Path) -> None:
+    """Nobody has signed up yet, and the box went missing."""
+    # Arrange
+    client = home(tmp_path, {"ntfy": NTFY})
+
+    # Act
+    sign_out_now(tmp_path / "signup.db")
+
+    # Assert
+    assert enrol(client, TOKEN, PHONE)[0] == 403

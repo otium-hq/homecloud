@@ -3,15 +3,22 @@
 let
   cfg = (import ../cfg.nix).signup;
   python = pkgs.python3.withPackages (p: [ p.fastapi p.uvicorn ]);
-  # Reason: runs as root and hands over only what sign-up needs; home.json also holds the router's and Wi-Fi's secrets
+  # Reason: runs as root and hands over only what sign-up needs; home.json also holds the router's and Wi-Fi's secrets.
+  # An app whose password or token isn't there is left out
   settings = pkgs.writeShellScript "signup-settings" ''
     set -euo pipefail
     umask 077
-    ${pkgs.jq}/bin/jq --rawfile ntfy /var/lib/otium/ntfy-phone-password '{
+    login=$(${pkgs.jq}/bin/jq -r .owner_login /var/lib/otium/home.json)
+    password() { if [[ -e /var/lib/otium/$1 ]]; then cat "/var/lib/otium/$1"; fi; }
+    ${pkgs.jq}/bin/jq --rawfile ntfy <(password ntfy-phone-password) --rawfile matrix <(password "matrix/$login") \
+      --rawfile paperless <(password "paperless/$login.token") --rawfile radicale <(password "radicale/$login") '{
       token: .enrol_token,
-      sign_ins: {
-        ntfy: { ntfy_url: "https://ntfy.\(.domain)", ntfy_user: "phone", ntfy_password: ($ntfy | rtrimstr("\n")) }
-      }
+      sign_ins: ({
+        ntfy: { ntfy_url: "https://ntfy.\(.domain)", ntfy_user: "phone", ntfy_password: $ntfy },
+        matrix: { matrix_url: "https://matrix.\(.domain)", matrix_user: .owner_login, matrix_password: $matrix },
+        paperless: { paperless_url: "https://paperless.\(.domain)", paperless_token: $paperless },
+        radicale: { radicale_url: "https://radicale.\(.domain)", radicale_user: .owner_login, radicale_password: $radicale }
+      } | map_values(map_values(rtrimstr("\n"))) | with_entries(select(.value | all(. != ""))))
     }' /var/lib/otium/home.json > /run/signup/settings.json
     chown signup /run/signup/settings.json
   '';
@@ -26,10 +33,10 @@ in
     wantedBy = [ "multi-user.target" ];
     requires = [ "home-values.service" ];
     wants = [ "docker-ntfy.service" ]; # its start makes the phone's ntfy password
-    after = [ "home-values.service" "docker-ntfy.service" ];
+    after = [ "home-values.service" "docker-ntfy.service" "owner-accounts.service" ]; # those make the passwords
     serviceConfig = {
       ExecStartPre = "+${settings}";
-      ExecStart = "${python}/bin/python ${../signup/signup.py} /run/signup/settings.json /var/lib/signup/signup.db ${toString cfg.port}";
+      ExecStart = "${python}/bin/python ${../signup}/signup.py /run/signup/settings.json /var/lib/signup/signup.db ${toString cfg.port}";
       User = "signup";
       RuntimeDirectory = "signup";
       StateDirectory = "signup";

@@ -1,0 +1,95 @@
+"""Sign-up's shared state: phones, codes, and the sign-out of an old phone.
+
+store.py new-code DB prints a code for a new phone; store.py sign-out DB signs the phone out now.
+"""
+
+import hashlib
+import os
+import secrets
+import sqlite3
+import sys
+import time
+from contextlib import closing
+from pathlib import Path
+
+CODE_SECONDS = 600
+
+
+def connect(db_path: Path) -> sqlite3.Connection:
+    """Open sign-up's database, made on first use."""
+    db = sqlite3.connect(db_path)
+    # Reason: UNIQUE lets exactly one phone claim a token
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS phones "
+        "(phone TEXT PRIMARY KEY, token TEXT NOT NULL UNIQUE, signed_out INTEGER NOT NULL DEFAULT 0)"
+    )
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS deliveries "
+        "(phone TEXT NOT NULL, service TEXT NOT NULL, closed INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (phone, service))"
+    )
+    db.execute("CREATE TABLE IF NOT EXISTS codes (code TEXT PRIMARY KEY, made_at INTEGER NOT NULL)")
+    return db
+
+
+def hash_secret(secret: str) -> str:
+    """What the database keeps instead of a token or a phone's key."""
+    return hashlib.sha256(secret.encode()).hexdigest()
+
+
+def new_code(db_path: Path) -> str:
+    """Make the code for a new phone. The last one stops working."""
+    code = secrets.token_urlsafe(24)
+    with closing(connect(db_path)) as db, db:
+        db.execute("DELETE FROM codes")
+        db.execute("INSERT INTO codes VALUES (?, ?)", (hash_secret(code), int(time.time())))
+    return code
+
+
+def sign_out_file(db_path: Path) -> Path:
+    """Here while the old phone is being signed out (server/sign-out.nix). Holds the services that failed, if any."""
+    return db_path.with_name("sign-out")
+
+
+def sign_out_phones(db: sqlite3.Connection, db_path: Path) -> None:
+    """Refuse every phone from now on, and ask the server to change every password; systemd watches for the file."""
+    db.execute("UPDATE phones SET signed_out = 1")
+    sign_out_file(db_path).touch()
+    # Reason: it must outlive a power cut, or the old phone would stay signed in
+    folder = os.open(db_path.parent, os.O_RDONLY)
+    os.fsync(folder)
+    os.close(folder)
+
+
+def phone_signed_in(db: sqlite3.Connection) -> bool:
+    """Whether a new phone would sign one out."""
+    return db.execute("SELECT 1 FROM phones WHERE NOT signed_out").fetchone() is not None
+
+
+def sign_out_now(db_path: Path) -> None:
+    """Sign the phone out before there's a new one; before the first setup, cancel the token the home shipped with."""
+    with closing(connect(db_path)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        sign_out_phones(db, db_path)
+        # Reason: the shipped token works only while the table is empty
+        db.execute("INSERT OR IGNORE INTO phones VALUES ('nobody', 'nothing', 1)")
+
+
+def sign_out_status(db_path: Path) -> str | None:
+    """What to tell a person while the old phone is being signed out; None when it's done."""
+    try:
+        failed = sign_out_file(db_path).read_text()
+    except FileNotFoundError:
+        return None
+    if failed:
+        return f"Your old phone is still signed in to {failed}. We keep trying to sign it out."
+    return "Signing out your old phone. This can take a minute."
+
+
+if __name__ == "__main__":
+    command, db_file = sys.argv[1:]
+    if command == "new-code":
+        print(new_code(Path(db_file)))
+    elif command == "sign-out":
+        sign_out_now(Path(db_file))
+    else:
+        sys.exit(f"unknown command: {command}")

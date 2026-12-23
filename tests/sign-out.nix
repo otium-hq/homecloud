@@ -1,0 +1,132 @@
+# A lost phone loses every service: when a new phone takes over, even with one app broken and a power cut halfway, and
+# at once when its owner asks. The new phone gets nothing before that.
+{ pkgs, ... }:
+let
+  ports = import ../cfg.nix;
+  lan = import ./lan.nix { inherit pkgs; sites = [ "matrix" "ntfy" "paperless" "radicale" "signup" ]; };
+in
+{
+  name = "sign-out";
+  nodes = lan.nodes // {
+    home = {
+      imports = [ lan.nodes.home ../server/code-page.nix ../server/sign-out.nix ];
+      virtualisation = { memorySize = 6144; cores = 3; diskSize = 12288; };
+      otium.lanInterface = "eth1";
+    };
+  };
+
+  testScript = { nodes, ... }: ''
+    import json
+
+    CURL = "curl -sS --cacert /tmp/ca.pem --max-time 20"
+    PAGE = "http://${nodes.home.networking.primaryIPAddress}:${toString ports.signup.codePort}"
+    TOKEN = json.load(open("${pkgs.callPackage ./home.nix { }}"))["enrol_token"]
+    MATRIX = "https://matrix.example.org/_matrix/client/v3"
+    FIRST, SECOND, THIRD = "1" * 32, "2" * 32, "3" * 32
+
+    def enrol(token: str, phone_key: str) -> tuple[int, dict[str, str]]:
+        body = json.dumps({"token": token, "phone_key": phone_key})
+        # 000 while the home is still booting; a phone just tries again
+        _, out = phone.execute(f"{CURL} -w '\n%{{http_code}}' --json '{body}' https://signup.example.org/enrol")
+        reply, code = out.rsplit("\n", 1)
+        return int(code), json.loads(reply) if reply.startswith("{") else {}
+
+    def enrol_until(status: int, token: str, phone_key: str, detail: str = "") -> dict[str, str]:
+        reply: dict[str, str] = {}
+        def answered(_last_try: bool) -> bool:
+            nonlocal reply
+            code, reply = enrol(token, phone_key)
+            return code == status and detail in reply.get("detail", "")
+        retry(answered, timeout_seconds=300)
+        return reply
+
+    def passwords() -> dict[str, str]:
+        files = {"ntfy": "ntfy-phone-password", "matrix": "matrix/ada", "paperless": "paperless/ada", "paperless_token": "paperless/ada.token",
+                 "radicale": "radicale/ada"}
+        return {app: home.succeed(f"cat /var/lib/otium/{file}").strip() for app, file in files.items()}
+
+    def paperless_token(password: str) -> str:
+        body = json.dumps({"username": "ada", "password": password})
+        return json.loads(phone.succeed(f"{CURL} --json '{body}' https://paperless.example.org/api/token/")).get("token", "")
+
+    def matrix_token(password: str) -> str:
+        body = json.dumps({"type": "m.login.password", "identifier": {"type": "m.id.user", "user": "ada"}, "password": password})
+        return json.loads(phone.succeed(f"{CURL} --json '{body}' {MATRIX}/login")).get("access_token", "")
+
+    def tokens(login: dict[str, str]) -> dict[str, str]:
+        return {"matrix": matrix_token(login["matrix"]), "paperless": paperless_token(login["paperless"])}
+
+    def opens(login: dict[str, str], token: dict[str, str]) -> dict[str, str]:
+        """Which status each service gives a phone that holds these."""
+        tries = {
+            "ntfy": f"-u phone:{login['ntfy']} 'https://ntfy.example.org/upCheck/json?poll=1'",
+            "matrix": f"-H 'Authorization: Bearer {token['matrix']}' {MATRIX}/account/whoami",
+            "paperless": f"-H 'Authorization: Token {token['paperless']}' https://paperless.example.org/api/documents/",
+            "radicale": f"-u ada:{login['radicale']} -X PROPFIND https://radicale.example.org/ada/calendar/",
+        }
+        return {app: phone.succeed(f"{CURL} -o /dev/null -w '%{{http_code}}' {what}") for app, what in tries.items()}
+
+    DOCUMENTS = {"paperless": "", "paperless_token": ""}
+    IN = {"ntfy": "200", "matrix": "200", "paperless": "200", "radicale": "207"}
+    OUT = {"ntfy": "401", "matrix": "401", "paperless": "401", "radicale": "401"}
+
+    start_all()
+    ${lan.ca}
+    home.wait_for_unit("owner-accounts.service", timeout=600)
+    SITES = ["ntfy.example.org/v1/health", "paperless.example.org/accounts/login/", "radicale.example.org/.web/",
+             "matrix.example.org/_matrix/client/versions"]
+    for site in SITES:
+        phone.wait_until_succeeds(f"{CURL} --fail -o /dev/null https://{site}", timeout=120)
+    sign_ins = enrol_until(200, TOKEN, FIRST)
+    first = passwords()
+    assert sign_ins == {
+        "ntfy_url": "https://ntfy.example.org", "ntfy_user": "phone", "ntfy_password": first["ntfy"],
+        "matrix_url": "https://matrix.example.org", "matrix_user": "ada", "matrix_password": first["matrix"],
+        "paperless_url": "https://paperless.example.org", "paperless_token": first["paperless_token"],
+        "radicale_url": "https://radicale.example.org", "radicale_user": "ada", "radicale_password": first["radicale"],
+    }, sign_ins.keys()
+    first_token = tokens(first)
+    assert opens(first, first_token) == IN
+
+    with subtest("a broken app holds the new phone back by name, and the old one is already out of the rest"):
+        code, adb, _start = home.succeed("otium-phone new-code").splitlines()
+        assert f"domain:s:example.org --extra enrolToken:s:{code}'" in adb, adb
+        home.succeed("systemctl stop docker-paperless.service")
+        assert enrol(code, SECOND)[0] == 503
+        enrol_until(503, code, SECOND, "documents")
+        assert enrol(TOKEN, FIRST)[0] == 409
+        out = opens(first, first_token)
+        assert out | {"paperless": ""} == OUT | {"paperless": ""}, out
+
+    with subtest("after a power cut it finishes, and only then the new phone gets its sign-ins"):
+        halfway = passwords()
+        home.crash()
+        home.start()
+        sign_ins = enrol_until(200, code, SECOND)
+        second = passwords()
+        assert sign_ins["ntfy_password"] == second["ntfy"]
+        # The ones done before the power cut weren't changed again
+        assert second | DOCUMENTS == halfway | DOCUMENTS
+        assert not set(second.values()) & set(first.values())
+        for site in SITES:
+            phone.wait_until_succeeds(f"{CURL} --fail -o /dev/null https://{site}", timeout=120)
+        second_token = tokens(second)
+        assert opens(first, first_token) == OUT
+        assert opens(second, second_token) == IN
+
+    with subtest("a lost phone is out of everything at once, before there's a new one"):
+        print(home.succeed("otium-phone sign-out"))
+        assert opens(second, second_token) == OUT
+        assert set(tokens(second).values()) == {""}
+        enrol_until(409, code, SECOND)  # sign-up is just back from its restart
+
+    with subtest("a new phone still gets in later, with the code off the page and no wait"):
+        home.succeed("systemctl start code-page.service")
+        phone.wait_until_succeeds(f"curl -sS --fail {PAGE}/code", timeout=30)
+        found = json.loads(phone.succeed(f"curl -sS --fail {PAGE}/code"))
+        assert (found["domain"], found["signs_out_phone"]) == ("example.org", False), found
+        status, sign_ins = enrol(found["code"], THIRD)
+        assert (status, sign_ins["ntfy_password"]) == (200, passwords()["ntfy"])
+        assert home.succeed("systemctl list-units --failed --plain --no-legend") == ""
+  '';
+}

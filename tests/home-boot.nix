@@ -70,6 +70,22 @@ in
         assert "token" in sign_in(8010, "/api/token/", {"username": "ada", "password": password("paperless")})
         machine.succeed(f"curl -sS --fail -u ada:{password('radicale')} -X PROPFIND http://127.0.0.1:5232/ada/calendar/")
 
+    with subtest("chat is only reachable through Caddy, which refuses identity keys from the first sign-in on"):
+        listening = machine.succeed("ss -Hltn 'sport = :8008'").split()
+        assert listening[3] == "127.0.0.1:8008" and listening.count("LISTEN") == 1, listening
+        # The image's own Caddy config, without the certificates it can't get offline
+        machine.succeed(
+            "DOMAIN=example.org ${lib.getExe pkgs.caddy} adapt --adapter caddyfile --config /etc/caddy/caddy_config | ${lib.getExe pkgs.jq} '"
+            '.admin = {disabled: true} | del(.apps.tls) | .apps.http.servers |= map_values(.listen = ["127.0.0.1:8090"]'
+            " | .automatic_https = {disable: true} | del(.tls_connection_policies))' > /tmp/caddy.json",
+            "systemd-run --unit caddy-check ${lib.getExe pkgs.caddy} run --config /tmp/caddy.json",
+        )
+        machine.wait_for_open_port(8090)
+        through = f"curl -sS -H 'Host: matrix.example.org' -H 'Authorization: Bearer {token}' http://127.0.0.1:8090/_matrix/client/v3"
+        for path in ["keys/device_signing/upload", "room_keys/version"]:
+            assert "keeps no encryption keys" in machine.succeed(f"{through}/{path} --json '{{}}'")
+        assert "@ada:example.org" in machine.succeed(f"{through}/account/whoami")
+
     with subtest("nothing failed"):
         failed = machine.succeed("systemctl list-units --failed --plain --no-legend")
         assert failed == "", failed

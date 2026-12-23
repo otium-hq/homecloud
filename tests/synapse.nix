@@ -81,6 +81,22 @@ in
             "io.element.e2ee": {"default": False, "force_disable": True},
         }
 
+    with subtest("no identity keys or key backup are kept, so Element X never asks a second phone to confirm itself"):
+        keys = {"master_key": {"user_id": "@ada:example.org", "usage": ["master"], "keys": {"ed25519:x": "x"}}}
+        assert call("POST", "keys/device_signing/upload", keys, owner)["errcode"] == "M_FORBIDDEN"
+        backup = {"algorithm": "m.megolm_backup.v1.curve25519-aes-sha2", "auth_data": {"public_key": "x"}}
+        assert call("POST", "room_keys/version", backup, owner)["errcode"] == "M_FORBIDDEN"
+        assert call("PUT", "room_keys/keys/room/session?version=1", {}, owner)["errcode"] == "M_FORBIDDEN"
+        assert call("POST", "keys/query", {"device_keys": {"@ada:example.org": []}}, owner)["master_keys"] == {}
+
+    with subtest("the phone's ordinary device keys still work"):
+        device = login("ada", password("ada"))
+        named = {"user_id": "@ada:example.org", "device_id": device["device_id"]}
+        mine = named | {"algorithms": [], "keys": {f"ed25519:{device['device_id']}": "x"}, "signatures": {}}
+        assert "one_time_key_counts" in call("POST", "keys/upload", {"device_keys": mine}, device["access_token"])
+        known = call("POST", "keys/query", {"device_keys": {"@ada:example.org": []}}, owner)
+        assert device["device_id"] in known["device_keys"]["@ada:example.org"], known
+
     with subtest("the phone gets a push, without the message in it"):
         ntfy = home.succeed("cat /var/lib/otium/ntfy-phone-password").strip()
         topic = f"{CURL} -u phone:{ntfy} 'https://ntfy.example.org/upPhone/json?poll=1'"

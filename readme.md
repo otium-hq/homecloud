@@ -71,6 +71,26 @@ opt a service is added later
 end
 ```
 
+### New phone
+
+```plantuml
+participant owner
+participant new_phone
+participant home_server
+
+owner -> home_server: press the power button
+new_phone -> home_server: on the home's Wi-Fi, read the code (10 minutes)
+new_phone -> owner: "this signs out your current phone", yes?
+new_phone -> home_server: enrol (the code, and a new key)
+home_server -> home_server: refuse the old phone; a new password for every service
+loop until every service has one
+    home_server --> new_phone: not yet (503), and which service is holding it up
+end
+home_server --> new_phone: each app's sign-in
+```
+
+A lost phone can be signed out before there's a new one: the button on the same page, or `otium-phone sign-out` over SSH. `otium-phone new-code` prints a code without the page, for the tower.
+
 ### Update
 
 ```plantuml
@@ -120,6 +140,8 @@ The home server is a Framework Desktop (Ryzen AI Max 300), and no VM can stand i
 
 - The image holds no secrets: each home's are written at flash or made on first boot.
 - Only 80 and 443 answer on the public address. The new-phone code page (8788) answers only on the home's own network, for 10 minutes after a press of the power button; no router may forward it.
+- Caddy refuses Matrix identity keys and key backups, always: an account that ever stored them locks its owner's next phone out of Element X.
+- An app that a phone signs in to joins `server/sign-out.nix`, or a lost phone keeps it.
 - Services sit on loopback behind Caddy as `<service>.<domain>`.
 - The image is nixpkgs' raw disk image: a full NixOS install, so a home can update and roll back.
 - Apps run in docker containers; Caddy, Postgres and Redis run as systemd services from NixOS's modules (system ADR §25).

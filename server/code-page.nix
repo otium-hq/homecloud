@@ -28,8 +28,9 @@ in
       requires = [ "signup.service" ];
       after = [ "signup.service" ];
       serviceConfig = {
-        ExecStart = "${python}/bin/python ${../signup/code_page.py} /var/lib/signup/signup.db ${toString cfg.codePort}";
-        RuntimeMaxSec = 600;
+        ExecStart = "${python}/bin/python ${../signup}/code_page.py /var/lib/signup/signup.db \${DOMAIN} ${toString cfg.codePort}";
+        EnvironmentFile = "/run/otium/home.env";
+        RuntimeMaxSec = 600; # as long as the code works (signup/store.py)
         User = "signup";
         # Reason: the home's own network and nobody else. The server's containers (172.17.0.0/16) stay out too, or an agent
         # could read the code and sign the owner out

@@ -1,6 +1,6 @@
 # otium-paperless-account create LOGIN NAME     make the account if it's missing; safe to run at every boot
 # otium-paperless-account new-password LOGIN    a new password, which signs out every device; safe to repeat after a failure
-# The password is in /var/lib/otium/paperless/LOGIN. Needs Paperless running.
+# The password is in /var/lib/otium/paperless/LOGIN, and the token its phone app signs in with in LOGIN.token. Needs Paperless running.
 umask 077
 command=$1 login=$2 name=${3:-}
 passwords=/var/lib/otium/paperless
@@ -13,15 +13,21 @@ save_password() { # file
   mv "$1.tmp" "$1"
 }
 
-# Runs Python inside Paperless, with the password on stdin. As Paperless's own user, the one Postgres lets in
+# Runs Python inside Paperless, with the password on stdin, then keeps the account's app token. As Paperless's own user, the one Postgres lets in
 paperless() {
-  docker exec -i -u "$(id -u paperless)" -e LOGIN="$login" -e NAME="$name" paperless python3 manage.py shell -v 0 -c "
+  local token
+  token=$(docker exec -i -u "$(id -u paperless)" -e LOGIN="$login" -e NAME="$name" paperless python3 manage.py shell -v 0 -c "
 import os, sys
 from django.contrib.auth.models import User
 from django.db import transaction
 from rest_framework.authtoken.models import Token
 login, name, password = os.environ['LOGIN'], os.environ['NAME'], sys.stdin.read().strip()
-$1"
+$1
+print(Token.objects.get_or_create(user=User.objects.get(username=login))[0].key)")
+  [[ $token =~ ^[0-9a-f]{40}$ ]] || { echo "Paperless gave no token" >&2; return 1; }
+  echo "$token" > "$passwords/$login.token.tmp"
+  sync "$passwords/$login.token.tmp"
+  mv "$passwords/$login.token.tmp" "$passwords/$login.token"
 }
 
 case $command in

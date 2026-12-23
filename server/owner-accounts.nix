@@ -21,6 +21,8 @@ in
       EnvironmentFile = "/run/otium/home.env";
       Restart = "on-failure";
       RestartSec = 30;
+      # Reason: sign-up reads what this makes only when it starts, and an app that was slow to answer comes late
+      ExecStartPost = "-${pkgs.systemd}/bin/systemctl try-restart --no-block signup.service";
     };
     script = ''
       login=$(jq -r .owner_login /var/lib/otium/home.json)

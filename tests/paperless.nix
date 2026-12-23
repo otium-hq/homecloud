@@ -29,6 +29,10 @@ in
     def password() -> str:
         return home.succeed("cat /var/lib/otium/paperless/ada").strip()
 
+    def app_token() -> str:
+        """What sign-up hands the phone."""
+        return home.succeed("cat /var/lib/otium/paperless/ada.token").strip()
+
     def sign_in(secret: str) -> dict:
         body = json.dumps({"username": "ada", "password": secret})
         return json.loads(phone.succeed(f"{CURL} --json '{body}' {API}/token/"))
@@ -40,7 +44,7 @@ in
     ${lan.ca}
     phone.wait_until_succeeds(READY, timeout=400)
     home.succeed(f"{ACCOUNT} create ada 'Ada Lovelace'")
-    token = sign_in(password())["token"]
+    token = app_token()
 
     with subtest("a scanned page is read and found by a word on it"):
         phone.succeed(
@@ -55,6 +59,7 @@ in
         home.start()
         phone.wait_until_succeeds(READY, timeout=200)
         home.succeed(f"{ACCOUNT} create ada 'Ada Lovelace'")  # as every boot does
+        assert app_token() == token
         assert '"count":1' in find(token)
 
     with subtest("a new password signs the lost phone out, and the new phone has the documents"):
@@ -62,6 +67,6 @@ in
         home.succeed(f"{ACCOUNT} new-password ada")
         assert "Invalid token" in find(token)
         assert "token" not in sign_in(old)
-        assert '"count":1' in find(sign_in(password())["token"])
+        assert '"count":1' in find(app_token())
   '';
 }
