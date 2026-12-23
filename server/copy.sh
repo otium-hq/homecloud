@@ -1,0 +1,61 @@
+# otium-copy    copy everything a home would miss into /var/lib/otium-copy, while its apps run. For the backup and the
+#               updater. Paperless's and Synapse's files are only listed in copy.nix: they never change once written
+# Exit 1: some app gave no copy. Its last good one stays, and /var/lib/otium-copy/failed names it.
+umask 077
+copy=/var/lib/otium-copy
+mkdir -p $copy
+cd /
+
+database() { # name, more pg_dump options
+  # Reason: uncompressed, so restic sees which parts didn't change
+  runuser -u postgres -- pg_dump -Fc -Z0 "${@:2}" "$1" > "$copy/$1.dump.tmp" && mv "$copy/$1.dump.tmp" "$copy/$1.dump"
+}
+
+calendar() {
+  # Reason: Radicale takes this lock for every write (its docs, "Locking"), so nobody saves halfway through
+  flock --shared --timeout 60 /var/lib/radicale/data/collections/.Radicale.lock \
+    rsync -a --delete /var/lib/radicale/ $copy/radicale/
+}
+
+agents() {
+  local new=$copy/openclaw.new archive=/tmp/otium-copy.tar.gz
+  rm -rf $new && mkdir -p $new/state &&
+    docker exec openclaw sh -c "rm -f $archive && openclaw backup create --output $archive" > /dev/null &&
+    # Reason: unpacked, because its archive is compressed as one piece and restic would send all of it every hour.
+    # Its state is six folders down: NAME/payload/posix/home/node/.openclaw
+    docker exec openclaw cat $archive | tar -xz --strip-components=6 -C $new/state &&
+    docker exec openclaw rm $archive &&
+    cp /var/lib/openclaw/token $new/ &&
+    rm -rf $copy/openclaw && mv $new $copy/openclaw
+}
+
+signup() {
+  mkdir -p $copy/signup && rm -f $copy/signup/* &&
+    sqlite3 /var/lib/signup/signup.db ".backup $copy/signup/signup.db" || return 1
+  # Reason: a sign-out that's still going on must carry on after a restore. After the database, as store.py writes it first
+  if [[ -e /var/lib/signup/sign-out ]]; then touch $copy/signup/sign-out; fi
+}
+
+passwords() { rsync -a --delete /var/lib/otium/ $copy/otium/; }
+passwords_changed() { [[ -n $(rsync -ain --delete /var/lib/otium/ $copy/otium/) ]]; }
+
+for _ in 1 2 3; do
+  failed=
+  part() { "${@:2}" || failed+="${failed:+, }$1"; }
+  part passwords passwords
+  part chat database synapse --exclude-table-data=e2e_one_time_keys_json # Synapse's docs: never restore this one
+  part documents database paperless
+  part calendar calendar
+  part agents agents
+  part sign-up signup
+  # Reason: a sign-out in between would leave a new password beside a database that knows the old one
+  passwords_changed || break
+  failed="passwords (they kept changing)"
+done
+
+install -m 600 "$VERSIONS" $copy/versions.json
+printf %s "$failed" > $copy/failed
+if [[ -n $failed ]]; then
+  echo "no copy of: $failed" >&2
+  exit 1
+fi

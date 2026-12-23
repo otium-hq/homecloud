@@ -27,6 +27,8 @@ let
     federation_domain_whitelist = [ ];
     trusted_key_servers = [ ];
     modules = [ { module = "refuse_encryption.RefuseEncryption"; config = { }; } ];
+    # The room where the server itself writes to the owner; they can't leave it, and never have to accept it
+    server_notices = { system_mxid_localpart = "otium"; system_mxid_display_name = "Your home"; room_name = "Your home"; auto_join = true; };
     # Reason: a push carries ids, never the message's text, whatever the app asks for
     push.include_content = false;
     # Reason: pushes go to the home's own ntfy, on an address Synapse blocks by default

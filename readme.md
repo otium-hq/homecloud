@@ -91,6 +91,34 @@ home_server --> new_phone: each app's sign-in
 
 A lost phone can be signed out before there's a new one: the button on the same page, or `otium-phone sign-out` over SSH. `otium-phone new-code` prints a code without the page, for the tower.
 
+### Backup and restore
+
+```plantuml
+participant owner
+participant home_server
+participant storage
+
+owner -> home_server: otium-backup use: a storage service, or a USB drive
+home_server -> storage: write a file, read it back; only then switch to it
+home_server --> owner: the recovery sheet
+loop every hour, and when the drive is plugged in
+    home_server -> home_server: otium-copy: databases, calendars and agents, while every app runs
+    home_server -> storage: restic sends what changed, encrypted; keeps 24 hours, 30 days, 52 weeks
+end
+home_server -> owner: one chat message if it stops (3 days; 30 for a drive), one when it works again
+== the drive dies ==
+owner -> home_server: a new server with no home yet, and the sheet: otium-backup restore
+storage -> home_server: everything, otium-home.json included
+home_server -> home_server: put it in place, start every app; each upgrades its own data
+```
+
+The recovery sheet is the env file restic runs on: where the backup is, its keys and its password. Without the sheet nobody can open the backup, us included; with it, anyone can, even with plain restic.
+
+- Not in a backup: notifications of the last hours, Paperless's queue and search index (it makes the index again).
+- After a restore the old server stays off for good, or two servers write to one backup and fight over the home's address.
+- A restore onto an older release is refused. Onto a newer one, each app upgrades its data at its first start. That has a limit: Paperless 3 only takes data from 2.20.15 or later. Before a release raises such a limit, homes that skipped updates need a way through the version in between.
+- The server's own key can delete old copies, so a backup doesn't protect against someone who has taken over the server. Bucket versioning or object lock would.
+
 ### Update
 
 ```plantuml
@@ -142,6 +170,7 @@ The home server is a Framework Desktop (Ryzen AI Max 300), and no VM can stand i
 - Only 80 and 443 answer on the public address. The new-phone code page (8788) answers only on the home's own network, for 10 minutes after a press of the power button; no router may forward it.
 - Caddy refuses Matrix identity keys and key backups, always: an account that ever stored them locks its owner's next phone out of Element X.
 - An app that a phone signs in to joins `server/sign-out.nix`, or a lost phone keeps it.
+- An app that keeps data joins `server/copy.sh` or `copy.nix`, and `restore.sh`, or a dead drive loses it.
 - Services sit on loopback behind Caddy as `<service>.<domain>`.
 - The image is nixpkgs' raw disk image: a full NixOS install, so a home can update and roll back.
 - Apps run in docker containers; Caddy, Postgres and Redis run as systemd services from NixOS's modules (system ADR §25).

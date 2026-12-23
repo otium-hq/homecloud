@@ -1,5 +1,6 @@
 # otium-matrix-account create LOGIN NAME     make the account if it's missing; safe to run at every boot
 # otium-matrix-account new-password LOGIN    a new password, which signs out every device; safe to repeat after a failure
+# otium-matrix-account notice LOGIN ID TEXT  a message from the server itself, once per ID
 # The password is in /var/lib/otium/matrix/LOGIN. Needs DOMAIN, and Synapse running.
 umask 077
 command=$1 login=$2
@@ -45,6 +46,10 @@ case $command in
     jq -R '{ new_password: ., logout_devices: true }' "$passwords/$login.new" \
       | call POST "/_synapse/admin/v1/reset_password/$user" > /dev/null
     mv "$passwords/$login.new" "$passwords/$login"
+    ;;
+  notice)
+    jq -n --arg user "$user" --arg text "$4" '{ user_id: $user, content: { msgtype: "m.text", body: $text } }' \
+      | call PUT "/_synapse/admin/v1/send_server_notice/$3" > /dev/null
     ;;
   *) echo "unknown command: $command" >&2; exit 2 ;;
 esac

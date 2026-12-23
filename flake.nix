@@ -8,7 +8,7 @@
     in
     {
       # Every service, without disks, users or sshd: the tower imports this too
-      nixosModules.server.imports = [ ./server/caddy.nix ./server/code-page.nix ./server/ntfy.nix ./server/openclaw.nix ./server/owner-accounts.nix ./server/paperless.nix ./server/radicale.nix ./server/sign-out.nix ./server/signup.nix ./server/synapse.nix ./server/values.nix ];
+      nixosModules.server.imports = [ ./server/backup.nix ./server/caddy.nix ./server/code-page.nix ./server/ntfy.nix ./server/openclaw.nix ./server/owner-accounts.nix ./server/paperless.nix ./server/radicale.nix ./server/sign-out.nix ./server/signup.nix ./server/synapse.nix ./server/values.nix ];
 
       # What a home gets: every service, on its own disk, with the wired port (whatever slot it sits in) as its network
       nixosModules.home = {
@@ -22,6 +22,8 @@
       };
       packages.x86_64-linux.image = self.nixosConfigurations.server.config.system.build.image;
       packages.x86_64-linux.check-home = pkgs.callPackage ./server/check-home.nix { users = self.nixosConfigurations.server.config.users.users; };
+      checks.x86_64-linux.backup = pkgs.testers.runNixOSTest ./tests/backup.nix;
+      checks.x86_64-linux.backup-drive = pkgs.testers.runNixOSTest ./tests/backup-drive.nix;
       checks.x86_64-linux.values = pkgs.testers.runNixOSTest ./tests/values.nix;
       checks.x86_64-linux.caddy = pkgs.testers.runNixOSTest ./tests/caddy.nix;
       checks.x86_64-linux.ntfy = pkgs.testers.runNixOSTest ./tests/ntfy.nix;

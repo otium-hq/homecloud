@@ -1,0 +1,150 @@
+# otium-backup use s3 ENDPOINT BUCKET    back up to an S3-style service from now on; its key id and secret on stdin, a line each
+# otium-backup use drive                 back up to the USB drive that's plugged in, whenever it is
+# otium-backup now                       back up now, and wait for it
+# otium-backup status                    when it last worked, or what's wrong
+# otium-backup sheet                     print the recovery sheet: whoever has it can read the backup
+# otium-backup restore                   on a server with no home yet: bring one back, its sheet on stdin
+# Answers start with "yes:" or "no:". The sheet is the env file that the backup itself runs on, so plain restic can read
+# a backup with it too, without this server or us.
+umask 077
+dir=/var/lib/otium-backup
+sheet=$dir/sheet
+drive=/run/otium-drive
+log=$(mktemp)
+mounted=
+# Reason: only when we mounted it, or asking for the status would take the drive from a running backup
+trap 'rm -f "$log"; release' EXIT
+mkdir -p $dir
+
+no() { echo "no: $1" >&2; exit 1; }
+
+why() { # from restic's own words to a person's; damage is noted, so the owner hears it at once
+  case $(cat "$log") in
+    *"Access Key Id you provided does not exist"* | *"does not match the signature"* | *"Access Denied"*) echo "the storage service refused the key" ;;
+    *"bucket does not exist"*) echo "the storage service has no bucket with that name" ;;
+    *QuotaExceeded* | *"no space left"* | *InsufficientStorage*) echo "the backup's storage is full" ;;
+    *"ciphertext verification failed"* | *"does not match"* | *"invalid data returned"*) touch $dir/damaged; echo "part of the backup is damaged" ;;
+    *"wrong password"*) echo "the password doesn't open that backup" ;;
+    *"no such host"* | *"connection refused"* | *"no route to host"* | *"i/o timeout"* | *unreachable*) echo "the storage service doesn't answer" ;;
+    *"repository does not exist"* | *"unable to open config file"*) echo "there's no backup there" ;;
+    # Reason: after an error it didn't expect, restic prints a page of its own code, so the last line says nothing
+    *) echo "restic says: $(grep -m 1 -E '^(Fatal:|unable to )' "$log" || tail -n 1 "$log")" ;;
+  esac
+}
+
+load() { # a sheet
+  # Reason: a person may have typed it, so take the lines we know and never run it
+  while IFS='=' read -r key value; do
+    value=$(tr -d ' \r' <<< "$value")
+    case $key in
+      RESTIC_REPOSITORY | RESTIC_PASSWORD | AWS_ACCESS_KEY_ID | AWS_SECRET_ACCESS_KEY)
+        [[ $value =~ ^[A-Za-z0-9/+=_.:-]+$ ]] || no "$key has a character it can't have"
+        export "$key=$value"
+        ;;
+    esac
+  done < "$1"
+  [[ -n ${RESTIC_REPOSITORY:-} && -n ${RESTIC_PASSWORD:-} ]] || no "the sheet needs RESTIC_REPOSITORY and RESTIC_PASSWORD"
+  if [[ $RESTIC_REPOSITORY == "$drive"* ]]; then
+    systemctl stop restic-backups-home.service # it may be using the drive; it carries on at its next run
+    otium-backup-drive attach "${@:2}" 2> "$log" || no "$(cat "$log")"
+    mounted=1
+  fi
+}
+
+# Reason: restic keeps trying a server that doesn't answer for minutes; a person is waiting
+quick() { timeout 90 restic "$@" 2>> "$log"; }
+
+try() { # write a file there, read it back, delete it
+  # Reason: init says at once what's wrong, where reading keeps retrying. It makes the bucket too, if the key may
+  quick init > /dev/null || { grep -q "already" "$log" && quick cat config > /dev/null; } || return 1
+  local id
+  id=$(echo works | quick backup --stdin --stdin-filename otium-test --json | jq -r 'select(.snapshot_id) | .snapshot_id') &&
+    [[ $(quick dump "$id" otium-test) == works ]] && quick forget "$id" > /dev/null
+}
+
+release() { [[ -z $mounted ]] || otium-backup-drive detach; mounted=; }
+
+use() { # new for a drive that may hold no backup yet, then the sheet's lines without the password
+  # Reason: one password for good, so a sheet printed for an old destination still opens it
+  local password
+  password=$(sed -n s/^RESTIC_PASSWORD=//p $sheet 2>/dev/null) || password=$(openssl rand -hex 16)
+  printf '%s\n' "${@:2}" "RESTIC_PASSWORD=$password" > $sheet.new
+  load $sheet.new "$1"
+  # Reason: the old destination stays until the new one has proved itself
+  try || no "$(why)"
+  release
+  sync $sheet.new
+  mv $sheet.new $sheet
+  rm -f $dir/{last-good,problem,warned,damaged,damage-told,read-back}
+  systemctl start --no-block restic-backups-home.service
+  echo "yes: it can write there and read it back. The first backup is running."
+}
+
+case "${1:-} ${2:-}" in
+  "use s3")
+    { read -r id && read -r secret; } || no "it needs a key id and a secret, a line each"
+    url=$3
+    [[ $url == http*://* ]] || url=https://$url
+    use "" "RESTIC_REPOSITORY=s3:$url/$4" "AWS_ACCESS_KEY_ID=$id" "AWS_SECRET_ACCESS_KEY=$secret"
+    ;;
+  "use drive") use new "RESTIC_REPOSITORY=$drive/otium-backup" ;;
+  "now " | "status ")
+    [[ $1 == status || ! -e $sheet ]] || systemctl start restic-backups-home.service || true # the answer is below
+    [[ -e $sheet ]] || no "no backup is set up. If this drive dies, everything is gone."
+    [[ ! -e $dir/problem ]] || no "$(cat $dir/problem). Last backed up: $(date -r $dir/last-good '+%F %H:%M' 2>/dev/null || echo never)"
+    [[ -e $dir/last-good ]] || no "nothing is backed up yet"
+    echo "yes: last backed up $(date -r $dir/last-good '+%F %H:%M')"
+    ;;
+  "sheet ")
+    [[ -e $sheet ]] || no "no backup is set up"
+    cat $sheet
+    ;;
+  "restore ")
+    [[ ! -e /var/lib/otium/home.json && ! -e /boot/otium-home.json ]] || no "this server already has a home"
+    cat > $dir/restoring.new
+    load $dir/restoring.new
+    versions=$(quick dump --path /var/lib/otium-copy latest /var/lib/otium-copy/versions.json) || no "$(why)"
+    # Reason: an app can't read data from a newer version of itself
+    newer=$(jq -r 'to_entries[] | "\(.key) \(.value)"' <<< "$versions" | while read -r app version; do
+      ours=$(jq -r --arg app "$app" '.[$app] // "0"' "$VERSIONS")
+      [[ $(printf '%s\n' "$ours" "$version" | sort -V | tail -n 1) == "$ours" ]] || echo "$app"
+    done)
+    [[ -z $newer ]] || no "the backup is from a newer release than this server; update the server first"
+    release
+    # Reason: systemd reads it next, so it gets the cleaned values, not what was typed
+    for key in RESTIC_REPOSITORY RESTIC_PASSWORD AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+      [[ -z ${!key:-} ]] || echo "$key=${!key}"
+    done > $dir/restoring.new
+    sync $dir/restoring.new
+    mv $dir/restoring.new $dir/restoring
+    systemctl start otium-restore.service || no "it stopped halfway and keeps trying; see: journalctl -u otium-restore"
+    echo "yes: the home is back. Its apps are starting."
+    ;;
+  # The backup's own unit calls these two (backup.nix): the first only when everything worked, the second always
+  "worked ")
+    if [[ -s /var/lib/otium-copy/failed ]]; then
+      echo "it couldn't copy: $(cat /var/lib/otium-copy/failed)" > $dir/problem
+    else
+      rm -f $dir/problem
+      touch $dir/last-good
+    fi
+    # Once a week, read some of it back, so damage shows up before the day it's needed
+    [[ -z $(find $dir/read-back -mtime -7 2>/dev/null) ]] || exit 0
+    if restic check --read-data-subset=500M > "$log" 2>&1; then
+      touch $dir/read-back
+    else
+      cat "$log" >&2
+      why > $dir/problem # notes damage too
+    fi
+    ;;
+  "ended ")
+    if otium-backup-drive gone; then
+      echo "its drive was unplugged halfway" > $dir/problem
+    elif [[ $SERVICE_RESULT != success && $SERVICE_RESULT != exec-condition ]]; then # that's a drive that's away, which is fine
+      journalctl --sync
+      journalctl "_SYSTEMD_INVOCATION_ID=$INVOCATION_ID" -o cat > "$log"
+      why > $dir/problem
+    fi
+    ;;
+  *) sed -n 's/^# \(otium-backup\)/\1/p' "$0" >&2; exit 2 ;;
+esac
