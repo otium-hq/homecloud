@@ -9,4 +9,13 @@
       hash = "sha256-lixji4pbHEOOgtCxyAjcVmvoM9grEL7qUlXUEtg3FiQ=";
     };
   };
+  openclaw = {
+    port = 18789; # loopback; Caddy fronts it as openclaw.<domain>
+    image = {
+      imageName = "openclaw/openclaw";
+      finalImageTag = "2026.12.4";
+      imageDigest = "sha256:390647b005178da03112c382fcfc93a8fac82b3f08603ba13de32b717bdb4cf9";
+      hash = "sha256-qFvp8zFIBkzmCz4v3x90v6q2xB2UyfhEx8kqIw2CJsM=";
+    };
+  };
 }
