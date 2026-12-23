@@ -37,8 +37,9 @@ SETUP = """<h1>Backup</h1><p><strong>{message}</strong></p>
 <p>It brings your home back if this server dies.</p>
 <form method="post" action="/backup/sheet">{token}<button>Show it</button></form>"""
 SHEET = """<h1>Recovery sheet</h1><p class="screen"><strong>{message}</strong></p>
-<p>Print this and keep it somewhere else than your home. If you lose it, nobody can open your backup, not even us.
-Anyone who has it can read your backup.</p>
+<p>Print this and keep it somewhere else than your home. Anyone who has it can read your backup.</p>
+<p>Lost this sheet? Print it again from your home server while it still works. If the server and the sheet are both gone,
+nobody can open the backup, not even us.</p>
 {qr}<p>{lines}</p>
 <p>To bring your home back: plug in a new server, press its power button, and open http://otium.local:8788. Type the text
 above, or scan the picture and paste what it says. Spaces don't matter.</p>

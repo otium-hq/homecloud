@@ -25,7 +25,7 @@ in
     };
 
     # Its own user: sign-up answers the internet, and must not reach what this page may ask for (backup-door.nix). It shares
-    # sign-up's folder, for the codes and the sign-out
+    # sign-up's folder, for the codes and the sign-out, and must not trust what's in there
     users.users.code-page = { isSystemUser = true; group = "code-page"; extraGroups = [ "signup" ]; };
     users.groups.code-page = { };
 
@@ -38,9 +38,11 @@ in
         User = "code-page";
         UMask = "0007";
         # Reason: the home's own network and nobody else. The server's containers (172.17.0.0/16) stay out too, or an agent
-        # could read the code and sign the owner out
+        # could read the code and sign the owner out. So do its own programs, whatever address they use: lo carries them all,
+        # and a broken-in sign-up could otherwise ask for the recovery sheet
         IPAddressDeny = "any";
-        IPAddressAllow = [ "localhost" "10.0.0.0/8" "192.168.0.0/16" ];
+        IPAddressAllow = [ "10.0.0.0/8" "192.168.0.0/16" ];
+        RestrictNetworkInterfaces = "~lo";
         ReadWritePaths = [ "-/var/lib/signup" ];
         ProtectSystem = "strict";
         ProtectHome = true;

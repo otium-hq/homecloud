@@ -21,10 +21,13 @@ let
       } | map_values(map_values(rtrimstr("\n"))) | with_entries(select(.value | all(. != ""))))
     }' /var/lib/otium/home.json > /run/signup/settings.json
     chown signup /run/signup/settings.json
-    # Reason: the power button's page has its own user and writes here too; SQLite would keep the file to its owner
-    touch /var/lib/signup/signup.db
-    chown -R signup:signup /var/lib/signup
-    chmod -R ug+rw,o= /var/lib/signup
+  '';
+  # Reason: the power button's page has its own user and writes here too; SQLite would keep the file to its owner. Not as
+  # root, because sign-up could have put a link here to a file that isn't its own
+  shared = pkgs.writeShellScript "signup-shared" ''
+    cd /var/lib/signup
+    touch signup.db
+    for file in signup.db sign-out; do [[ ! -O $file ]] || chmod 660 $file; done
   '';
 in
 {
@@ -39,7 +42,7 @@ in
     wants = [ "docker-ntfy.service" ]; # its start makes the phone's ntfy password
     after = [ "home-values.service" "docker-ntfy.service" "owner-accounts.service" ]; # those make the passwords
     serviceConfig = {
-      ExecStartPre = "+${settings}";
+      ExecStartPre = [ "+${settings}" shared ];
       ExecStart = "${python}/bin/python ${../signup}/signup.py /run/signup/settings.json /var/lib/signup/signup.db ${toString cfg.port}";
       User = "signup";
       RuntimeDirectory = "signup";

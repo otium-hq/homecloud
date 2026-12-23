@@ -8,7 +8,7 @@ let
     otium.lanInterface = "eth1";
     otium.openclaw.model = { baseUrl = "http://${nodes.storage.networking.primaryIPAddress}:9000/v1"; name = "test-model"; contextTokens = 32000; };
     virtualisation = { memorySize = 6144; cores = 4; diskSize = 20480; };
-    environment.systemPackages = [ pkgs.restic pkgs.socat ];
+    environment.systemPackages = [ pkgs.socat ];
   };
 in
 {
@@ -23,7 +23,7 @@ in
     # A storage service, and the owner's laptop
     storage = {
       networking.firewall.allowedTCPPorts = [ 9001 ];
-      environment.systemPackages = [ pkgs.librsvg pkgs.zbar ];
+      environment.systemPackages = [ pkgs.librsvg pkgs.restic pkgs.zbar ];
       systemd.services.s3 = {
         wantedBy = [ "multi-user.target" ];
         serviceConfig = { StateDirectory = "s3/homes"; ExecStart = "${lib.getExe pkgs.rclone} serve s3 --addr :9001 --auth-key key-id,key-secret /var/lib/s3"; };
@@ -69,8 +69,13 @@ in
             answer = ask(home, "code-page", words)
             assert "press the power button" in answer, answer
 
+    with subtest("sign-up can't get there through the page either"):
+        lan = "${nodes.home.networking.primaryIPAddress}"
+        page = Page(home, lan)
+        for way in [f"http://{lan}", "http://127.0.0.1", f"--interface {lan} http://127.0.0.1", f"--interface 127.0.0.1 http://{lan}"]:
+            home.fail(f"runuser -u signup -- curl -sS --max-time 4 {way}:${toString cfg.signup.codePort}/backup")
+
     with subtest("a wrong key gets a plain answer, and the rest stays typed"):
-        page = Page(home, "${nodes.home.networking.primaryIPAddress}")
         answer = page.post("use", endpoint="http://storage:9001", bucket="homes", key_id="key-id", secret="wrong")
         assert "The storage service refused the key" in answer and 'value="homes"' in answer, answer
 
@@ -86,12 +91,18 @@ in
         home.wait_until_succeeds("otium-backup status", timeout=300)
         no_secrets(home)
 
-    with subtest("it dies while it's deleting old copies"):
-        # check takes the same lock as deleting does
-        home.succeed("set -a; . /var/lib/otium-backup/sheet; systemd-run -E RESTIC_REPOSITORY -E RESTIC_PASSWORD -E AWS_ACCESS_KEY_ID"
-                     " -E AWS_SECRET_ACCESS_KEY -E HOME=/root restic check --read-data --limit-download 1")
-        storage.wait_until_succeeds("ls /var/lib/s3/homes/locks | grep .", timeout=60)
+    with subtest("its owner starts the restore while the old server is still deleting copies"):
         home.crash()
+        # The laptop plays the old server's last run, frozen halfway: it moves what's still needed to new packs, and
+        # deletes the old ones at the end
+        storage.succeed(f"cat > /tmp/sheet <<'E'\n{sheet}\nE")
+        storage.succeed("set -a; . /tmp/sheet; HOME=/root; mkdir /tmp/kept /tmp/gone; for d in kept gone; do for i in 1 2 3 4; do"
+                        " head -c 200K /dev/urandom > /tmp/$d/$i; done; done; restic backup --tag gone /tmp/kept /tmp/gone"
+                        " && restic backup /tmp/kept && restic forget --tag gone --unsafe-allow-remove-all")
+        storage.succeed("systemd-run --unit old-server -p EnvironmentFile=/tmp/sheet -E HOME=/root"
+                        " ${lib.getExe pkgs.restic} prune --max-unused 0 --limit-download 50")
+        storage.wait_until_succeeds("journalctl -o cat -u old-server | grep 'repacking packs'", timeout=60)
+        storage.succeed("systemctl kill -s STOP old-server")
 
     with subtest("a new server without a home brings it back from what was printed"):
         bare.start()
@@ -106,5 +117,12 @@ in
         bare.wait_for_unit("owner-accounts.service", timeout=600)
         assert bare.succeed("systemctl list-units --failed --plain --no-legend") == ""
         no_secrets(bare)
+
+    with subtest("the old server finishes deleting, and the backup is still whole"):
+        bare.succeed("otium-backup now", timeout=600)
+        storage.succeed("systemctl is-active old-server", "systemctl kill -s CONT old-server")
+        storage.wait_until_fails("systemctl is-active old-server", timeout=120)
+        storage.succeed("journalctl -o cat -u old-server | grep 'removing .* old packs'")
+        storage.succeed("set -a; . /tmp/sheet; HOME=/root restic check --read-data", timeout=300)
   '';
 }

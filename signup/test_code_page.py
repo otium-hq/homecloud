@@ -90,6 +90,20 @@ def test_the_page_names_a_service_that_failed(db_path: Path) -> None:
     assert "documents" in page
 
 
+def test_what_sign_up_writes_never_runs_in_the_browser(db_path: Path) -> None:
+    """Sign-up answers the internet and shares this file; a script here could ask for the recovery sheet."""
+    # Arrange
+    client = TestClient(create_app(db_path, "example.org"), base_url=SERVER)
+    sign_out_file(db_path).write_text("<script>steal()</script>")
+
+    # Act
+    page = client.get("/").text
+
+    # Assert
+    assert "steal()" in page
+    assert "<script>" not in page
+
+
 def test_only_the_page_itself_can_sign_the_phone_out(db_path: Path) -> None:
     """Another website can make a browser post here, but it can't know the code."""
     # Arrange

@@ -10,6 +10,7 @@ import hmac
 import secrets
 import sys
 from contextlib import closing
+from html import escape
 from pathlib import Path
 from typing import Annotated
 
@@ -48,7 +49,7 @@ def create_app(db_path: Path, domain: str) -> FastAPI:
         _check_host(request)
         with closing(connect(db_path)) as db:
             idle = "This signs out your current phone." if phone_signed_in(db) else "No phone is signed in."
-        return PAGE.format(status=sign_out_status(db_path) or idle, code=code)
+        return PAGE.format(status=escape(sign_out_status(db_path) or idle), code=code)
 
     @app.get("/code")
     def for_setup(request: Request) -> dict[str, str | bool]:

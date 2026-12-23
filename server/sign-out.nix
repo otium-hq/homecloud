@@ -66,10 +66,11 @@ in
       sign_out calendar otium-radicale-account new-password "$login"
 
       if [[ -n $failed ]]; then
-        printf %s "$failed" > ${request}.tmp
-        chown signup:signup ${request}.tmp
-        chmod 660 ${request}.tmp # the power button's page writes it too
-        mv ${request}.tmp ${request}
+        # Reason: made where only root can write; in sign-up's folder this name could be a link to somewhere else
+        printf %s "$failed" > $changed.failed
+        chown signup:signup $changed.failed
+        chmod 660 $changed.failed # the power button's page writes it too
+        mv -T $changed.failed ${request}
         exit 1
       fi
       systemctl restart signup.service # it reads the new passwords at start
