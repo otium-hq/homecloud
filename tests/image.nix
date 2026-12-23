@@ -31,6 +31,7 @@
     import tempfile
 
     PROFILE = "/nix/var/nix/profiles/system"
+    LIMIT = ${toString nodes.machine.boot.loader.systemd-boot.configurationLimit}
     SWITCH = f"{PROFILE}/bin/switch-to-configuration switch"
 
     disk = tempfile.NamedTemporaryFile()
@@ -49,11 +50,18 @@
         machine.wait_for_unit("multi-user.target")
         size = int(machine.succeed("df --output=size -BM / | tail -1").strip().rstrip("M"))
         assert size > 6000, f"root is {size}M on an 8G disk"
+        boot = int(machine.succeed("df --output=size -BM /boot | tail -1").strip().rstrip("M"))
+        assert boot > 900, f"the boot partition is {boot}M"
         machine.fail("test -e /etc/next-release")
 
-    with subtest("an update survives a reboot"):
-        new = machine.succeed("readlink -f /run/current-system/specialisation/next").strip()
-        machine.succeed(f"nix-env -p {PROFILE} --set {new}", SWITCH)
+    with subtest("an update past the generation cap survives a reboot"):
+        old = machine.succeed("readlink -f /run/current-system").strip()
+        new = machine.succeed(f"readlink -f {old}/specialisation/next").strip()
+        for _ in range(LIMIT):
+            machine.succeed(f"nix-env -p {PROFILE} --set {old}", f"nix-env -p {PROFILE} --set {new}")
+        machine.succeed(SWITCH)
+        kept = machine.succeed("grep -oh 'Generation [0-9]*' /boot/loader/entries/*.conf | sort -u").splitlines()
+        assert len(kept) == LIMIT, f"the boot menu keeps {kept}"
         machine.succeed("test -e /etc/next-release")
         reboot()
         machine.succeed("test -e /etc/next-release")

@@ -1,9 +1,20 @@
 # The home server's disk: nixpkgs' raw image, a full NixOS install, so a home can update and roll back.
 # Its root partition grows to fill the drive on first boot. Only homes import this; the tower has its own disks.
-{ modulesPath, ... }:
+{ config, lib, modulesPath, pkgs, ... }:
 {
   imports = [ "${modulesPath}/virtualisation/disk-image.nix" ];
   image.format = "raw";
+  # Reason: disk-image.nix's own call, plus bootSize, which it has no option for. A shipped home can't grow its
+  # boot partition, and each kernel with its initrd takes about 42M
+  system.build.image = lib.mkForce (import "${modulesPath}/../lib/make-disk-image.nix" {
+    inherit lib config pkgs;
+    inherit (config.virtualisation) diskSize;
+    inherit (config.image) baseName format;
+    partitionTableType = "efi";
+    bootSize = "1G";
+  });
+  # Reason: each generation kept can add its own kernel and initrd to the boot partition
+  boot.loader.systemd-boot.configurationLimit = 5;
   networking.hostName = "homecloud";
   system.stateVersion = "26.11";
 }
