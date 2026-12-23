@@ -1,5 +1,6 @@
 # Two people chat over the home's Matrix server, nobody can turn encryption on, the phone gets a push that doesn't carry
-# the message, strangers can't register or reach the admin API, and it all holds over a reboot.
+# the message, strangers can't register or reach the admin API, it all holds over a reboot, and a new password signs a
+# lost phone out.
 { pkgs, ... }:
 let
   lan = import ./lan.nix { inherit pkgs; sites = [ "matrix" "ntfy" ]; };
@@ -27,6 +28,7 @@ in
 
     CURL = "curl -sS --cacert /tmp/ca.pem"
     CLIENT = "https://matrix.example.org/_matrix/client"
+    ACCOUNT = "DOMAIN=example.org ${pkgs.callPackage ../server/matrix-account.nix { }}/bin/otium-matrix-account"
     READY = f"{CURL} --fail {CLIENT}/versions && {CURL} --fail https://ntfy.example.org/v1/health"
 
     def call(method: str, path: str, body: dict, token: str = "") -> dict:
@@ -34,23 +36,28 @@ in
             f"{CURL} -X {method} -H 'Authorization: Bearer {token}' --json '{json.dumps(body)}' '{CLIENT}/v3/{path}'"
         ))
 
-    def login(user: str) -> str:
+    def password(user: str) -> str:
+        return home.succeed(f"cat /var/lib/otium/matrix/{user}").strip()
+
+    def login(user: str, secret: str) -> dict:
         return call("POST", "login", {
-            "type": "m.login.password", "identifier": {"type": "m.id.user", "user": user}, "password": f"{user}-pass"
-        })["access_token"]
+            "type": "m.login.password", "identifier": {"type": "m.id.user", "user": user}, "password": secret
+        })
+
+    def messages(token: str) -> str:
+        return phone.succeed(
+            f"{CURL} -H 'Authorization: Bearer {token}' '{CLIENT}/v3/rooms/{quote(room)}/messages?dir=b'"
+        )
 
     start_all()
     ${lan.ca}
     phone.wait_until_succeeds(READY, timeout=240)
-    for user in ["owner", "agent"]:
-        home.succeed(
-            "docker exec synapse register_new_matrix_user -c /config/homeserver.yaml --no-admin "
-            f"-u {user} -p {user}-pass http://localhost:8008"
-        )
-    owner, agent = login("owner"), login("agent")
+    for user in ["ada", "agent"]:
+        home.succeed(f"{ACCOUNT} create {user} 'The {user}'")
+    owner, agent = [login(user, password(user))["access_token"] for user in ["ada", "agent"]]
 
     with subtest("two people chat"):
-        room = call("POST", "createRoom", {"invite": ["@owner:example.org"], "preset": "private_chat"}, agent)["room_id"]
+        room = call("POST", "createRoom", {"invite": ["@ada:example.org"], "preset": "private_chat"}, agent)["room_id"]
         call("POST", f"join/{quote(room)}", {}, owner)
         call("POST", "pushers/set", {
             "kind": "http", "app_id": "test", "app_display_name": "test", "device_display_name": "phone", "lang": "en",
@@ -59,9 +66,7 @@ in
         }, owner)
         text = {"msgtype": "m.text", "body": "top-secret-words"}
         event = call("PUT", f"rooms/{quote(room)}/send/m.room.message/1", text, agent)["event_id"]
-        assert "top-secret-words" in phone.succeed(
-            f"{CURL} -H 'Authorization: Bearer {owner}' '{CLIENT}/v3/rooms/{quote(room)}/messages?dir=b'"
-        )
+        assert "top-secret-words" in messages(owner)
 
     with subtest("encryption is refused, and apps are told not to offer it"):
         locked = {"algorithm": "m.megolm.v1.aes-sha2"}
@@ -77,8 +82,8 @@ in
         }
 
     with subtest("the phone gets a push, without the message in it"):
-        password = home.succeed("cat /var/lib/otium/ntfy-phone-password").strip()
-        topic = f"{CURL} -u phone:{password} 'https://ntfy.example.org/upPhone/json?poll=1'"
+        ntfy = home.succeed("cat /var/lib/otium/ntfy-phone-password").strip()
+        topic = f"{CURL} -u phone:{ntfy} 'https://ntfy.example.org/upPhone/json?poll=1'"
         phone.wait_until_succeeds(f"{topic} | grep -F '{event}'", timeout=30)
         assert "top-secret-words" not in phone.succeed(topic)
 
@@ -91,8 +96,19 @@ in
         home.shutdown()
         home.start()
         phone.wait_until_succeeds(READY, timeout=120)
-        assert "top-secret-words" in phone.succeed(
-            f"{CURL} -H 'Authorization: Bearer {owner}' '{CLIENT}/v3/rooms/{quote(room)}/messages?dir=b'"
-        )
+        home.succeed(f"{ACCOUNT} create ada 'The ada'")  # as every boot does; it must not sign anyone out
+        assert "top-secret-words" in messages(owner)
+
+    with subtest("a new password signs the lost phone out, and the new phone still has the messages"):
+        old = password("ada")
+        home.succeed("docker stop synapse")
+        home.fail(f"{ACCOUNT} new-password ada")
+        home.succeed("systemctl restart docker-synapse")
+        phone.wait_until_succeeds(READY, timeout=120)
+        assert "top-secret-words" in messages(owner)
+        home.succeed(f"{ACCOUNT} new-password ada")
+        assert "M_UNKNOWN_TOKEN" in messages(owner)
+        assert login("ada", old)["errcode"] == "M_FORBIDDEN"
+        assert "top-secret-words" in messages(login("ada", password("ada"))["access_token"])
   '';
 }
