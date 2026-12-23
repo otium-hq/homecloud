@@ -3,7 +3,7 @@
 ![](https://img.shields.io/gitlab/pipeline-status/otium-hq/homecloud?branch=main&logo=gitlab)
 ![](https://img.shields.io/badge/nixos-gray?logo=nixos)
 
-> The home cloud: the home server's NixOS image and the router's settings. One generic image; each home's values are written onto it at flash, and first boot brings every service up, with accounts made and signed in, and no one at the keyboard. See the [system](../otium/readme.md).
+> The home cloud: the home server's NixOS image and the routers' OpenWrt images. The images are generic; each home's values are written onto the home server at flash, and first boot brings every service up, with accounts made and signed in, and no one at the keyboard. See the [system](../otium/readme.md).
 
 ## Diagrams
 
@@ -11,7 +11,6 @@
 
 ```plantuml
 rectangle home_server #line.dashed {
-    rectangle caddy
     rectangle "containers (pinned images)" as containers {
         rectangle openclaw_gateway
         rectangle synapse
@@ -19,13 +18,15 @@ rectangle home_server #line.dashed {
         rectangle paperless
         rectangle wger
     }
-    rectangle "systemd (NixOS modules)" as systemd {
+    rectangle "systemd services (NixOS modules)" as systemd {
+        rectangle caddy
         database postgres
         database redis
     }
 }
-caddy -d- containers: http
-containers -d- systemd: unix sockets
+caddy -- containers: http
+containers -- postgres: unix socket
+containers -- redis: unix socket
 ```
 
 ### Build and flash
@@ -37,7 +38,7 @@ participant order
 
 gitlab -> gitlab: nix build: the generic image (services, agents' workspaces, brand)
 gitlab -> vm: NixOS test: install, first boot, every service answers, update, roll back
-gitlab -> gitlab: release: the signed image, router settings inside
+gitlab -> gitlab: release: the signed home server image, one router image per model
 order -> order: flash the image; write the home's values (name, owner, enrol token, DDNS password)
 ```
 
@@ -72,7 +73,7 @@ home_server -> home_server: switch to it, check every service
 alt a check fails
     home_server -> home_server: roll back to the last good generation
 end
-home_server -> router: re-apply router/ settings, if the release changed them
+home_server -> router: flash its new OpenWrt image, if the release changed it; re-apply the home's values
 home_server -> platform: result (version, pass or fail)
 ```
 
@@ -80,8 +81,10 @@ home_server -> platform: result (version, pass or fail)
 
 | dir | what |
 |---|---|
-| `server/` | the NixOS flake: services, first boot, phone sign-up, updates |
-| `router/` | the GL.iNet's settings: DDNS and port forwarding |
+| `flake.nix` | the image, the server's modules (the tower imports these) and the tests |
+| `server/` | one file per service, plus the disk image, first boot, phone sign-up and updates |
+| `tests/` | a NixOS test per service, and one that boots the image |
+| `router/` | one OpenWrt image per model, built with Image Builder, and the script that applies a home's values |
 | `cfg.nix` | what both share: forwarded ports, the server's local address, the order-time value names |
 
 ## Rules
@@ -89,5 +92,7 @@ home_server -> platform: result (version, pass or fail)
 - The image holds no secrets: each home's are written at flash or made on first boot.
 - Only 80 and 443 answer on the public address.
 - Services sit on loopback behind Caddy as `<service>.<domain>`.
-- GL.iNet updates the router's firmware; we only apply `router/`.
+- The image is nixpkgs' raw disk image: a full NixOS install, so a home can update and roll back.
+- Apps run in docker containers; Caddy, Postgres and Redis run as systemd services from NixOS's modules (system ADR §25).
+- Routers run upstream OpenWrt (system ADR §27).
 - The names of the flash-time secrets live in `template-secrets.env`; the other flash-time value names in `cfg.nix`.
