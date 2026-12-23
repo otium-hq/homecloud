@@ -8,7 +8,7 @@
     in
     {
       # Every service, without disks, users or sshd: the tower imports this too
-      nixosModules.server.imports = [ ./server/caddy.nix ./server/ntfy.nix ./server/openclaw.nix ./server/signup.nix ./server/values.nix ];
+      nixosModules.server.imports = [ ./server/caddy.nix ./server/ntfy.nix ./server/openclaw.nix ./server/signup.nix ./server/synapse.nix ./server/values.nix ];
 
       nixosConfigurations.server = nixpkgs.lib.nixosSystem {
         system = "x86_64-linux";
@@ -25,6 +25,7 @@
       checks.x86_64-linux.signup-unit = pkgs.runCommand "signup-unit" {
         nativeBuildInputs = [ (pkgs.python3.withPackages (p: [ p.fastapi p.httpx p.pytest p.uvicorn ])) ];
       } "cd ${./signup} && pytest -q -p no:cacheprovider && touch $out";
+      checks.x86_64-linux.synapse = pkgs.testers.runNixOSTest ./tests/synapse.nix;
       checks.x86_64-linux.image = pkgs.testers.runNixOSTest ./tests/image.nix;
     };
 }

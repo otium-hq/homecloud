@@ -2,7 +2,7 @@
 # that server's certificates. sites are the <service> names; ca is the script that hands the phone the root.
 { pkgs, sites }:
 let
-  hosts = nodes: { ${nodes.home.networking.primaryIPAddress} = map (site: "${site}.example.org") sites; };
+  hosts = nodes: { ${nodes.home.networking.primaryIPAddress} = [ "example.org" ] ++ map (site: "${site}.example.org") sites; };
 in
 {
   nodes = {

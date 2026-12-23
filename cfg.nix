@@ -18,5 +18,14 @@
       hash = "sha256-cb0Tsvn07aYjz7fOblGvNF9Iv4geAiA/9imobTTFvx8=";
     };
   };
+  synapse = {
+    port = 8008; # loopback; Caddy fronts it as matrix.<domain>
+    image = {
+      imageName = "ghcr.io/element-hq/synapse";
+      finalImageTag = "v1.167.1";
+      imageDigest = "sha256:7349ce7195d8154b9aa1ba683cbae695d94b8eae172819bd3b372b94f2eb0550";
+      hash = "sha256-ouKiOpnIVsIrgdSuzOGg639h6tnnDg1oi9VQi8ACAAY=";
+    };
+  };
   signup.port = 8787; # loopback; Caddy fronts it as signup.<domain>
 }
