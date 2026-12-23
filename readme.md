@@ -47,14 +47,14 @@ order -> order: flash the image; write the home's values (name, owner, enrol tok
 ```plantuml
 participant home_server
 participant lets_encrypt
-participant dgx_spark
+participant ai_server
 participant phone
 
 home_server -> home_server: read the home's values; each service makes its own secrets
 home_server -> lets_encrypt: a certificate per <service>.<domain>
 home_server -> home_server: make the owner's account, and the agent's own login, in every service
-opt DGX Spark
-    home_server -> dgx_spark: route local models to it
+opt AI server
+    home_server -> ai_server: route local models to it
 end
 phone -> home_server: enrol over the home network (one-time token)
 home_server --> phone: each app's sign-in, OpenClaw's gateway setup code, ntfy URL
