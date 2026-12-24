@@ -24,6 +24,7 @@ in
 
   testScript = ''
     import json
+    import time
     from urllib.parse import quote
 
     CURL = "curl -sS --cacert /tmp/ca.pem"
@@ -85,7 +86,9 @@ in
         keys = {"master_key": {"user_id": "@ada:example.org", "usage": ["master"], "keys": {"ed25519:x": "x"}}}
         assert call("POST", "keys/device_signing/upload", keys, owner)["errcode"] == "M_FORBIDDEN"
         backup = {"algorithm": "m.megolm_backup.v1.curve25519-aes-sha2", "auth_data": {"public_key": "x"}}
+        asked = time.monotonic()
         assert call("POST", "room_keys/version", backup, owner)["errcode"] == "M_FORBIDDEN"
+        assert time.monotonic() - asked > 2.9  # sooner, and Element X now and then asks the first phone's owner to confirm themselves
         assert call("PUT", "room_keys/keys/room/session?version=1", {}, owner)["errcode"] == "M_FORBIDDEN"
         assert call("POST", "keys/query", {"device_keys": {"@ada:example.org": []}}, owner)["master_keys"] == {}
 

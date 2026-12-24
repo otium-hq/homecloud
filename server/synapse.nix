@@ -7,6 +7,7 @@ let
   image = import ./load-image.nix { inherit pkgs; image = cfg.image; };
   dir = "/var/lib/synapse";
   run = "/run/otium-synapse";
+  noKeys = builtins.toJSON { errcode = "M_FORBIDDEN"; error = "This home keeps no encryption keys."; };
   synapseConfig = pkgs.writeText "homeserver.json" (builtins.toJSON {
     report_stats = false;
     listeners = [ {
@@ -102,11 +103,34 @@ in
     # is encrypted, so refuse to keep them; it carries on without
     @identity {
       method POST PUT
-      path_regexp ^/_matrix/client/[^/]+/(keys/device_signing/upload$|room_keys/)
+      path_regexp ^/_matrix/client/[^/]+/keys/device_signing/upload$
     }
     handle @identity {
       header Content-Type application/json
-      respond `{"errcode": "M_FORBIDDEN", "error": "This home keeps no encryption keys."}` 403
+      respond `${noKeys}` 403
+    }
+    # Reason: once this is answered, Element X looks a single time whether the phone is verified, or asks its owner to
+    # confirm their identity. It learns that from another request at the same moment, so this one gets its refusal late:
+    # nothing listens on port 1, and Caddy tries for 3 seconds
+    @backup {
+      method POST PUT
+      path_regexp ^/_matrix/client/[^/]+/room_keys/
+    }
+    handle @backup {
+      reverse_proxy 127.0.0.1:1 {
+        lb_try_duration 3s
+        lb_try_interval 500ms
+      }
+    }
+    handle_errors {
+      @late {
+        method POST PUT
+        path_regexp ^/_matrix/client/[^/]+/room_keys/
+      }
+      handle @late {
+        header Content-Type application/json
+        respond `${noKeys}` 403
+      }
     }
     # Reason: Element X makes an identity and registers the phone at the same moment. If the phone goes first, without the
     # identity's signature, the owner ends up at "Confirm your digital identity" with no way on. Refused, it tries again signed
