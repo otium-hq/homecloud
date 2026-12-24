@@ -68,7 +68,7 @@ in
       update-install = {
         description = "Restart into the next release";
         startAt = "*-*-* 03:00:00";
-        serviceConfig = run "install";
+        serviceConfig = run "install" // { EnvironmentFile = "/run/otium/home.env"; }; # to tell the owner
       };
 
       # Before any app: they all need home-values

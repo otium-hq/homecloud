@@ -39,12 +39,18 @@ back_to() { # a system: like boot_into, and the release that didn't work is gone
   "$1/bin/switch-to-configuration" boot
 }
 
-give_up() { # an install that failed halfway: the home goes on as it was
+give_up() { # no update tonight, because of $why: the home goes on as it was
   if [[ -e $trying ]]; then
     back_to "$running"
     rm $trying
   fi
   systemctl start --no-block caddy.service restic-backups-home.timer
+  echo "no update: $why" | tee -a $dir/blocked >&2 # a line for each night
+  if [[ $(wc -l < $dir/blocked) -ge 7 && ! -e $dir/blocked-told ]]; then
+    otium-matrix-account notice "$(jq -r .owner_login /var/lib/otium/home.json)" "blocked-$RELEASE" \
+      "Your home hasn't been able to update itself for 7 nights. Reason: $why. It keeps trying every night."
+    touch $dir/blocked-told
+  fi
 }
 
 report() { # the release, and "ok" or what didn't work. Nothing that says which home, not even curl's name
@@ -61,16 +67,21 @@ case $1 in
 
   install)
     # Reason: ask again, because a bad release may have been stopped since the download
-    if [[ -e $trying ]] || ! choose || [[ $(readlink -f $dir/next) != "$next" ]]; then exit; fi
-    if [[ -e /var/lib/signup/sign-out ]]; then echo "a phone is being signed out; tomorrow then"; exit; fi
-
+    if [[ -e $trying ]] || ! choose; then exit; fi
+    # From here on there's a release for this home, so whatever stops it is something in the home
+    trap give_up EXIT
+    why="the new release couldn't be downloaded"
+    [[ $(readlink -f $dir/next) == "$next" ]]
+    why="a phone is still being signed out"
+    [[ ! -e /var/lib/signup/sign-out ]]
     # Reason: the new release loads its apps' images next to the old ones, and a full drive breaks every app
-    if [[ $(df --output=avail -B 1G / | tail -n 1) -lt 20 ]]; then echo "less than 20 GB free, so no update" >&2; exit 1; fi
+    why="less than 20 GB is free on its drive"
+    [[ $(df --output=avail -B 1G / | tail -n 1) -ge 20 ]]
 
     # Nobody may write anything between the copy and the restart
-    trap give_up EXIT
+    why="the new release couldn't be prepared"
     systemctl stop caddy.service restic-backups-home.timer restic-backups-home.service
-    otium-copy
+    otium-copy || { why="it couldn't copy: $(cat /var/lib/otium-copy/failed)"; exit 1; }
     rm -rf $copied
     mkdir -p $copied/var/lib
     # Reason: links, so scans and photos take no time and no space. These files are only ever replaced, never changed
@@ -103,7 +114,7 @@ case $1 in
 
   done)
     rm $trying
-    rm -rf $copied $dir/restarted $dir/next $dir/waiting-for
+    rm -rf $copied $dir/restarted $dir/next $dir/waiting-for $dir/blocked $dir/blocked-told
     report "$RELEASE" ok
     ;;
 

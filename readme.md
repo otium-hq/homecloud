@@ -156,7 +156,7 @@ home_server -> platform: the release, and "ok" or what didn't work
 - `percent` of the homes get the release; 0 stops it. Each home draws a number once, so raising it only adds homes.
 - `stops` are releases that nobody may skip, because an app needs them first. A home takes the lowest one above its own release, one a night, whatever the percentage. When a stop turns out to be broken, a fixed one with a higher number takes its place.
 - No file, an expired one or a wrong signature means no update that day. An older release is never taken, nor one that failed here.
-- There's no update either while an app gives no copy of its data, a phone is being signed out, or less than 20 GB is free. For now only the log says so.
+- There's no update either while an app gives no copy of its data, a phone is being signed out, or less than 20 GB is free. After seven such nights the owner gets one chat message with the reason.
 - A report never says which home it's from, and none is sent until `otium.update.reports` is on.
 
 `tests/update.nix` runs all of it on real restarts and cuts the power while the data is copied, right after the restart, and while the data is put back.

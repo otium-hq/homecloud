@@ -80,6 +80,7 @@ in
   testScript = { nodes, ... }: ''
     import json
 
+    MATRIX = "http://127.0.0.1:${toString cfg.synapse.port}/_matrix/client/v3"
     PAPERLESS = "http://127.0.0.1:${toString cfg.paperless.port}/api"
 
     def publish(release: int, system: str) -> None:
@@ -104,6 +105,13 @@ in
         agents_answer()
         home.succeed("systemctl start --no-block update-install.service")
 
+    def notices() -> list[str]:
+        """Every message in the owner's chats, oldest first."""
+        def ask(path: str) -> dict:
+            return json.loads(home.succeed(f"curl -sS --fail -H 'Authorization: Bearer {token}' '{MATRIX}/{path}'"))
+        events = [e for room in ask("joined_rooms")["joined_rooms"] for e in ask(f"rooms/{room}/messages?dir=f&limit=100")["chunk"]]
+        return [e["content"]["body"] for e in events if e["type"] == "m.room.message"]
+
     def power_cut() -> None:
         home.crash()
         home.start(allow_reboot=True)
@@ -113,7 +121,6 @@ in
     platform.wait_for_unit("nix-serve.service")
     home.start(allow_reboot=True)
     home.wait_for_unit("owner-accounts.service", timeout=900)
-    home.wait_for_unit("docker-openclaw.service", timeout=600)
     api("tags/", "--json '{\"name\": \"keep-me\"}'")
     home.succeed("echo scan > /var/lib/paperless/media/scan.pdf", "sync")  # an older scan, not one from seconds before the cut
 
@@ -123,6 +130,20 @@ in
         home.succeed("systemctl start update-download.service")
         home.succeed("nix-store --check-validity ${nodes.second.system.build.toplevel}")
         assert release() == "1", release()
+
+    with subtest("when an app gives no copy of its data nothing changes, and after seven nights the owner hears why, once"):
+        login = json.dumps({"type": "m.login.password", "identifier": {"type": "m.id.user", "user": "ada"},
+                            "password": home.succeed("cat /var/lib/otium/matrix/ada").strip()})
+        token = json.loads(home.succeed(f"curl -sS --fail --json '{login}' {MATRIX}/login"))["access_token"]
+        home.succeed("systemctl stop docker-openclaw.service")
+        for night in range(1, 9):
+            home.fail("systemctl reset-failed update-install.service; systemctl start update-install.service")
+            told = notices()
+            assert len(told) == (night >= 7), (night, told)
+        assert "7 nights" in told[0] and "agents" in told[0], told
+        assert release() == "1", release()
+        home.wait_for_unit("caddy.service")
+        home.succeed("systemctl start docker-openclaw.service")
 
     with subtest("at night it starts in the new release, with the owner's data"):
         install()
@@ -138,9 +159,8 @@ in
         power_cut()  # in the new release, before it's known to work: it goes on there
         home.wait_until_succeeds("grep -x 2 /etc/otium-release && test ! -e /var/lib/otium-update/trying", timeout=1200)
         assert "keep-me" in api("tags/")
-        home.succeed("grep scan /var/lib/paperless/media/scan.pdf")
+        home.succeed("grep scan /var/lib/paperless/media/scan.pdf", "test ! -e /var/lib/otium-update/blocked")
         home.wait_for_unit("caddy.service")
-        home.succeed("ls /boot/loader/entries >&2", "bootctl status >&2 || true")
         platform.wait_until_succeeds("grep /result/2/ok /var/log/caddy/reports", timeout=60)
 
     def goes_back(number: int, system: str, reason: str) -> None:
