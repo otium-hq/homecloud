@@ -96,6 +96,7 @@ in
         assert enrol(code, SECOND)[0] == 503
         enrol_until(503, code, SECOND, "documents")
         assert enrol(TOKEN, FIRST)[0] == 409
+        phone.wait_until_succeeds(f"{CURL} --fail -o /dev/null https://{SITES[0]}", timeout=60)  # ntfy is just back from its restart
         out = opens(first, first_token)
         assert out | {"paperless": ""} == OUT | {"paperless": ""}, out
 

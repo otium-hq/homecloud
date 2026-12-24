@@ -61,7 +61,7 @@ in
             assert len(told) == (night >= 7), (night, told)
         assert "7 nights" in told[0] and "20 GB" in told[0], told
         home.wait_for_unit("caddy.service")
-        home.succeed("rm /var/full")
+        home.succeed("rm /var/full", "sync")  # or the power cut brings it back
 
     with subtest("at night it starts in the new release, with the owner's data"):
         install()

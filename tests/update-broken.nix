@@ -9,10 +9,15 @@ let
   homes = import ./update-homes.nix { inherit pkgs lib; };
   # Each app here breaks when its file is there, until the file is gone or a release comes without this
   breaks = app: { systemd.services."docker-${app}".serviceConfig.ExecStartPre = lib.mkBefore [ "${pkgs.coreutils}/bin/test ! -e /var/${app}-broken" ]; };
-  home = release: { imports = [ (homes.home release) (breaks "paperless") ]; otium.update.patience = 300; };
+  home = release: {
+    imports = [ (homes.home release) (breaks "paperless") ];
+    otium.update.patience = 300;
+    environment.etc."refuse.sql".text = refuse;
+    otium.openclaw.model = { baseUrl = "http://127.0.0.1:1/v1"; name = "never-asked"; }; # without one it takes no reminders
+  };
   closed = release: { imports = [ (home release) ]; systemd.services.caddy.serviceConfig.ExecStartPre = "${pkgs.coreutils}/bin/false"; };
-  # Chat works, but takes no new password
-  refuse = pkgs.writeText "refuse.sql" "
+  # With this, chat works but takes no new password
+  refuse = "
     create function no() returns trigger language plpgsql as 'begin raise exception ''no''; end';
     create trigger no before update of password_hash on users for each row execute function no();
   ";
@@ -115,7 +120,7 @@ in
 
     with subtest("a lost phone that two apps still let in blocks nothing: one is broken, one works but refuses to sign it out"):
         home.succeed(
-            "runuser -u postgres -- psql -v ON_ERROR_STOP=1 synapse < ${refuse}", "touch /var/paperless-broken", "docker kill paperless",
+            "runuser -u postgres -- psql -v ON_ERROR_STOP=1 synapse < /etc/refuse.sql", "touch /var/paperless-broken", "docker kill paperless",
         )
         home.execute("timeout 5 otium-phone sign-out")
         home.wait_until_succeeds("grep 'chat, documents' /var/lib/signup/sign-out", timeout=300)
