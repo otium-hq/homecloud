@@ -62,7 +62,7 @@ in
             return machine.succeed(f"curl -sS --fail http://127.0.0.1:{port}{path} --json '{json.dumps(body)}'")
 
         machine.wait_for_unit("owner-accounts.service", timeout=300)
-        machine.succeed("systemctl restart owner-accounts.service")  # every boot runs it again
+        machine.succeed("systemctl stop owner-accounts.service", "systemctl start owner-accounts.service")  # every boot runs it again
         matrix: dict[str, object] = {"type": "m.login.password", "identifier": {"type": "m.id.user", "user": "ada"}, "password": password("matrix")}
         token = json.loads(sign_in(8008, "/_matrix/client/v3/login", matrix))["access_token"]
         profile = machine.succeed(f"curl -sS --fail -H 'Authorization: Bearer {token}' http://127.0.0.1:8008/_matrix/client/v3/profile/@ada:example.org")

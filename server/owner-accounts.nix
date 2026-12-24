@@ -19,6 +19,8 @@ in
       Type = "oneshot";
       RemainAfterExit = true;
       EnvironmentFile = "/run/otium/home.env";
+      RuntimeDirectory = "owner-accounts"; # a file per app that's done
+      RuntimeDirectoryPreserve = "restart";
       Restart = "on-failure";
       RestartSec = 30;
       # Reason: sign-up reads what this makes only when it starts, and an app that was slow to answer comes late
@@ -30,11 +32,17 @@ in
       # Reason: a started container can take a minute to answer
       ready() { curl -sS --fail -o /dev/null --retry 60 --retry-delay 2 --retry-all-errors "http://127.0.0.1:$1"; }
 
+      # Reason: one broken app has us try again and again, and Synapse refuses more than a few sign-ins. Without this there'd
+      # be none left for a message to the owner, or for signing out a lost phone
+      once() { # app, what answers when it's up, the command
+        [[ -e $RUNTIME_DIRECTORY/$1 ]] || { ready "$2" && "''${@:3}" && touch "$RUNTIME_DIRECTORY/$1"; }
+      }
+
       # Reason: one broken app must not keep the owner out of the others
       failed=0
-      { ready ${toString cfg.synapse.port}/health && otium-matrix-account create "$login" "$name"; } || failed=1
-      { ready ${toString cfg.paperless.port}/accounts/login/ && otium-paperless-account create "$login" "$name"; } || failed=1
-      { ready ${toString cfg.radicale.port}/.web/ && otium-radicale-account create "$login"; } || failed=1
+      once matrix ${toString cfg.synapse.port}/health otium-matrix-account create "$login" "$name" || failed=1
+      once paperless ${toString cfg.paperless.port}/accounts/login/ otium-paperless-account create "$login" "$name" || failed=1
+      once radicale ${toString cfg.radicale.port}/.web/ otium-radicale-account create "$login" || failed=1
       exit $failed
     '';
   };
