@@ -167,7 +167,7 @@ home_server -> platform: the release, and "ok" or what didn't work
 - To replace a signing key: publish a release that trusts the old and the new one, wait until every home has it, and only then sign with the new one. A home undoes a release that can't read the `release.json` it came with.
 - A report never says which home it's from, and none is sent until `otium.update.reports` is on.
 
-`tests/update.nix` runs all of it on real restarts and cuts the power while the data is copied, right after the restart, and while the data is put back. `tests/update-broken.nix` does updates with a broken app.
+`tests/update.nix` runs all of it on real restarts and cuts the power while the data is copied, right after the restart, and while the data is put back. `tests/update-broken.nix` does updates with a broken app, `tests/update-lost-phone.nix` with a phone that is being signed out.
 
 ## Check
 

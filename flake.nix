@@ -34,6 +34,7 @@
       checks.x86_64-linux.signup = pkgs.testers.runNixOSTest ./tests/signup.nix;
       checks.x86_64-linux.update = pkgs.testers.runNixOSTest ./tests/update.nix;
       checks.x86_64-linux.update-broken = pkgs.testers.runNixOSTest ./tests/update-broken.nix;
+      checks.x86_64-linux.update-lost-phone = pkgs.testers.runNixOSTest ./tests/update-lost-phone.nix;
       checks.x86_64-linux.update-choice = pkgs.runCommand "update-choice"
         {
           nativeBuildInputs = [ pkgs.nix pkgs.openssh pkgs.openssl (pkgs.callPackage ./server/update-choice.nix { }) ];
