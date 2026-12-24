@@ -54,15 +54,7 @@ in
     after = [ "home-values.service" "docker-ntfy.service" "owner-accounts.service" "signup.service" "update-check.service" ];
     path = map (file: pkgs.callPackage file { }) [ ./matrix-account.nix ./paperless-account.nix ./radicale-account.nix ] ++ [ pkgs.jq pkgs.util-linux ];
     startLimitIntervalSec = 0; # never give up
-    serviceConfig = {
-      Type = "oneshot";
-      EnvironmentFile = "/run/otium/home.env";
-      Restart = "on-failure";
-      # Reason: less and less often, because Synapse takes only a sign-in every 6 minutes, and messages to the owner need some
-      RestartSec = 10;
-      RestartSteps = 5;
-      RestartMaxDelaySec = "10m";
-    };
+    serviceConfig = { Type = "oneshot"; EnvironmentFile = "/run/otium/home.env"; Restart = "on-failure"; RestartSec = 10; };
     script = ''
       # Reason: the updater holds this while it copies, so no copy has a sign-out that's halfway
       exec 9> /run/otium-sign-out.lock

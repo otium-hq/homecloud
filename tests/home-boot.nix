@@ -63,7 +63,7 @@ in
 
         machine.wait_for_unit("owner-accounts.service", timeout=300)
         machine.succeed("systemctl stop owner-accounts.service", "systemctl start owner-accounts.service")  # every boot runs it again
-        # One broken app has it try again and again. Synapse takes only a few sign-ins, so what's done isn't done again
+        # One broken app has it try again and again. Synapse takes only a few sign-ins, so the server keeps its own
         sign_ins = "journalctl -u docker-synapse.service | grep -c 'POST /_matrix/client/v3/login'"
         before = machine.succeed(sign_ins)
         for _ in range(3):

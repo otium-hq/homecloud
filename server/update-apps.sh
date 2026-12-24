@@ -10,7 +10,7 @@ password() { echo "user = \"$1:$(cat "/var/lib/otium/$2")\""; }
 # Reason: every check has its own limit, so an app that hangs can't use up the others' time
 works() {
   case $1 in
-    # Reason: the owner's name comes from its database, and without a sign-in, because Synapse takes only a few of those
+    # Reason: the owner's name comes from its database, and without a sign-in, because Synapse takes only a few
     chat) get "$CHAT/_matrix/client/v3/profile/@$login:$DOMAIN" ;;
     documents) get -H @<(echo "Authorization: Token $(cat "/var/lib/otium/paperless/$login.token")") "$DOCUMENTS/api/documents/?page_size=1" ;;
     calendar) get -K <(password "$login" "radicale/$login") -X PROPFIND -H "Depth: 0" "$CALENDAR/$login/" ;;

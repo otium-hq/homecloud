@@ -23,13 +23,17 @@ call() { # method path; the body on stdin
 
 # Synapse's admin API needs an admin; this one is the server's own, used only here
 admin=otium-server
-save_password $passwords/$admin
-docker exec -i synapse sh -c "read -r p; register_new_matrix_user --exists-ok --admin -u $admin -p \"\$p\" \
-  -c /config/homeserver.yaml http://localhost:8008" < $passwords/$admin > /dev/null
-auth=$(mktemp)
-trap 'call POST /_matrix/client/v3/logout <<< "{}" > /dev/null; rm -f "$auth"' EXIT
-jq -R --arg user $admin '{ type: "m.login.password", identifier: { type: "m.id.user", user: $user }, password: . }' $passwords/$admin \
-  | curl -sS --fail-with-body --json @- $api/_matrix/client/v3/login | jq -r '"Authorization: Bearer \(.access_token)"' > "$auth"
+auth=$passwords/$admin.auth
+# Reason: one sign-in, kept. Synapse takes only a few, and while an app is broken we're here again and again
+if ! curl -sS --fail -o /dev/null -H @"$auth" $api/_matrix/client/v3/account/whoami 2> /dev/null; then
+  save_password $passwords/$admin
+  docker exec -i synapse sh -c "read -r p; register_new_matrix_user --exists-ok --admin -u $admin -p \"\$p\" \
+    -c /config/homeserver.yaml http://localhost:8008" < $passwords/$admin > /dev/null
+  jq -R --arg user $admin '{ type: "m.login.password", identifier: { type: "m.id.user", user: $user }, password: . }' $passwords/$admin \
+    | curl -sS --fail-with-body --json @- $api/_matrix/client/v3/login | jq -r '"Authorization: Bearer \(.access_token)"' > "$auth.tmp"
+  sync "$auth.tmp"
+  mv "$auth.tmp" "$auth"
+fi
 
 case $command in
   create)
