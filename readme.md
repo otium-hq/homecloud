@@ -119,6 +119,8 @@ The recovery sheet is the env file restic runs on: where the backup is, its keys
 - A restore onto an older release is refused. Onto a newer one, each app upgrades its data at its first start. That has a limit: Paperless 3 only takes data from 2.20.15 or later. Before a release raises such a limit, homes that skipped updates need a way through the version in between.
 - The server's own key can delete old copies, so a backup doesn't protect against someone who has taken over the server. Bucket versioning or object lock would.
 
+Vulcan, the engineer agent, has one tool for this, `home_backup`: say how the backup is doing, start one (once an hour), or propose a storage service. A proposal lasts a day and changes nothing until the owner presses the power button and types the key on the page. No agent ever gets a key or the sheet, not even with a shell in OpenClaw's container (`server/agent-door.sh`).
+
 ### Update
 
 ```plantuml
@@ -134,8 +136,6 @@ end
 home_server -> router: flash its new OpenWrt image, if the release changed it; re-apply the home's values
 home_server -> platform: result (version, pass or fail)
 ```
-
-Vulcan, the engineer agent, has one tool for this, `home_backup`: say how the backup is doing, start one (once an hour), or propose a storage service. A proposal lasts a day and changes nothing until the owner presses the power button and types the key on the page. No agent ever gets a key or the sheet, not even with a shell in OpenClaw's container (`server/agent-door.sh`).
 
 Tests the updater needs from the start: a server whose home was restored elsewhere (the mark in its backup) never moves the home's address to itself; an update that skips a version an app needs stops there first, by itself.
 
