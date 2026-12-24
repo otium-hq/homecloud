@@ -15,9 +15,10 @@ let
     runtimeEnv = { inherit (copy) VERSIONS; };
     text = builtins.readFile ./backup.sh;
   };
+  putBack = pkgs.callPackage ./put-back.nix { postgresql = config.services.postgresql.package; };
   restore = pkgs.writeShellApplication {
     name = "otium-restore";
-    runtimeInputs = [ config.services.postgresql.package pkgs.coreutils pkgs.util-linux restic ];
+    runtimeInputs = [ config.systemd.package pkgs.coreutils putBack restic ];
     text = builtins.readFile ./restore.sh;
   };
   # Reason: a unit has its own view of the mounts, and what one of its commands mounts there, the next doesn't see. So
@@ -41,7 +42,8 @@ in
     createWrapper = false;
   };
   systemd.services.restic-backups-home = {
-    unitConfig.ConditionPathExists = "${dir}/sheet";
+    # Reason: while a new release is on trial, the updater needs the last copy as it is
+    unitConfig.ConditionPathExists = [ "${dir}/sheet" "!/var/lib/otium-update/trying" ];
     serviceConfig = {
       ExecCondition = "${attachDrive} ${dir}/sheet"; # no drive, no backup, and that's no failure
       ExecStartPost = "${lib.getExe command} worked";

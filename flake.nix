@@ -32,8 +32,14 @@
       checks.x86_64-linux.openclaw = pkgs.testers.runNixOSTest ./tests/openclaw.nix;
       checks.x86_64-linux.load-image = pkgs.testers.runNixOSTest ./tests/load-image.nix;
       checks.x86_64-linux.signup = pkgs.testers.runNixOSTest ./tests/signup.nix;
+      checks.x86_64-linux.update = pkgs.testers.runNixOSTest ./tests/update.nix;
       checks.x86_64-linux.update-choice = pkgs.runCommand "update-choice"
-        { nativeBuildInputs = [ pkgs.openssh (pkgs.callPackage ./server/update-choice.nix { }) ]; }
+        {
+          nativeBuildInputs = [ pkgs.nix pkgs.openssh pkgs.openssl (pkgs.callPackage ./server/update-choice.nix { }) ];
+          SPARE_KEY = ./release/spare-key.sh;
+          NIX_CONFIG = "experimental-features = nix-command";
+          NIX_STATE_DIR = "/tmp";
+        }
         "set -e\n${builtins.readFile ./tests/update-choice.sh}\ntouch $out";
       checks.x86_64-linux.signup-unit = pkgs.runCommand "signup-unit" {
         nativeBuildInputs = [ (pkgs.python3.withPackages (p: [ p.fastapi p.httpx p.pytest p.uvicorn ])) ];

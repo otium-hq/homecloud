@@ -123,21 +123,43 @@ Vulcan, the engineer agent, has one tool for this, `home_backup`: say how the ba
 
 ### Update
 
+Built and tested, but off: `server/update.nix` joins the image once the real keys and ota.otium.run exist. Routers aren't updated yet.
+
 ```plantuml
 participant platform
 participant home_server
-participant router
+participant owner
 
-home_server -> platform: a newer release for me? (staged)
-home_server -> home_server: switch to it, check every service
-alt a check fails
-    home_server -> home_server: roll back to the last good generation
+loop every 6 hours
+    home_server -> platform: release.json: is there a release for me?
+    platform --> home_server: the release, all of it, checked against our signatures
 end
-home_server -> router: flash its new OpenWrt image, if the release changed it; re-apply the home's values
-home_server -> platform: result (version, pass or fail)
+== between 3 and 5 at night ==
+home_server -> platform: still the same release? we may have stopped it
+home_server -> home_server: close the front door (Caddy), copy the data
+home_server -> home_server: restart into the new release
+alt every app works
+    home_server -> home_server: open the front door
+else an app doesn't answer in 20 minutes, or the release doesn't start in two tries
+    home_server -> home_server: restart into the old release, put the data back, open the front door
+    home_server -> owner: one chat message: it didn't work, everything is as it was
+end
+home_server -> platform: the release, and "ok" or what didn't work
 ```
 
-Tests the updater needs from the start: a server whose home was restored elsewhere (the mark in its backup) never moves the home's address to itself; an update that skips a version an app needs stops there first, by itself.
+`release.json` is signed with `ssh-keygen`, the software with Nix's own key. Homes trust two keys for each: ours, and a spare that its owner makes with `release/spare-key.sh` and keeps offline.
+
+```json
+{"release": 43, "system": "/nix/store/...", "percent": 10, "stops": [{"release": 20, "system": "/nix/store/..."}], "expires": "2027-01-20"}
+```
+
+- `percent` of the homes get the release; 0 stops it. Each home draws a number once, so raising it only adds homes.
+- `stops` are releases that nobody may skip, because an app needs them first. A home takes the lowest one above its own release, one a night, whatever the percentage. When a stop turns out to be broken, a fixed one with a higher number takes its place.
+- No file, an expired one or a wrong signature means no update that day. An older release is never taken, nor one that failed here.
+- There's no update either while an app gives no copy of its data, a phone is being signed out, or less than 20 GB is free. For now only the log says so.
+- A report never says which home it's from, and none is sent until `otium.update.reports` is on.
+
+`tests/update.nix` runs all of it on real restarts and cuts the power while the data is copied, right after the restart, and while the data is put back.
 
 ## Check
 
@@ -166,6 +188,7 @@ The home server is a Framework Desktop (Ryzen AI Max 300), and no VM can stand i
 | `server/backup-plugin/` | the OpenClaw plugin behind Vulcan's backup tool |
 | `signup/` | phone sign-up's own code (Python, FastAPI) and its unit tests |
 | `tests/` | a NixOS test per service, and one that boots the image |
+| `release/` | what we and the owner need to sign releases |
 | `router/` | one OpenWrt image per model, built with Image Builder, and the script that applies a home's values |
 | `cfg.nix` | each app's pinned image and loopback port, and what the router shares: forwarded ports, the server's local address |
 
@@ -176,7 +199,7 @@ The home server is a Framework Desktop (Ryzen AI Max 300), and no VM can stand i
 - Caddy refuses Matrix identity keys and key backups, always: an account that ever stored them locks its owner's next phone out of Element X. For the same reason it makes Element X register a phone only once that phone's keys are signed.
 - An agent asks root for things only through `server/agent-door.sh`: a short list of words, never a command, and no answer holds a key.
 - An app that a phone signs in to joins `server/sign-out.nix`, or a lost phone keeps it.
-- An app that keeps data joins `server/copy.sh` or `copy.nix`, and `restore.sh`, or a dead drive loses it.
+- An app that keeps data joins `server/copy.sh` or `copy.nix`, and `put-back.sh`, or a dead drive or a bad update loses it.
 - Services sit on loopback behind Caddy as `<service>.<domain>`.
 - The image is nixpkgs' raw disk image: a full NixOS install, so a home can update and roll back.
 - Apps run in docker containers; Caddy, Postgres and Redis run as systemd services from NixOS's modules (system ADR §25).

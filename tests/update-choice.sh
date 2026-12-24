@@ -1,6 +1,12 @@
 # Which release a home takes, from one signed file. Throwaway keys; the real ones never leave the build host.
-for key in ours spare stranger; do ssh-keygen -q -t ed25519 -N "" -C "" -f $key; done
-for key in ours spare; do echo "otium-release $(cat $key.pub)"; done > trusted
+for key in ours stranger; do ssh-keygen -q -t ed25519 -N "" -C "" -f $key; done
+# The owner's spare, made as they make it, then brought back from its one private line
+bash "$SPARE_KEY" > made
+mkdir spare
+sed -n 3p made | tr -d ' ' | bash "$SPARE_KEY" use spare
+{ echo "otium-release $(cat ours.pub)"; echo "otium-release $(sed -n 8p made)"; } > trusted
+[[ $(nix key convert-secret-to-public < spare/cache) == "$(sed -n 7p made | tr -d ' ')" ]] || { echo "Nix's half of the spare is wrong"; exit 1; }
+echo "ok: the spare key comes back from its private line"
 
 file='{"release": 43, "system": "/nix/store/s43", "percent": 10, "expires": "2027-01-20",
   "stops": [{"release": 40, "system": "/nix/store/s40"}, {"release": 20, "system": "/nix/store/s20"}]}'
@@ -37,7 +43,7 @@ publish "${file/\"percent\": 10/\"percent\": 0}" ours
 expect "percent 0 stops the new release" "" 42 0
 expect "but not the stops" "40 /nix/store/s40" 35 0
 
-publish "$file" spare
+publish "$file" spare/release
 expect "the spare key counts too" "43 /nix/store/s43" 42 9
 NOW=2027-01-20 expect "good through its last day" "43 /nix/store/s43" 42 9
 NOW=2027-01-21 expect "an expired file means no update" "" 42 9

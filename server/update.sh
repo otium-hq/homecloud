@@ -1,0 +1,142 @@
+# Updates this home at night, and goes all the way back if the new release doesn't work (readme, "Update").
+# otium-update download    get the next release, if there is one for this home; nothing changes yet
+# otium-update install     copy the data, start the server again in the new release
+# otium-update check       there: does every app work? If not, go back
+# otium-update done        it works: forget the copy
+# otium-update begin       before any app starts: note that the new release runs, or, back in the old one, undo everything
+# otium-update tell        tell the owner, and us, that it didn't work
+umask 077
+dir=/var/lib/otium-update
+copied=/var/lib/otium-update/home
+trying=$dir/trying # "RELEASE NEW-SYSTEM OLD-SYSTEM", from before the restart until the new release works or is undone
+profile=/nix/var/nix/profiles/system
+running=$(readlink -f /run/current-system)
+# Reason: Nix's notes on what the download server has don't survive a power cut, and with broken notes it finds no release
+# ever again. In /run they start empty after every restart
+export XDG_CACHE_HOME=/run/otium-update
+mkdir -p $dir
+touch $dir/failed
+
+choose() { # fetch the file and set $next_release and $next; false if there's nothing for us
+  local file=$dir/release.json
+  # Reason: no answer means no update tonight, and that's no failure
+  for part in "" .sig; do curl -sS --fail --max-time 60 -o "$file$part" "$URL/release.json$part" || return 1; done
+  [[ -s $dir/bucket ]] || shuf -i 0-99 -n 1 > $dir/bucket
+  mapfile -t failed < $dir/failed
+  read -r next_release next <<< "$(otium-update-choice "$file" "$TRUSTED" "$RELEASE" "$(cat $dir/bucket)" "${failed[@]}")"
+  [[ -n ${next:-} ]]
+}
+
+boot_into() { # a system: what the next start uses
+  nix-env -p $profile --set "$1"
+  "$1/bin/switch-to-configuration" boot
+}
+
+back_to() { # a system: like boot_into, and the release that didn't work is gone from the boot menu
+  nix-env -p $profile --set "$1"
+  # Reason: first, because writing the menu reads every release in it, and a broken one must not block the way back
+  nix-env -p $profile --delete-generations +1
+  "$1/bin/switch-to-configuration" boot
+}
+
+give_up() { # an install that failed halfway: the home goes on as it was
+  if [[ -e $trying ]]; then
+    back_to "$running"
+    rm $trying
+  fi
+  systemctl start --no-block caddy.service restic-backups-home.timer
+}
+
+report() { # the release, and "ok" or what didn't work. Nothing that says which home, not even curl's name
+  [[ -n $REPORTS ]] || return 0
+  curl -sS --max-time 20 --user-agent "" -o /dev/null "$URL/result/$1/$2" || true
+}
+
+case $1 in
+  download)
+    choose || exit 0
+    nix-store --realise "$next" --add-root $dir/next > /dev/null
+    [[ $(cat "$next/etc/otium-release") == "$next_release" ]] || { echo "release $next_release says it's another one" >&2; exit 1; }
+    ;;
+
+  install)
+    # Reason: ask again, because a bad release may have been stopped since the download
+    if [[ -e $trying ]] || ! choose || [[ $(readlink -f $dir/next) != "$next" ]]; then exit; fi
+    if [[ -e /var/lib/signup/sign-out ]]; then echo "a phone is being signed out; tomorrow then"; exit; fi
+
+    # Reason: the new release loads its apps' images next to the old ones, and a full drive breaks every app
+    if [[ $(df --output=avail -B 1G / | tail -n 1) -lt 20 ]]; then echo "less than 20 GB free, so no update" >&2; exit 1; fi
+
+    # Nobody may write anything between the copy and the restart
+    trap give_up EXIT
+    systemctl stop caddy.service restic-backups-home.timer restic-backups-home.service
+    otium-copy
+    rm -rf $copied
+    mkdir -p $copied/var/lib
+    # Reason: links, so scans and photos take no time and no space. These files are only ever replaced, never changed
+    cp -al "${PATHS[@]}" $copied/var/lib/
+    # Reason: the databases in here are changed in place once they're put back, and OpenClaw opens none that's linked twice.
+    # The next backup makes this folder again
+    rm -rf /var/lib/otium-copy
+    # Reason: but this folder's files are changed in place
+    rm -rf $copied/var/lib/paperless/data
+    cp -a /var/lib/paperless/data $copied/var/lib/paperless/
+    rm -f $dir/waiting-for
+    echo "$next_release $next $running" > $trying.tmp
+    sync
+    mv $trying.tmp $trying
+    boot_into "$next"
+    touch $dir/restarted
+    sync
+    trap - EXIT
+    systemctl reboot
+    ;;
+
+  check)
+    read -r _ _ old < $trying
+    if ! timeout "$PATIENCE" otium-update-apps; then
+      back_to "$old"
+      systemctl reboot
+      sleep infinity # Reason: Caddy waits for this command, and the door must stay closed
+    fi
+    ;;
+
+  done)
+    rm $trying
+    rm -rf $copied $dir/restarted $dir/next $dir/waiting-for
+    report "$RELEASE" ok
+    ;;
+
+  begin)
+    read -r release new old < $trying
+    if [[ $running == "$new" ]]; then
+      touch $dir/restarted
+      sync
+      exit
+    fi
+    # Reason: without that note no app ever ran in the new release. The data is as it was, and a power cut isn't the
+    # release's fault, so it gets another try
+    if [[ -e $dir/restarted ]]; then
+      otium-put-back $copied
+      if [[ -e $copied/var/lib/otium-copy/otium ]]; then
+        rm -rf /var/lib/otium
+        mv $copied/var/lib/otium-copy/otium /var/lib/otium
+      fi
+      grep -qx "$release" $dir/failed || echo "$release" >> $dir/failed
+      touch $dir/tell
+    fi
+    back_to "$old"
+    sync
+    rm -f $trying $dir/restarted
+    rm -rf $copied $dir/next
+    ;;
+
+  tell)
+    login=$(jq -r .owner_login /var/lib/otium/home.json)
+    release=$(tail -n 1 $dir/failed)
+    otium-matrix-account notice "$login" "update-$release" "An update didn't work. Everything is as it was."
+    rm $dir/tell
+    report "$release" "$(cat $dir/waiting-for 2> /dev/null || echo start)"
+    rm -f $dir/waiting-for
+    ;;
+esac
