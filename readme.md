@@ -162,7 +162,9 @@ home_server -> platform: the release, and "ok" or what didn't work
 - No file, an expired one or a wrong signature means no update that day. An older release is never taken, nor one that failed here.
 - Every home needs its front door, database, network, sign-up and updater after an update. An app only has to work if it worked before, checked the same way. Otherwise one broken app would keep a home from the release that repairs it.
 - OpenClaw has to run to give a copy of its data. If it can't, the updater stops it and copies its folder. The hourly backup never does that.
-- There's no update while another app gives no copy of its data, a phone is being signed out, or less than 20 GB is free. After seven such nights the owner gets one chat message with the reason.
+- Signing out a lost phone never blocks an update, and an update never lets that phone back in. The copy waits for the attempt that's running, 5 minutes at most, and none starts until the restart. After it, also after going back, the first attempt comes before the front door opens. The owner hears which apps the phone may still get into.
+- There's no update while another app gives no copy of its data, or less than 20 GB is free. After seven such nights the owner gets one chat message with the reason.
+- To replace a signing key: publish a release that trusts the old and the new one, wait until every home has it, and only then sign with the new one. A home undoes a release that can't read the `release.json` it came with.
 - A report never says which home it's from, and none is sent until `otium.update.reports` is on.
 
 `tests/update.nix` runs all of it on real restarts and cuts the power while the data is copied, right after the restart, and while the data is put back. `tests/update-broken.nix` does updates with a broken app.

@@ -2,13 +2,14 @@
 
 import json
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from signup import create_app
-from store import CODE_SECONDS, connect, new_code, sign_out_file, sign_out_now
+from store import CODE_SECONDS, all_signed_out, connect, new_code, sign_out_file, sign_out_now
 
 TOKEN = "t" * 32
 PHONE = "p" * 32
@@ -210,3 +211,16 @@ def test_sign_out_now_cancels_a_token_lost_in_the_post(tmp_path: Path) -> None:
 
     # Assert
     assert enrol(client, TOKEN, PHONE)[0] == 403
+
+
+def test_an_emptied_database_does_not_look_like_a_signed_out_phone(tmp_path: Path) -> None:
+    """Or a home that undoes a release which lost the database would sign its owner out."""
+    db_path = tmp_path / "signup.db"
+    with closing(connect(db_path)) as db:
+        assert not all_signed_out(db)
+
+        sign_out_now(db_path)
+        assert all_signed_out(db)
+
+        db.execute("INSERT INTO phones VALUES ('new phone', 'its code', 0)")
+        assert not all_signed_out(db)

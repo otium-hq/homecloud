@@ -1,13 +1,20 @@
 # One broken app can't keep a home from its updates. The release that repairs it gets in, with its data; a release that
 # breaks another app is still undone; and one that leaves everything as good as it was stays, and the owner hears what's
 # still broken. A release whose front door doesn't open is undone too.
+# A lost phone that isn't signed out of everything yet doesn't keep a home from them either, and no update or its undoing
+# lets that phone back in.
 { pkgs, lib, ... }:
 let
   cfg = import ../cfg.nix;
   homes = import ./update-homes.nix { inherit pkgs lib; };
   # Each app here breaks when its file is there, until the file is gone or a release comes without this
   breaks = app: { systemd.services."docker-${app}".serviceConfig.ExecStartPre = lib.mkBefore [ "${pkgs.coreutils}/bin/test ! -e /var/${app}-broken" ]; };
-  home = release: { imports = [ (homes.home release) (breaks "radicale") ]; otium.update.patience = 240; };
+  home = release: { imports = [ (homes.home release) (breaks "paperless") ]; otium.update.patience = 300; };
+  # Chat works, but takes no new password
+  refuse = pkgs.writeText "refuse.sql" "
+    create function no() returns trigger language plpgsql as 'begin raise exception ''no''; end';
+    create trigger no before update of password_hash on users for each row execute function no();
+  ";
 in
 {
   name = "update-broken";
@@ -33,25 +40,25 @@ in
   };
 
   testScript = { nodes, ... }: homes.script + ''
+    TOKEN = json.load(open("${pkgs.callPackage ./home.nix { }}"))["enrol_token"]
     OPENCLAW = "docker exec openclaw node dist/index.js"
 
     def update(number: int, system: str) -> None:
         """Start the update, up to where the home is about to restart."""
         publish(number, system)
         home.succeed("systemctl start update-download.service", "systemctl start --no-block update-install.service")
-        front_door_closes(400)  # it waits 240 seconds for the broken app first
+        front_door_closes(500)  # it waits 300 seconds for the broken app first
         home.connected = False
 
     def stays(number: int) -> None:
         home.wait_until_succeeds(f"grep -x {number} /etc/otium-release && test ! -e /var/lib/otium-update/trying", timeout=600)
         home.wait_for_unit("caddy.service")
-        home.wait_until_succeeds("systemctl show -P ActiveState update-done.service | grep -x inactive", timeout=400)
-        assert "keep-me" in api("tags/")
+        home.wait_until_succeeds("systemctl show -P ActiveState update-done.service | grep -x inactive", timeout=500)
 
-    def goes_back(number: int, to: int, seconds: int) -> None:
+    def goes_back(number: int, to: int, seconds: int, meanwhile: str = "true") -> None:
         # Reason: a restart in the middle of a command breaks the test's shell, so keep still until shortly before it
         if release() == str(number):
-            home.succeed(f"sleep {seconds}")
+            home.succeed(meanwhile, f"sleep {seconds}")
             home.connected = False
         home.wait_until_succeeds(f"grep -x {number} /var/lib/otium-update/failed", timeout=600)
         home.wait_for_unit("owner-accounts.service", timeout=900)
@@ -60,8 +67,26 @@ in
         assert "keep-me" in api("tags/")
         home.wait_for_unit("caddy.service")
 
+    def phone_signs_up(token: str, key: str) -> dict[str, str]:
+        """What the phone holds from then on."""
+        body = json.dumps({"token": token, "phone_key": key * 32})
+        got = json.loads(home.wait_until_succeeds(f"curl -sS --fail --json '{body}' http://127.0.0.1:${toString cfg.signup.port}/enrol", timeout=60))
+        return got | {"matrix_token": sign_in()}
+
+    def gets_into(phone: dict[str, str]) -> set[str]:
+        tries = {
+            "notifications": f"-u phone:{phone['ntfy_password']} http://127.0.0.1:${toString cfg.ntfy.port}/upcheck/auth",
+            "chat": f"-H 'Authorization: Bearer {phone['matrix_token']}' {MATRIX}/account/whoami",
+            "documents": f"-H 'Authorization: Token {phone['paperless_token']}' {PAPERLESS}/tags/",
+            "calendar": f"-u ada:{phone['radicale_password']} -X PROPFIND http://127.0.0.1:${toString cfg.radicale.port}/ada/",
+        }
+        return {app for app, what in tries.items() if home.execute(f"curl -sS --fail --max-time 20 -o /dev/null {what}")[0] == 0}
+
+    EVERYTHING = {"notifications", "chat", "documents", "calendar"}
+
     agents_answer()
-    token = sign_in()
+    phone = phone_signs_up(TOKEN, "1")
+    assert gets_into(phone) == EVERYTHING
     gateway = home.succeed("cat /var/lib/openclaw/token").strip()
 
     with subtest("while the agents are broken, a release that breaks the notifications is undone, and the agents' data is put back"):
@@ -71,7 +96,10 @@ in
             "touch /var/openclaw-broken", "docker kill openclaw",
         )
         update(2, "${nodes.breaking.system.build.toplevel}")
-        goes_back(2, to=1, seconds=150)
+        # The owner loses the phone while the new release is on trial. Going back would bring its passwords back
+        goes_back(2, to=1, seconds=180, meanwhile="timeout 5 otium-phone sign-out || test -e /var/lib/signup/sign-out")
+        home.wait_until_fails("test -e /var/lib/signup/sign-out", timeout=300)
+        assert gets_into(phone) == set()
         home.fail("curl -sS --fail http://127.0.0.1:${toString cfg.openclaw.port}/readyz")
 
     with subtest("the release that repairs them stays, and they know what they knew"):
@@ -80,22 +108,37 @@ in
         agents_answer()
         assert "likes tea" in home.succeed("docker exec openclaw sh -c 'cat ~/.openclaw/workspace/note.md'")
         assert "bins" in home.succeed(f"{OPENCLAW} cron list --json --token {gateway}")
-        assert len(notices(token)) == 1, notices(token)  # the one about release 2
+        assert "keep-me" in api("tags/")
+        phone = phone_signs_up(home.succeed("otium-phone new-code").splitlines()[0], "2")
+        assert gets_into(phone) == EVERYTHING
+        told = notices(phone["matrix_token"])
+        assert len(told) == 1, told  # the one about release 2
 
-    with subtest("while the calendar is broken, a release that changes another app stays, and the owner hears what's still broken"):
-        home.succeed("touch /var/radicale-broken", "docker kill radicale")
+    with subtest("a lost phone that two apps still let in blocks nothing: one is broken, one works but refuses to sign it out"):
+        home.succeed(
+            "runuser -u postgres -- psql -v ON_ERROR_STOP=1 synapse < ${refuse}", "touch /var/paperless-broken", "docker kill paperless",
+        )
+        home.execute("timeout 5 otium-phone sign-out")
+        home.wait_until_succeeds("grep 'chat, documents' /var/lib/signup/sign-out", timeout=300)
         update(4, "${nodes.changed.system.build.toplevel}")
         stays(4)
         assert "NTFY_KEEPALIVE_INTERVAL=50s" in home.succeed("docker exec ntfy env")
-        told = notices(token)
-        assert len(told) == 2 and told[1].endswith("either: calendar."), told
+        assert gets_into(phone) == {"chat"}
+        told = notices(phone["matrix_token"])
+        assert len(told) == 3 and "into: chat, documents." in told[1] and told[2].endswith("either: documents."), told
 
-    with subtest("a release whose front door doesn't open is undone"):
-        home.succeed("rm /var/radicale-broken", "systemctl restart docker-radicale.service")
+    with subtest("a release whose front door doesn't open is undone, and the phone gets back into nothing"):
+        home.succeed("rm /var/paperless-broken", "systemctl restart docker-paperless.service")
+        home.wait_until_succeeds("test -e /var/lib/otium/sign-out/documents", timeout=900)
+        assert gets_into(phone) == {"chat"}
         update(5, "${nodes.closed.system.build.toplevel}")
         goes_back(5, to=4, seconds=0)
+        assert gets_into(phone) == {"chat"}
+        home.succeed("runuser -u postgres -- psql synapse -c 'drop trigger no on users'")
+        home.wait_until_fails("test -e /var/lib/signup/sign-out", timeout=900)
+        assert gets_into(phone) == set()
         assert [path for path, _ in reports()] == [
-            "/result/2/notifications", "/result/3/ok", "/result/4/ok", "/result/4/still-calendar", "/result/5/front-door",
+            "/result/2/notifications", "/result/3/ok", "/result/4/ok", "/result/4/still-documents", "/result/5/front-door",
         ], reports()
   '';
 }

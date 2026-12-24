@@ -1,6 +1,6 @@
 # Signs the old phone out of every service: a new password for each, before a new phone gets any. Sign-up asks for it
 # with a file (signup/store.py), because it runs as root and sign-up doesn't. `otium-phone` does the same over SSH.
-{ pkgs, ... }:
+{ config, pkgs, ... }:
 let
   request = "/var/lib/signup/sign-out";
   phone = pkgs.writeShellApplication {
@@ -35,16 +35,38 @@ in
 
   environment.systemPackages = [ phone ];
 
+  # Reason: the lost phone must be out of what works before it can reach the home again, also after an update or its undoing.
+  # One attempt, because a broken app must not keep the front door closed
+  systemd.services.sign-out-first = {
+    description = "Sign a lost phone out before the front door opens";
+    wantedBy = [ "multi-user.target" ];
+    before = [ "caddy.service" ];
+    after = [ "home-values.service" "update-check.service" ];
+    unitConfig.ConditionPathExists = request;
+    serviceConfig = { Type = "oneshot"; TimeoutStartSec = "15m"; ExecStart = "-${config.systemd.package}/bin/systemctl start sign-out.service"; };
+  };
+
   # Reason: a file outlives a power cut, so the sign-out carries on at the next boot
   systemd.paths.sign-out = { wantedBy = [ "multi-user.target" ]; pathConfig.PathExists = request; };
   systemd.services.sign-out = {
     description = "Sign the old phone out of every service";
     requires = [ "home-values.service" ];
-    after = [ "home-values.service" "docker-ntfy.service" "owner-accounts.service" "signup.service" ];
-    path = map (file: pkgs.callPackage file { }) [ ./matrix-account.nix ./paperless-account.nix ./radicale-account.nix ] ++ [ pkgs.jq ];
+    after = [ "home-values.service" "docker-ntfy.service" "owner-accounts.service" "signup.service" "update-check.service" ];
+    path = map (file: pkgs.callPackage file { }) [ ./matrix-account.nix ./paperless-account.nix ./radicale-account.nix ] ++ [ pkgs.jq pkgs.util-linux ];
     startLimitIntervalSec = 0; # never give up
-    serviceConfig = { Type = "oneshot"; EnvironmentFile = "/run/otium/home.env"; Restart = "on-failure"; RestartSec = 10; };
+    serviceConfig = {
+      Type = "oneshot";
+      EnvironmentFile = "/run/otium/home.env";
+      Restart = "on-failure";
+      # Reason: less and less often, because Synapse takes only a sign-in every 6 minutes, and messages to the owner need some
+      RestartSec = 10;
+      RestartSteps = 5;
+      RestartMaxDelaySec = "10m";
+    };
     script = ''
+      # Reason: the updater holds this while it copies, so no copy has a sign-out that's halfway
+      exec 9> /run/otium-sign-out.lock
+      flock 9
       login=$(jq -r .owner_login /var/lib/otium/home.json)
       changed=/var/lib/otium/sign-out # a file per service that's done, so a retry skips it
       failed=
@@ -56,14 +78,15 @@ in
         [[ -e $changed/$service ]] && return
         if "$@"; then touch "$changed/$service"; else failed+="''${failed:+, }$service"; fi
       }
+      # Every command gets a minute: an app that hangs must not keep the lost phone in the others, or hold up an update
       # Its start makes a new password when there's none, and drops the old phone's open connection
-      new_ntfy_password() { rm -f /var/lib/otium/ntfy-phone-password && systemctl restart docker-ntfy.service; }
+      new_ntfy_password() { rm -f /var/lib/otium/ntfy-phone-password && timeout 60 systemctl restart docker-ntfy.service; }
 
       # Reason: one broken app must not leave the lost phone in the others
       sign_out notifications new_ntfy_password
-      sign_out chat otium-matrix-account new-password "$login"
-      sign_out documents otium-paperless-account new-password "$login"
-      sign_out calendar otium-radicale-account new-password "$login"
+      sign_out chat timeout 60 otium-matrix-account new-password "$login"
+      sign_out documents timeout 60 otium-paperless-account new-password "$login"
+      sign_out calendar timeout 60 otium-radicale-account new-password "$login"
 
       if [[ -n $failed ]]; then
         # Reason: made where only root can write; in sign-up's folder this name could be a link to somewhere else

@@ -1,6 +1,7 @@
 """Sign-up's shared state: phones, codes, and the sign-out of an old phone.
 
 store.py new-code DB prints a code for a new phone; store.py sign-out DB signs the phone out now.
+store.py all-signed-out DB exits 0 if every phone there ever was is signed out, for the updater (server/update.sh).
 """
 
 import hashlib
@@ -65,6 +66,11 @@ def phone_signed_in(db: sqlite3.Connection) -> bool:
     return db.execute("SELECT 1 FROM phones WHERE NOT signed_out").fetchone() is not None
 
 
+def all_signed_out(db: sqlite3.Connection) -> bool:
+    """Whether someone signed the last phone out. False if there never was one, so an emptied database doesn't count."""
+    return db.execute("SELECT MIN(signed_out) FROM phones").fetchone() == (1,)
+
+
 def sign_out_now(db_path: Path) -> None:
     """Sign the phone out before there's a new one; before the first setup, cancel the token the home shipped with."""
     with closing(connect(db_path)) as db, db:
@@ -91,5 +97,8 @@ if __name__ == "__main__":
         print(new_code(Path(db_file)))
     elif command == "sign-out":
         sign_out_now(Path(db_file))
+    elif command == "all-signed-out":
+        with closing(connect(Path(db_file))) as phones:
+            sys.exit(not all_signed_out(phones))
     else:
         sys.exit(f"unknown command: {command}")

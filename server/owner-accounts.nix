@@ -29,13 +29,13 @@ in
     script = ''
       login=$(jq -r .owner_login /var/lib/otium/home.json)
       name=$(jq -r .owner_name /var/lib/otium/home.json)
-      # Reason: a started container can take a minute to answer
-      ready() { curl -sS --fail -o /dev/null --retry 60 --retry-delay 2 --retry-all-errors "http://127.0.0.1:$1"; }
+      # Reason: a started container can take a minute to answer, and a broken one may never
+      ready() { curl -sS --fail -o /dev/null --max-time 10 --retry 60 --retry-delay 2 --retry-max-time 120 --retry-all-errors "http://127.0.0.1:$1"; }
 
       # Reason: one broken app has us try again and again, and Synapse refuses more than a few sign-ins. Without this there'd
       # be none left for a message to the owner, or for signing out a lost phone
       once() { # app, what answers when it's up, the command
-        [[ -e $RUNTIME_DIRECTORY/$1 ]] || { ready "$2" && "''${@:3}" && touch "$RUNTIME_DIRECTORY/$1"; }
+        [[ -e $RUNTIME_DIRECTORY/$1 ]] || { ready "$2" && timeout 120 "''${@:3}" && touch "$RUNTIME_DIRECTORY/$1"; }
       }
 
       # Reason: one broken app must not keep the owner out of the others

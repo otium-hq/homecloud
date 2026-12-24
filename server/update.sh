@@ -56,16 +56,14 @@ give_up() { # no update tonight, because of $why: the home goes on as it was
   systemctl start --no-block caddy.service restic-backups-home.timer docker-openclaw.service
   echo "no update: $why" | tee -a $dir/blocked >&2 # a line for each night
   if [[ $(wc -l < $dir/blocked) -ge 7 && ! -e $dir/blocked-told ]]; then
-    otium-matrix-account notice "$(jq -r .owner_login /var/lib/otium/home.json)" "blocked-$RELEASE" \
+    notice "blocked-$RELEASE" \
       "Your home hasn't been able to update itself for 7 nights. Reason: $why. It keeps trying every night."
     touch $dir/blocked-told
   fi
 }
 
-report() { # the release, and "ok" or what didn't work. Nothing that says which home, not even curl's name
-  [[ -n $REPORTS ]] || return 0
-  curl -sS --max-time 20 --user-agent "" -o /dev/null "$URL/result/$1/$2" || true
-}
+# As the user it belongs to, because sign-up answers strangers and could have put anything in its folder
+phones() { runuser -u signup -- python3 "$STORE" "$1" /var/lib/signup/signup.db; }
 
 case $1 in
   download)
@@ -88,8 +86,6 @@ case $1 in
     otium-update-apps "${apps[@]}" || [[ -s $dir/waiting-for ]]
     touch $dir/waiting-for
     printf '%s\n' "${apps[@]}" | { grep -vxFf $dir/waiting-for || true; } > $dir/worked
-    why="a phone is still being signed out"
-    [[ ! -e /var/lib/signup/sign-out ]]
     # Reason: the new release loads its apps' images next to the old ones, and a full drive breaks every app
     why="less than 20 GB is free on its drive"
     [[ $(df --output=avail -B 1G / | tail -n 1) -ge 20 ]]
@@ -97,6 +93,10 @@ case $1 in
     why="the new release couldn't be prepared"
     # Nobody may write anything between the copy and the restart
     systemctl stop caddy.service restic-backups-home.timer restic-backups-home.service
+    # Reason: a sign-out that's running ends first, and none starts until the restart. An attempt takes 4 minutes at most;
+    # one that hangs can be cut off, because it repeats with the same passwords
+    exec 9> /run/otium-sign-out.lock
+    flock --timeout 300 9 || { systemctl stop sign-out.service; flock --timeout 60 9; }
     otium-copy stop-agents || { why="it couldn't copy: $(cat /var/lib/otium-copy/failed)"; exit 1; }
     rm -rf $copied
     mkdir -p $copied/var/lib
@@ -117,6 +117,7 @@ case $1 in
     sync
     trap - EXIT
     systemctl reboot
+    sleep infinity # Reason: the lock lasts as long as this command
     ;;
 
   check)
@@ -137,14 +138,14 @@ case $1 in
     rm -rf $copied $dir/restarted $dir/next $dir/worked $dir/blocked $dir/blocked-told
     report "$RELEASE" ok
 
+    lost_phone
     # The new release may have repaired these
     if otium-update-apps "${broken[@]}"; then exit; fi
     mapfile -t broken < $dir/waiting-for
     rm $dir/waiting-for
     for app in "${broken[@]}"; do report "$RELEASE" "still-$app"; done
-    list=$(printf ', %s' "${broken[@]}")
-    otium-matrix-account notice "$(jq -r .owner_login /var/lib/otium/home.json)" "still-broken-$RELEASE" \
-      "Your home updated itself. This still isn't working, and it wasn't before the update either: ${list:2}."
+    notice "still-broken-$RELEASE" \
+      "Your home updated itself. This still isn't working, and it wasn't before the update either: $(join "${broken[@]}")."
     ;;
 
   begin)
@@ -157,26 +158,29 @@ case $1 in
     # Reason: without that note no app ever ran in the new release. The data is as it was, and a power cut isn't the
     # release's fault, so it gets another try
     if [[ -e $dir/restarted ]]; then
+      if phones all-signed-out; then touch $dir/signed-out; fi # before the data goes, and it outlives a power cut
       otium-put-back $copied
       if [[ -e $copied/var/lib/otium-copy/otium ]]; then
         rm -rf /var/lib/otium
         mv $copied/var/lib/otium-copy/otium /var/lib/otium
       fi
+      # Reason: a phone that was signed out since the copy is lost, and going back must not let it in again
+      if [[ -e $dir/signed-out ]] && ! phones all-signed-out; then phones sign-out || runuser -u signup -- touch /var/lib/signup/sign-out; fi
       grep -qx "$release" $dir/failed || echo "$release" >> $dir/failed
       touch $dir/tell
     fi
     back_to "$old"
     sync
-    rm -f $trying $dir/restarted
+    rm -f $trying $dir/restarted $dir/signed-out
     rm -rf $copied $dir/next $dir/worked
     ;;
 
   tell)
-    login=$(jq -r .owner_login /var/lib/otium/home.json)
     release=$(tail -n 1 $dir/failed)
-    otium-matrix-account notice "$login" "update-$release" "An update didn't work. Everything is as it was."
+    notice "update-$release" "An update didn't work. Everything is as it was."
     rm $dir/tell
     report "$release" "$(head -n 1 $dir/waiting-for 2> /dev/null || echo start)"
     rm -f $dir/waiting-for
+    lost_phone
     ;;
 esac

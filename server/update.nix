@@ -33,22 +33,24 @@ let
     name = "otium-update";
     runtimeInputs = [
       check choice config.nix.package config.systemd.package copy matrixAccount pkgs.coreutils pkgs.curl pkgs.gnugrep pkgs.jq
+      pkgs.python3 pkgs.util-linux
       (pkgs.callPackage ./put-back.nix { inherit postgresql; })
     ];
     runtimeEnv = {
       URL = cfg.url;
       RELEASE = config.otium.release;
       REPORTS = lib.optionalString cfg.reports "yes";
+      STORE = "${../signup}/store.py";
       TRUSTED = trusted;
     };
-    text = "PATHS=${bash copy.paths}\n" + builtins.readFile ./update.sh;
+    text = "PATHS=${bash copy.paths}\n" + builtins.readFile ./update-tell.sh + builtins.readFile ./update.sh;
   };
   run = word: { Type = "oneshot"; ExecStart = "${lib.getExe update} ${word}"; };
   asHome = { EnvironmentFile = "/run/otium/home.env"; }; # for the chat's check, and messages to the owner
   onTrial = "/var/lib/otium-update/trying";
 in
 {
-  imports = [ ./backup.nix ];
+  imports = [ ./backup.nix ./sign-out.nix ];
 
   options.otium = {
     release = lib.mkOption { type = lib.types.ints.unsigned; default = 0; description = "This release's number. Each one we publish is higher."; };
@@ -121,7 +123,7 @@ in
       update-tell = {
         description = "Tell the owner that an update didn't work";
         wantedBy = [ "multi-user.target" ];
-        after = [ "owner-accounts.service" ];
+        after = [ "owner-accounts.service" "sign-out-first.service" ];
         unitConfig.ConditionPathExists = "/var/lib/otium-update/tell";
         serviceConfig = run "tell" // asHome // { Restart = "on-failure"; RestartSec = 60; };
       };
