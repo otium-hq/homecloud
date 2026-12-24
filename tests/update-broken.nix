@@ -10,6 +10,7 @@ let
   # Each app here breaks when its file is there, until the file is gone or a release comes without this
   breaks = app: { systemd.services."docker-${app}".serviceConfig.ExecStartPre = lib.mkBefore [ "${pkgs.coreutils}/bin/test ! -e /var/${app}-broken" ]; };
   home = release: { imports = [ (homes.home release) (breaks "paperless") ]; otium.update.patience = 300; };
+  closed = release: { imports = [ (home release) ]; systemd.services.caddy.serviceConfig.ExecStartPre = "${pkgs.coreutils}/bin/false"; };
   # Chat works, but takes no new password
   refuse = pkgs.writeText "refuse.sql" "
     create function no() returns trigger language plpgsql as 'begin raise exception ''no''; end';
@@ -32,11 +33,9 @@ in
       imports = [ (home 4) ];
       virtualisation.oci-containers.containers.ntfy.environment.NTFY_KEEPALIVE_INTERVAL = "50s";
     };
-    closed = {
-      imports = [ (home 5) ];
-      systemd.services.caddy.serviceConfig.ExecStartPre = "${pkgs.coreutils}/bin/false";
-    };
-    platform = { nodes, ... }: homes.platform [ nodes.breaking nodes.repaired nodes.changed nodes.closed ];
+    closed = closed 5;
+    closedAgain = closed 6;
+    platform = { nodes, ... }: homes.platform [ nodes.breaking nodes.repaired nodes.changed nodes.closed nodes.closedAgain ];
   };
 
   testScript = { nodes, ... }: homes.script + ''
@@ -121,6 +120,10 @@ in
         home.execute("timeout 5 otium-phone sign-out")
         home.wait_until_succeeds("grep 'chat, documents' /var/lib/signup/sign-out", timeout=300)
         update(4, "${nodes.changed.system.build.toplevel}")
+        home.wait_until_succeeds("grep -x 4 /etc/otium-release && systemctl show -P ActiveState update-check.service | grep -x activating", timeout=300)
+        home.succeed("test -e /var/lib/signup/sign-out")
+        home.crash()  # after the copy, and before the first attempt in the new release: it's still on the list
+        home.start(allow_reboot=True)
         stays(4)
         assert "NTFY_KEEPALIVE_INTERVAL=50s" in home.succeed("docker exec ntfy env")
         assert gets_into(phone) == {"chat"}
@@ -137,8 +140,21 @@ in
         home.succeed("runuser -u postgres -- psql synapse -c 'drop trigger no on users'")
         home.wait_until_fails("test -e /var/lib/signup/sign-out", timeout=900)
         assert gets_into(phone) == set()
+
+    with subtest("a phone that was signed out completely in a release that's then undone is out again before the front door opens"):
+        phone = phone_signs_up(home.succeed("otium-phone new-code").splitlines()[0], "3")
+        assert gets_into(phone) == EVERYTHING
+        update(6, "${nodes.closedAgain.system.build.toplevel}")
+        goes_back(6, to=4, seconds=0, meanwhile="timeout 5 otium-phone sign-out || test -e /var/lib/signup/sign-out")
+        home.succeed("journalctl -b -1 -u sign-out.service | grep 'Finished Sign the old phone out'")  # there it was done
+        assert gets_into(phone) == set()
+        signed_out, opened = (int(home.succeed(f"systemctl show -P {when}").strip()) for when in [
+            "InactiveEnterTimestampMonotonic sign-out.service", "ActiveEnterTimestampMonotonic caddy.service",
+        ])
+        assert 0 < signed_out < opened, (signed_out, opened)
         assert [path for path, _ in reports()] == [
             "/result/2/notifications", "/result/3/ok", "/result/4/ok", "/result/4/still-documents", "/result/5/front-door",
+            "/result/6/front-door",
         ], reports()
   '';
 }
