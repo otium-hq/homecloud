@@ -32,6 +32,9 @@
       checks.x86_64-linux.openclaw = pkgs.testers.runNixOSTest ./tests/openclaw.nix;
       checks.x86_64-linux.load-image = pkgs.testers.runNixOSTest ./tests/load-image.nix;
       checks.x86_64-linux.signup = pkgs.testers.runNixOSTest ./tests/signup.nix;
+      checks.x86_64-linux.update-choice = pkgs.runCommand "update-choice"
+        { nativeBuildInputs = [ pkgs.openssh (pkgs.callPackage ./server/update-choice.nix { }) ]; }
+        "set -e\n${builtins.readFile ./tests/update-choice.sh}\ntouch $out";
       checks.x86_64-linux.signup-unit = pkgs.runCommand "signup-unit" {
         nativeBuildInputs = [ (pkgs.python3.withPackages (p: [ p.fastapi p.httpx p.pytest p.uvicorn ])) ];
       } "cd ${./signup} && pytest -q -p no:cacheprovider && touch $out";
