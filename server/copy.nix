@@ -1,5 +1,5 @@
 # `otium-copy`, and the paths that together are a whole home: what the backup saves and the updater puts back.
-{ lib, writeText, writeShellApplication, coreutils, docker, gnutar, gzip, postgresql, rsync, sqlite, util-linux }:
+{ lib, writeText, writeShellApplication, coreutils, docker, gnutar, gzip, postgresql, rsync, sqlite, systemd, util-linux }:
 let
   cfg = import ../cfg.nix;
   # Which release each app's data is from: a restore refuses data newer than itself
@@ -8,7 +8,7 @@ let
 in
 writeShellApplication {
   name = "otium-copy";
-  runtimeInputs = [ coreutils docker gnutar gzip postgresql rsync sqlite util-linux ];
+  runtimeInputs = [ coreutils docker gnutar gzip postgresql rsync sqlite systemd util-linux ];
   runtimeEnv = { inherit VERSIONS; };
   text = builtins.readFile ./copy.sh;
   passthru = {

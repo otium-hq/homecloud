@@ -1,0 +1,107 @@
+# What the two updater tests share: a home that updates, the server it updates from, and the first steps.
+{ pkgs, lib }:
+let
+  cfg = import ../cfg.nix;
+  # Throwaway keys; the real ones never leave the build host
+  keys = pkgs.runCommand "test-keys" { nativeBuildInputs = [ pkgs.nix pkgs.openssh ]; } ''
+    mkdir $out
+    ssh-keygen -q -t ed25519 -N "" -C "" -f $out/release
+    NIX_STATE_DIR=$TMPDIR HOME=$TMPDIR nix-store --generate-binary-cache-key ota.test-1 $out/cache $out/cache.pub
+  '';
+in
+{
+  home = release: { nodes, ... }: {
+    imports = [ ../server/update.nix ../server/ntfy.nix ];
+    otium.release = release;
+    otium.update = {
+      reports = true;
+      url = "http://${nodes.platform.networking.primaryIPAddress}";
+      cacheKeys = [ (lib.trim (builtins.readFile "${keys}/cache.pub")) ];
+      releaseKeys = [ (lib.trim (builtins.readFile "${keys}/release.pub")) ];
+    };
+    networking.hostName = lib.mkForce "home";
+    systemd.tmpfiles.rules = [ "C /boot/otium-home.json 0600 - - - ${pkgs.callPackage ./home.nix { }}" ];
+    boot.loader.systemd-boot.enable = true;
+    boot.loader.efi.canTouchEfiVariables = true;
+    nix.enable = true; # tests leave these two out
+    system.switch.enable = true;
+    virtualisation = { memorySize = 6144; cores = 4; diskSize = 40960; useBootLoader = true; useEFIBoot = true; fileSystems."/".autoResize = true; };
+    boot.growPartition = true; # the test's disk starts as small as its files
+  };
+
+  # The files on ota.otium.run. nix-serve stands in for the cache that `nix copy` would upload
+  platform = releases: {
+    virtualisation.additionalPaths = map (node: node.system.build.toplevel) releases;
+    environment.systemPackages = [ pkgs.jq ];
+    nix.enable = true;
+    networking.firewall.allowedTCPPorts = [ 80 ];
+    services.nix-serve = { enable = true; package = pkgs.nix-serve-ng; secretKeyFile = "${keys}/cache"; };
+    services.caddy = {
+      enable = true;
+      virtualHosts.":80".extraConfig = ''
+        log {
+          output file /var/log/caddy/reports
+        }
+        root * /srv
+        @file path /release.json* /result/*
+        handle @file {
+          file_server
+        }
+        handle {
+          reverse_proxy 127.0.0.1:5000
+        }
+      '';
+    };
+  };
+
+  script = ''
+    import json
+
+    MATRIX = "http://127.0.0.1:${toString cfg.synapse.port}/_matrix/client/v3"
+    PAPERLESS = "http://127.0.0.1:${toString cfg.paperless.port}/api"
+
+    def publish(release: int, system: str) -> None:
+        file = {"release": release, "system": system, "percent": 100, "stops": [], "expires": "2099-01-01"}
+        platform.succeed(
+            "mkdir -p /srv && rm -f /srv/release.json.sig", f"echo '{json.dumps(file)}' > /srv/release.json",
+            "install -m 600 ${keys}/release /root/key && ssh-keygen -Y sign -f /root/key -n otium-release /srv/release.json",
+        )
+
+    def api(path: str, more: str = "") -> str:
+        login = f"ada:{home.succeed('cat /var/lib/otium/paperless/ada').strip()}"
+        return home.succeed(f"curl -sS --fail -u {login} {more} {PAPERLESS}/{path}")
+
+    def release() -> str:
+        return home.succeed("cat /etc/otium-release").strip()
+
+    def agents_answer() -> None:
+        home.wait_until_succeeds("curl -sS --fail http://127.0.0.1:${toString cfg.openclaw.port}/readyz", timeout=300)
+
+    def sign_in() -> str:
+        login = json.dumps({"type": "m.login.password", "identifier": {"type": "m.id.user", "user": "ada"},
+                            "password": home.succeed("cat /var/lib/otium/matrix/ada").strip()})
+        return json.loads(home.succeed(f"curl -sS --fail --json '{login}' {MATRIX}/login"))["access_token"]
+
+    def notices(token: str) -> list[str]:
+        """Every message in the owner's chats, oldest first."""
+        def ask(path: str) -> dict:
+            return json.loads(home.succeed(f"curl -sS --fail -H 'Authorization: Bearer {token}' '{MATRIX}/{path}'"))
+        events = [e for room in ask("joined_rooms")["joined_rooms"] for e in ask(f"rooms/{room}/messages?dir=f&limit=100")["chunk"]]
+        return [e["content"]["body"] for e in events if e["type"] == "m.room.message"]
+
+    def reports() -> list[tuple[str, str]]:
+        """What homes told us: the path, and the user agent."""
+        lines = platform.succeed("jq -r '.request | [.uri, (.headers[\"User-Agent\"] // [\"none\"])[0]] | @tsv' /var/log/caddy/reports").splitlines()
+        return [(path, agent) for path, agent in (line.split("\t") for line in lines) if path.startswith("/result/")]
+
+    def front_door_closes(timeout: int) -> None:
+        home.succeed("while systemctl -q is-active caddy.service; do sleep 0.1; done", timeout=timeout)
+
+    platform.start()
+    platform.wait_for_unit("caddy.service")
+    platform.wait_for_unit("nix-serve.service")
+    home.start(allow_reboot=True)
+    home.wait_for_unit("owner-accounts.service", timeout=900)
+    api("tags/", "--json '{\"name\": \"keep-me\"}'")
+  '';
+}

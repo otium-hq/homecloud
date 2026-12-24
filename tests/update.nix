@@ -3,31 +3,8 @@
 # one that can't even start: then the home goes back by itself, says so once, and doesn't try that release again.
 { pkgs, lib, ... }:
 let
-  cfg = import ../cfg.nix;
-  # Throwaway keys; the real ones never leave the build host
-  keys = pkgs.runCommand "test-keys" { nativeBuildInputs = [ pkgs.nix pkgs.openssh ]; } ''
-    mkdir $out
-    ssh-keygen -q -t ed25519 -N "" -C "" -f $out/release
-    NIX_STATE_DIR=$TMPDIR HOME=$TMPDIR nix-store --generate-binary-cache-key ota.test-1 $out/cache $out/cache.pub
-  '';
-  home = release: { nodes, ... }: {
-    imports = [ ../server/update.nix ../server/ntfy.nix ];
-    otium.release = release;
-    otium.update = {
-      reports = true;
-      url = "http://${nodes.platform.networking.primaryIPAddress}";
-      cacheKeys = [ (lib.trim (builtins.readFile "${keys}/cache.pub")) ];
-      releaseKeys = [ (lib.trim (builtins.readFile "${keys}/release.pub")) ];
-    };
-    networking.hostName = lib.mkForce "home";
-    systemd.tmpfiles.rules = [ "C /boot/otium-home.json 0600 - - - ${pkgs.callPackage ./home.nix { }}" ];
-    boot.loader.systemd-boot.enable = true;
-    boot.loader.efi.canTouchEfiVariables = true;
-    nix.enable = true; # tests leave these two out
-    system.switch.enable = true;
-    virtualisation = { memorySize = 6144; cores = 4; diskSize = 40960; useBootLoader = true; useEFIBoot = true; fileSystems."/".autoResize = true; };
-    boot.growPartition = true; # the test's disk starts as small as its files
-  };
+  homes = import ./update-homes.nix { inherit pkgs lib; };
+  inherit (homes) home;
 in
 {
   name = "update";
@@ -51,77 +28,19 @@ in
       imports = [ (home 4) ];
       boot.initrd.systemd.services.crash = { wantedBy = [ "initrd.target" ]; script = "echo c > /proc/sysrq-trigger"; };
     };
-    # The files on ota.otium.run. nix-serve stands in for the cache that `nix copy` would upload
-    platform = { nodes, ... }: {
-      virtualisation.additionalPaths = (map (node: node.system.build.toplevel) [ nodes.second nodes.damaging nodes.dead ]);
-      environment.systemPackages = [ pkgs.jq ];
-      nix.enable = true;
-      networking.firewall.allowedTCPPorts = [ 80 ];
-      services.nix-serve = { enable = true; package = pkgs.nix-serve-ng; secretKeyFile = "${keys}/cache"; };
-      services.caddy = {
-        enable = true;
-        virtualHosts.":80".extraConfig = ''
-          log {
-            output file /var/log/caddy/reports
-          }
-          root * /srv
-          @file path /release.json* /result/*
-          handle @file {
-            file_server
-          }
-          handle {
-            reverse_proxy 127.0.0.1:5000
-          }
-        '';
-      };
-    };
+    platform = { nodes, ... }: homes.platform [ nodes.second nodes.damaging nodes.dead ];
   };
 
-  testScript = { nodes, ... }: ''
-    import json
-
-    MATRIX = "http://127.0.0.1:${toString cfg.synapse.port}/_matrix/client/v3"
-    PAPERLESS = "http://127.0.0.1:${toString cfg.paperless.port}/api"
-
-    def publish(release: int, system: str) -> None:
-        file = {"release": release, "system": system, "percent": 100, "stops": [], "expires": "2099-01-01"}
-        platform.succeed(
-            "mkdir -p /srv && rm -f /srv/release.json.sig", f"echo '{json.dumps(file)}' > /srv/release.json",
-            "install -m 600 ${keys}/release /root/key && ssh-keygen -Y sign -f /root/key -n otium-release /srv/release.json",
-        )
-
-    def api(path: str, more: str = "") -> str:
-        login = f"ada:{home.succeed('cat /var/lib/otium/paperless/ada').strip()}"
-        return home.succeed(f"curl -sS --fail -u {login} {more} {PAPERLESS}/{path}")
-
-    def release() -> str:
-        return home.succeed("cat /etc/otium-release").strip()
-
-    def agents_answer() -> None:
-        home.wait_until_succeeds("curl -sS --fail http://127.0.0.1:${toString cfg.openclaw.port}/readyz", timeout=300)
-
+  testScript = { nodes, ... }: homes.script + ''
     def install() -> None:
-        # Reason: without a copy of every app's data there's no update, and the agents' app has to run to give one
+        # Reason: an app that isn't up yet makes the night longer than this test wants to wait
         agents_answer()
         home.succeed("systemctl start --no-block update-install.service")
-
-    def notices() -> list[str]:
-        """Every message in the owner's chats, oldest first."""
-        def ask(path: str) -> dict:
-            return json.loads(home.succeed(f"curl -sS --fail -H 'Authorization: Bearer {token}' '{MATRIX}/{path}'"))
-        events = [e for room in ask("joined_rooms")["joined_rooms"] for e in ask(f"rooms/{room}/messages?dir=f&limit=100")["chunk"]]
-        return [e["content"]["body"] for e in events if e["type"] == "m.room.message"]
 
     def power_cut() -> None:
         home.crash()
         home.start(allow_reboot=True)
 
-    platform.start()
-    platform.wait_for_unit("caddy.service")
-    platform.wait_for_unit("nix-serve.service")
-    home.start(allow_reboot=True)
-    home.wait_for_unit("owner-accounts.service", timeout=900)
-    api("tags/", "--json '{\"name\": \"keep-me\"}'")
     home.succeed("echo scan > /var/lib/paperless/media/scan.pdf", "sync")  # an older scan, not one from seconds before the cut
 
     with subtest("it finds the new release and gets it, and nothing changes yet"):
@@ -130,24 +49,23 @@ in
         home.succeed("systemctl start update-download.service")
         home.succeed("nix-store --check-validity ${nodes.second.system.build.toplevel}")
         assert release() == "1", release()
+        home.succeed("systemctl show -P NextElapseUSecRealtime update-install.timer | grep -E ' 0[34]:.* C[SD]T'")  # night in Chicago
 
-    with subtest("when an app gives no copy of its data nothing changes, and after seven nights the owner hears why, once"):
-        login = json.dumps({"type": "m.login.password", "identifier": {"type": "m.id.user", "user": "ada"},
-                            "password": home.succeed("cat /var/lib/otium/matrix/ada").strip()})
-        token = json.loads(home.succeed(f"curl -sS --fail --json '{login}' {MATRIX}/login"))["access_token"]
-        home.succeed("systemctl stop docker-openclaw.service")
+    with subtest("while the drive is too full nothing changes, and after seven nights the owner hears why, once"):
+        agents_answer()  # or every night waits for them
+        token = sign_in()
+        home.succeed("fallocate -l $(($(df --output=avail -B 1G / | tail -n 1) - 10))G /var/full")
         for night in range(1, 9):
             home.fail("systemctl reset-failed update-install.service; systemctl start update-install.service")
-            told = notices()
+            told = notices(token)
             assert len(told) == (night >= 7), (night, told)
-        assert "7 nights" in told[0] and "agents" in told[0], told
-        assert release() == "1", release()
+        assert "7 nights" in told[0] and "20 GB" in told[0], told
         home.wait_for_unit("caddy.service")
-        home.succeed("systemctl start docker-openclaw.service")
+        home.succeed("rm /var/full")
 
     with subtest("at night it starts in the new release, with the owner's data"):
         install()
-        home.succeed("while systemctl -q is-active caddy.service; do sleep 0.1; done", timeout=60)  # then the copy starts
+        front_door_closes(120)  # then the copy starts
         power_cut()  # while the data is being copied: still the old release, and open to the outside
         home.wait_for_unit("caddy.service", timeout=900)
         home.wait_for_unit("owner-accounts.service", timeout=900)
@@ -188,13 +106,11 @@ in
         home.fail("test -e /var/lib/otium-update/next")
 
     with subtest("a release that damages the documents is undone, documents and all"):
-        goes_back(3, "${nodes.damaging.system.build.toplevel}", "ntfy")
+        goes_back(3, "${nodes.damaging.system.build.toplevel}", "notifications")
 
     with subtest("so is one that can't start"):
         goes_back(4, "${nodes.dead.system.build.toplevel}", "start")
         # What we get to know: the release and what failed, and no word about which home
-        reports = platform.succeed("jq -r '.request | [.uri, (.headers[\"User-Agent\"] // [\"none\"])[0]] | @tsv' /var/log/caddy/reports").splitlines()
-        sent = [line.split("\t") for line in reports if "/result/" in line]
-        assert sent == [["/result/2/ok", "none"], ["/result/3/ntfy", "none"], ["/result/4/start", "none"]], sent
+        assert reports() == [("/result/2/ok", "none"), ("/result/3/notifications", "none"), ("/result/4/start", "none")], reports()
   '';
 }

@@ -123,7 +123,7 @@ Vulcan, the engineer agent, has one tool for this, `home_backup`: say how the ba
 
 ### Update
 
-Built and tested, but off: `server/update.nix` joins the image once the real keys and ota.otium.run exist. Routers aren't updated yet.
+Built, but off: `server/update.nix` joins the image once the real keys and ota.otium.run exist. Routers aren't updated yet.
 
 ```plantuml
 participant platform
@@ -136,13 +136,17 @@ loop every 6 hours
 end
 == between 3 and 5 at night ==
 home_server -> platform: still the same release? we may have stopped it
+home_server -> home_server: which apps work now?
 home_server -> home_server: close the front door (Caddy), copy the data
 home_server -> home_server: restart into the new release
-alt every app works
+alt everything works that worked before
     home_server -> home_server: open the front door
-else an app doesn't answer in 20 minutes, or the release doesn't start in two tries
+else one of them doesn't work in 20 minutes, or the release doesn't start in two tries
     home_server -> home_server: restart into the old release, put the data back, open the front door
     home_server -> owner: one chat message: it didn't work, everything is as it was
+end
+opt an app is still broken, as it was before
+    home_server -> owner: one chat message: which one
 end
 home_server -> platform: the release, and "ok" or what didn't work
 ```
@@ -156,10 +160,12 @@ home_server -> platform: the release, and "ok" or what didn't work
 - `percent` of the homes get the release; 0 stops it. Each home draws a number once, so raising it only adds homes.
 - `stops` are releases that nobody may skip, because an app needs them first. A home takes the lowest one above its own release, one a night, whatever the percentage. When a stop turns out to be broken, a fixed one with a higher number takes its place.
 - No file, an expired one or a wrong signature means no update that day. An older release is never taken, nor one that failed here.
-- There's no update either while an app gives no copy of its data, a phone is being signed out, or less than 20 GB is free. After seven such nights the owner gets one chat message with the reason.
+- Every home needs its front door, database, network, sign-up and updater after an update. An app only has to work if it worked before, checked the same way. Otherwise one broken app would keep a home from the release that repairs it.
+- OpenClaw has to run to give a copy of its data. If it can't, the updater stops it and copies its folder. The hourly backup never does that.
+- There's no update while another app gives no copy of its data, a phone is being signed out, or less than 20 GB is free. After seven such nights the owner gets one chat message with the reason.
 - A report never says which home it's from, and none is sent until `otium.update.reports` is on.
 
-`tests/update.nix` runs all of it on real restarts and cuts the power while the data is copied, right after the restart, and while the data is put back.
+`tests/update.nix` runs all of it on real restarts and cuts the power while the data is copied, right after the restart, and while the data is put back. `tests/update-broken.nix` does updates with a broken app.
 
 ## Check
 

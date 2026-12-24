@@ -1,8 +1,8 @@
 # Updates this home at night, and goes all the way back if the new release doesn't work (readme, "Update").
 # otium-update download    get the next release, if there is one for this home; nothing changes yet
 # otium-update install     copy the data, start the server again in the new release
-# otium-update check       there: does every app work? If not, go back
-# otium-update done        it works: forget the copy
+# otium-update check       there: does everything work that worked before? If not, go back
+# otium-update done        it works: open the front door and forget the copy
 # otium-update begin       before any app starts: note that the new release runs, or, back in the old one, undo everything
 # otium-update tell        tell the owner, and us, that it didn't work
 umask 077
@@ -11,6 +11,9 @@ copied=/var/lib/otium-update/home
 trying=$dir/trying # "RELEASE NEW-SYSTEM OLD-SYSTEM", from before the restart until the new release works or is undone
 profile=/nix/var/nix/profiles/system
 running=$(readlink -f /run/current-system)
+# Reason: an app that was broken before can't be the new release's fault, so only the ones that worked have to work there
+apps=(chat documents calendar notifications agents)
+always=(database network sign-up updates) # what every home needs, whatever worked before
 # Reason: Nix's notes on what the download server has don't survive a power cut, and with broken notes it finds no release
 # ever again. In /run they start empty after every restart
 export XDG_CACHE_HOME=/run/otium-update
@@ -39,12 +42,18 @@ back_to() { # a system: like boot_into, and the release that didn't work is gone
   "$1/bin/switch-to-configuration" boot
 }
 
+go_back() { # a system: restart into it; "begin" does the rest there
+  back_to "$1"
+  systemctl reboot
+  sleep infinity # Reason: the front door waits for this command, and must stay closed
+}
+
 give_up() { # no update tonight, because of $why: the home goes on as it was
   if [[ -e $trying ]]; then
     back_to "$running"
     rm $trying
   fi
-  systemctl start --no-block caddy.service restic-backups-home.timer
+  systemctl start --no-block caddy.service restic-backups-home.timer docker-openclaw.service
   echo "no update: $why" | tee -a $dir/blocked >&2 # a line for each night
   if [[ $(wc -l < $dir/blocked) -ge 7 && ! -e $dir/blocked-told ]]; then
     otium-matrix-account notice "$(jq -r .owner_login /var/lib/otium/home.json)" "blocked-$RELEASE" \
@@ -72,16 +81,23 @@ case $1 in
     trap give_up EXIT
     why="the new release couldn't be downloaded"
     [[ $(readlink -f $dir/next) == "$next" ]]
+    why="its apps couldn't be checked"
+    # Reason: with the patience a new release gets, or an app that's only slow would count as broken. Everything still
+    # runs, so whatever can change in that time is asked after it
+    rm -f $dir/waiting-for
+    otium-update-apps "${apps[@]}" || [[ -s $dir/waiting-for ]]
+    touch $dir/waiting-for
+    printf '%s\n' "${apps[@]}" | { grep -vxFf $dir/waiting-for || true; } > $dir/worked
     why="a phone is still being signed out"
     [[ ! -e /var/lib/signup/sign-out ]]
     # Reason: the new release loads its apps' images next to the old ones, and a full drive breaks every app
     why="less than 20 GB is free on its drive"
     [[ $(df --output=avail -B 1G / | tail -n 1) -ge 20 ]]
 
-    # Nobody may write anything between the copy and the restart
     why="the new release couldn't be prepared"
+    # Nobody may write anything between the copy and the restart
     systemctl stop caddy.service restic-backups-home.timer restic-backups-home.service
-    otium-copy || { why="it couldn't copy: $(cat /var/lib/otium-copy/failed)"; exit 1; }
+    otium-copy stop-agents || { why="it couldn't copy: $(cat /var/lib/otium-copy/failed)"; exit 1; }
     rm -rf $copied
     mkdir -p $copied/var/lib
     # Reason: links, so scans and photos take no time and no space. These files are only ever replaced, never changed
@@ -105,17 +121,30 @@ case $1 in
 
   check)
     read -r _ _ old < $trying
-    if ! timeout "$PATIENCE" otium-update-apps; then
-      back_to "$old"
-      systemctl reboot
-      sleep infinity # Reason: Caddy waits for this command, and the door must stay closed
-    fi
+    if ! { mapfile -t worked < $dir/worked && otium-update-apps "${always[@]}" "${worked[@]}"; }; then go_back "$old"; fi
     ;;
 
   done)
+    read -r _ _ old < $trying
+    # Reason: the last thing that can still go wrong. While it doesn't start, nothing came in that going back would lose
+    if ! { systemctl start caddy.service || systemctl start caddy.service; }; then
+      echo front-door > $dir/waiting-for
+      go_back "$old"
+    fi
     rm $trying
-    rm -rf $copied $dir/restarted $dir/next $dir/waiting-for $dir/blocked $dir/blocked-told
+    sync
+    mapfile -t broken < <(printf '%s\n' "${apps[@]}" | grep -vxFf $dir/worked)
+    rm -rf $copied $dir/restarted $dir/next $dir/worked $dir/blocked $dir/blocked-told
     report "$RELEASE" ok
+
+    # The new release may have repaired these
+    if otium-update-apps "${broken[@]}"; then exit; fi
+    mapfile -t broken < $dir/waiting-for
+    rm $dir/waiting-for
+    for app in "${broken[@]}"; do report "$RELEASE" "still-$app"; done
+    list=$(printf ', %s' "${broken[@]}")
+    otium-matrix-account notice "$(jq -r .owner_login /var/lib/otium/home.json)" "still-broken-$RELEASE" \
+      "Your home updated itself. This still isn't working, and it wasn't before the update either: ${list:2}."
     ;;
 
   begin)
@@ -139,7 +168,7 @@ case $1 in
     back_to "$old"
     sync
     rm -f $trying $dir/restarted
-    rm -rf $copied $dir/next
+    rm -rf $copied $dir/next $dir/worked
     ;;
 
   tell)
@@ -147,7 +176,7 @@ case $1 in
     release=$(tail -n 1 $dir/failed)
     otium-matrix-account notice "$login" "update-$release" "An update didn't work. Everything is as it was."
     rm $dir/tell
-    report "$release" "$(cat $dir/waiting-for 2> /dev/null || echo start)"
+    report "$release" "$(head -n 1 $dir/waiting-for 2> /dev/null || echo start)"
     rm -f $dir/waiting-for
     ;;
 esac

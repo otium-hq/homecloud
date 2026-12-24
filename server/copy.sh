@@ -1,8 +1,10 @@
-# otium-copy    copy everything a home would miss into /var/lib/otium-copy, while its apps run. For the backup and the
-#               updater. Paperless's and Synapse's files are only listed in copy.nix: they never change once written
+# otium-copy [stop-agents]    copy everything a home would miss into /var/lib/otium-copy, while its apps run. For the backup
+#                             and the updater. Paperless's and Synapse's files are only listed in copy.nix: they never
+#                             change once written. With stop-agents, agents that give no copy are stopped, and stay off
 # Exit 1: some app gave no copy. Its last good one stays, and /var/lib/otium-copy/failed names it.
 umask 077
 copy=/var/lib/otium-copy
+stop_agents=${1:-}
 mkdir -p $copy
 cd /
 
@@ -20,7 +22,8 @@ calendar() {
 agents() {
   local new=$copy/openclaw.new archive=/tmp/otium-copy.tar.gz
   rm -rf $new && mkdir -p $new/state &&
-    docker exec openclaw sh -c "rm -f $archive && openclaw backup create --output $archive" > /dev/null &&
+    # Reason: a broken app can also hang, and then the others would never be copied
+    timeout 600 docker exec openclaw sh -c "rm -f $archive && openclaw backup create --output $archive" > /dev/null &&
     # Reason: unpacked, because its archive is compressed as one piece and restic would send all of it every hour.
     # Its state is six folders down: NAME/payload/posix/home/node/.openclaw
     docker exec openclaw cat $archive | tar -xz --strip-components=6 -C $new/state &&
@@ -28,6 +31,19 @@ agents() {
     cp /var/lib/openclaw/token $new/ &&
     rm -rf $copy/openclaw && mv $new $copy/openclaw
 }
+
+# Reason: OpenClaw has to run to give a copy. One that's broken can't, and would keep its home from the release that repairs
+# it. Only the updater does this: it restarts the home anyway
+agents_stopped() {
+  local new=$copy/openclaw.new running
+  systemctl stop docker-openclaw.service &&
+    # Reason: its database must not change halfway through the copy
+    running=$(docker ps -q --filter 'name=^openclaw$') && [[ -z $running ]] &&
+    rm -rf $new && cp -a /var/lib/openclaw $new &&
+    rm -rf $copy/openclaw && mv $new $copy/openclaw
+}
+
+agents_somehow() { agents || { [[ $stop_agents == stop-agents ]] && agents_stopped; }; }
 
 signup() {
   mkdir -p $copy/signup && rm -f $copy/signup/* &&
@@ -46,7 +62,7 @@ for _ in 1 2 3; do
   part chat database synapse --exclude-table-data=e2e_one_time_keys_json # Synapse's docs: never restore this one
   part documents database paperless
   part calendar calendar
-  part agents agents
+  part agents agents_somehow
   part sign-up signup
   # Reason: a sign-out in between would leave a new password beside a database that knows the old one
   passwords_changed || break
