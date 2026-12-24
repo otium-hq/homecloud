@@ -31,9 +31,9 @@ in
     ACCOUNT = "DOMAIN=example.org ${pkgs.callPackage ../server/matrix-account.nix { }}/bin/otium-matrix-account"
     READY = f"{CURL} --fail {CLIENT}/versions && {CURL} --fail https://ntfy.example.org/v1/health"
 
-    def call(method: str, path: str, body: dict, token: str = "") -> dict:
+    def call(method: str, path: str, body: dict, token: str = "", app: str = "test") -> dict:
         return json.loads(phone.succeed(
-            f"{CURL} -X {method} -H 'Authorization: Bearer {token}' --json '{json.dumps(body)}' '{CLIENT}/v3/{path}'"
+            f"{CURL} -A '{app}' -X {method} -H 'Authorization: Bearer {token}' --json '{json.dumps(body)}' '{CLIENT}/v3/{path}'"
         ))
 
     def password(user: str) -> str:
@@ -88,6 +88,25 @@ in
         assert call("POST", "room_keys/version", backup, owner)["errcode"] == "M_FORBIDDEN"
         assert call("PUT", "room_keys/keys/room/session?version=1", {}, owner)["errcode"] == "M_FORBIDDEN"
         assert call("POST", "keys/query", {"device_keys": {"@ada:example.org": []}}, owner)["master_keys"] == {}
+
+    with subtest("Element X can only register a phone its identity has signed, or it locks its owner out right after signing in"):
+        device = login("ada", password("ada"))
+        phone_id = device["device_id"]
+
+        def register(signers: list[str]) -> dict:
+            keys = {"user_id": "@ada:example.org", "device_id": phone_id, "algorithms": [], "keys": {f"ed25519:{phone_id}": "x"},
+                    "signatures": {"@ada:example.org": {f"ed25519:{signer}": "x" for signer in signers}}}
+            return call("POST", "keys/upload", {"device_keys": keys}, device["access_token"], app="Element X/26.12.0 (Android 16)")
+
+        def signatures() -> int:
+            known = call("POST", "keys/query", {"device_keys": {"@ada:example.org": []}}, owner)["device_keys"]
+            return len(known["@ada:example.org"].get(phone_id, {}).get("signatures", {}).get("@ada:example.org", {}))
+
+        assert register([phone_id])["retry_after_ms"] == 500
+        assert "one_time_key_counts" in register([phone_id, "identity"])
+        assert signatures() == 2, signatures()
+        assert register([phone_id])["errcode"] == "M_LIMIT_EXCEEDED"  # it sends the old one again
+        assert signatures() == 2, signatures()
 
     with subtest("the phone's ordinary device keys still work"):
         device = login("ada", password("ada"))

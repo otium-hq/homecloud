@@ -108,6 +108,19 @@ in
       header Content-Type application/json
       respond `{"errcode": "M_FORBIDDEN", "error": "This home keeps no encryption keys."}` 403
     }
+    # Reason: Element X makes an identity and registers the phone at the same moment. If the phone goes first, without the
+    # identity's signature, the owner ends up at "Confirm your digital identity" with no way on. Refused, it tries again signed
+    @unsigned {
+      method POST
+      path_regexp ^/_matrix/client/[^/]+/keys/upload$
+      header_regexp User-Agent "^Element X"
+      vars_regexp {http.request.body} `"device_keys"\s*:\s*\{`
+      not vars_regexp {http.request.body} `"signatures"\s*:\s*\{\s*"@[^"]*"\s*:\s*\{\s*"[^"]*"\s*:\s*"[^"]*"\s*,`
+    }
+    handle @unsigned {
+      header Content-Type application/json
+      respond `{"errcode": "M_LIMIT_EXCEEDED", "error": "Sign this phone's keys first.", "retry_after_ms": 500}` 429
+    }
     handle @client {
       reverse_proxy 127.0.0.1:${toString cfg.port}
     }

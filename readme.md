@@ -173,7 +173,7 @@ The home server is a Framework Desktop (Ryzen AI Max 300), and no VM can stand i
 
 - The image holds no secrets: each home's are written at flash or made on first boot.
 - Only 80 and 443 answer on the public address. The new-phone code page (8788) answers only on the home's own network, for 10 minutes after a press of the power button; no router may forward it.
-- Caddy refuses Matrix identity keys and key backups, always: an account that ever stored them locks its owner's next phone out of Element X.
+- Caddy refuses Matrix identity keys and key backups, always: an account that ever stored them locks its owner's next phone out of Element X. For the same reason it makes Element X register a phone only once that phone's keys are signed.
 - An agent asks root for things only through `server/agent-door.sh`: a short list of words, never a command, and no answer holds a key.
 - An app that a phone signs in to joins `server/sign-out.nix`, or a lost phone keeps it.
 - An app that keeps data joins `server/copy.sh` or `copy.nix`, and `restore.sh`, or a dead drive loses it.
