@@ -78,6 +78,7 @@
             assert json.loads(machine.succeed(f"cat {STORED}")) == GOOD
             assert machine.succeed(f"stat -c '%a %U' {STORED}").strip() == "600 root"
             machine.fail(f"test -e {FLASHED}")
+            assert machine.succeed("timedatectl show -P Timezone").strip() == GOOD["time_zone"]
 
     with subtest("a power cut between store and delete still ends with one copy"):
         machine.succeed(f"cp {STORED} {FLASHED}", "sync")
@@ -85,5 +86,9 @@
         machine.wait_for_unit("home-values.service")
         assert json.loads(machine.succeed(f"cat {STORED}")) == GOOD
         machine.fail(f"test -e {FLASHED}")
+
+    with subtest("a stored time zone that no longer exists keeps nothing off"):
+        put(STORED, json.dumps(GOOD | {"time_zone": "Mars/Olympus"}))
+        machine.succeed("systemctl restart home-values.service", "journalctl -u home-values.service | grep 'time_zone: unknown'")
   '';
 }

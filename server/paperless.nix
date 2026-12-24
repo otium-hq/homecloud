@@ -17,7 +17,7 @@ let
         mv ${dir}/secret-key.tmp ${dir}/secret-key
       fi
       for folder in data media consume export; do install -d -m 700 -o paperless -g paperless ${dir}/$folder; done
-      printf '%s\n' "PAPERLESS_URL=https://paperless.$DOMAIN" "PAPERLESS_TIME_ZONE=$TIME_ZONE" \
+      printf '%s\n' "PAPERLESS_URL=https://paperless.$DOMAIN" "PAPERLESS_TIME_ZONE=$TZ" \
         "PAPERLESS_SECRET_KEY=$(cat ${dir}/secret-key)" \
         "USERMAP_UID=$(id -u paperless)" "USERMAP_GID=$(id -g paperless)" > ${env}
     '';

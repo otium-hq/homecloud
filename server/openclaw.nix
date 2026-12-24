@@ -86,7 +86,8 @@ in
       CLAWHUB_DISABLE_TELEMETRY = "1";
     };
     capabilities = { NET_RAW = false; NET_ADMIN = false; };
-    extraOptions = [ "--security-opt=no-new-privileges:true" ];
+    # Reason: TZ comes from home.env; without it "remind me at 8" would mean 8 in UTC
+    extraOptions = [ "--security-opt=no-new-privileges:true" "--env=TZ" ];
   };
   config.systemd.services.docker-openclaw = {
     requires = [ "home-values.service" ];

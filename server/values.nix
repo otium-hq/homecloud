@@ -1,7 +1,7 @@
 # The home's values: the order station leaves otium-home.json on the boot partition; first boot checks it and
 # moves it to /var/lib/otium/home.json, root-only. A service that reads it sets requires and after on
 # home-values.service, so it stays off while the file is missing or bad.
-{ config, pkgs, ... }:
+{ config, lib, pkgs, ... }:
 let
   checkHome = pkgs.callPackage ./check-home.nix { users = config.users.users; };
 in
@@ -10,7 +10,7 @@ in
     description = "Check and store the home's values";
     wantedBy = [ "multi-user.target" ];
     unitConfig.RequiresMountsFor = "/boot /var/lib/otium";
-    path = [ checkHome pkgs.jq pkgs.util-linux ];
+    path = [ checkHome config.systemd.package pkgs.jq pkgs.util-linux ];
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
@@ -45,7 +45,11 @@ in
       fi
 
       # What services may know of the home without reading its secrets
-      jq -r '"DOMAIN=\(.domain)\nTIME_ZONE=\(.time_zone)"' $stored > /run/otium/home.env
+      jq -r '"DOMAIN=\(.domain)\nTZ=\(.time_zone)"' $stored > /run/otium/home.env
+    '' + lib.optionalString (config.time.timeZone == null) ''
+      # Reason: updates restart the home at night, and that has to be the owner's night. The check above lets no bad zone in,
+      # but zones get renamed, and that must not keep every app off
+      timedatectl set-timezone "$(jq -r .time_zone $stored)" || echo "time_zone: unknown here, so the clock stays on $(timedatectl show -P Timezone)" >&2
     '';
   };
 }

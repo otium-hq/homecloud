@@ -24,6 +24,9 @@ in
   };
 
   testScript = ''
+    import json
+    from datetime import UTC, datetime
+
     READY = "curl -sS --fail --cacert /tmp/ca.pem https://openclaw.example.org/readyz"
     HEALTH = "docker exec openclaw node dist/index.js gateway health --token"
 
@@ -42,6 +45,15 @@ in
         assert len(first) == 64
         home.succeed(f"{HEALTH} {first}")
         home.fail(f"{HEALTH} wrong")
+
+    with subtest("a reminder at 8 comes at 8 at home, in winter and in summer"):
+        for month, utc_hour in [(1, 14), (7, 13)]:
+            job = json.loads(home.succeed(
+                "docker exec openclaw node dist/index.js cron add --name bins --message hi --no-deliver --exact --json"
+                f" --cron '0 8 15 {month} *' --token {first}"
+            ))
+            due = datetime.fromtimestamp(job["state"]["nextRunAtMs"] / 1000, UTC)
+            assert (due.month, due.day, due.hour, due.minute) == (month, 15, utc_hour, 0), job
 
     with subtest("model-router answers"):
         reply = home.succeed(
