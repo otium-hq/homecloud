@@ -44,7 +44,7 @@
         }
         "set -e\n${builtins.readFile ./tests/update-choice.sh}\ntouch $out";
       checks.x86_64-linux.signup-unit = pkgs.runCommand "signup-unit" {
-        nativeBuildInputs = [ (pkgs.python3.withPackages (p: [ p.fastapi p.httpx p.pytest p.uvicorn ])) ];
+        nativeBuildInputs = [ (pkgs.python3.withPackages (p: [ p.fastapi p.httpx p.pytest p.segno p.uvicorn ])) ];
       } "cd ${./signup} && pytest -q -p no:cacheprovider && touch $out";
       checks.x86_64-linux.synapse = pkgs.testers.runNixOSTest ./tests/synapse.nix;
       checks.x86_64-linux.code-page = pkgs.testers.runNixOSTest ./tests/code-page.nix;
