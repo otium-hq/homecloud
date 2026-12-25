@@ -13,9 +13,9 @@
     port = 18789; # loopback; Caddy fronts it as openclaw.<domain>
     image = {
       imageName = "openclaw/openclaw";
-      finalImageTag = "2026.12.4";
-      imageDigest = "sha256:390647b005178da03112c382fcfc93a8fac82b3f08603ba13de32b717bdb4cf9";
-      hash = "sha256-cb0Tsvn07aYjz7fOblGvNF9Iv4geAiA/9imobTTFvx8=";
+      finalImageTag = "2026.12.10";
+      imageDigest = "sha256:83932ec7d86b351263a7670bc2bb15614afbbefcfde7d77dc8189e481ab73e22";
+      hash = "sha256-ZGtKVhCf8ACyRdiXvT+MZoc4uQ8t2F9VaEYsvyF4xnk=";
     };
   };
   synapse = {
