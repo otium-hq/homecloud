@@ -7,7 +7,11 @@ asked=/run/agent-door-asked
 
 case $word in
   # Reason: restic's own words can hold an address or worse, and an agent has no use for them
-  status) otium-backup status 2>&1 | sed 's/restic says:.*\. Last backed up/something unexpected went wrong; the owner sees what on the page. Last backed up/' ;;
+  status)
+    answer=$(otium-backup status 2>&1 | sed 's/restic says:.*\. Last backed up/something unexpected went wrong; the server itself can tell the owner what. Last backed up/')
+    echo "$answer"
+    [[ $answer != *"no backup is set up"* ]] || echo "$SETUP"
+    ;;
   now)
     if [[ -n $(find $asked -mmin -60 2>/dev/null) ]]; then
       echo "no: an agent already asked for one in the last hour; the server makes one every hour anyway"
@@ -17,6 +21,6 @@ case $word in
       echo "yes: it's starting; ask for the status in a few minutes"
     fi
     ;;
-  propose) otium-backup propose "$endpoint" "$bucket" ;;
+  propose) otium-backup propose "$endpoint" "$bucket" && echo "$SETUP" ;;
   *) echo "no: only status, now and propose" ;;
 esac || true # it said why

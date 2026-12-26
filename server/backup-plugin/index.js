@@ -23,8 +23,8 @@ export default {
         name: "home_backup",
         description:
           "The home's own backup. status: when it last worked, or what's wrong. now: start one. propose: suggest a storage " +
-          "service; nothing changes until the owner presses the server's power button and types the key at " +
-          "http://otium.local:8788/backup. Never ask for or accept a storage key, a password or the recovery sheet in chat. " +
+          "service; nothing changes until the owner agrees on the home server itself and types the key there. The answers " +
+          "to status and propose say how; pass that on. Never ask for or accept a storage key, a password or the recovery sheet in chat. " +
           "Tell the owner to make a key that opens only that one bucket.",
         parameters: {
           type: "object",

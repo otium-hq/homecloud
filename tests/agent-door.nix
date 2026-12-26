@@ -63,7 +63,7 @@ in
 
     with subtest("the owner sees a proposal on the page, for a day"):
         answer = tool(action="propose", endpoint="s3.example.com", bucket="our-home")
-        assert "presses the server's power button" in answer, answer
+        assert "presses the power button" in answer and "accept" not in answer, answer
         home.send_monitor_command("system_powerdown")
         page = laptop.wait_until_succeeds(f"curl -sS --fail {PAGE}", timeout=30)
         assert "https://s3.example.com/our-home" in page, page

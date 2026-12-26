@@ -5,11 +5,16 @@ let
   door = pkgs.writeShellApplication {
     name = "agent-door";
     runtimeInputs = [ config.systemd.package pkgs.coreutils pkgs.findutils pkgs.gnused ];
+    # Where the owner sets a backup up. The agents know it from here only
+    runtimeEnv.SETUP =
+      if config.otium.lanInterface != null
+      then "To set it up, the owner presses the power button on the server, opens http://otium.local:8788/backup within 10 minutes, and types the key of the storage service or picks the USB drive there."
+      else "To set it up, you propose a storage service first. Then the owner runs this on the server, over SSH: sudo otium-backup accept. It asks for the key and shows the recovery sheet. This server takes no USB drive.";
     text = "PATH=$PATH:/run/current-system/sw/bin\n" + builtins.readFile ./agent-door.sh; # otium-backup
   };
 in
 {
-  imports = [ ./backup.nix ./openclaw.nix ];
+  imports = [ ./backup.nix ./code-page.nix ./openclaw.nix ];
 
   systemd.sockets.agent-door = {
     wantedBy = [ "sockets.target" ];

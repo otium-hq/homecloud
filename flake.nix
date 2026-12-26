@@ -29,6 +29,7 @@
       checks.x86_64-linux.agent-door = pkgs.testers.runNixOSTest (import ./tests/agent-door.nix agents);
       checks.x86_64-linux.agents = pkgs.testers.runNixOSTest (import ./tests/agents.nix agents);
       checks.x86_64-linux.backup-page = pkgs.testers.runNixOSTest ./tests/backup-page.nix;
+      checks.x86_64-linux.backup-ssh = pkgs.testers.runNixOSTest ./tests/backup-ssh.nix;
       checks.x86_64-linux.values = pkgs.testers.runNixOSTest ./tests/values.nix;
       checks.x86_64-linux.caddy = pkgs.testers.runNixOSTest ./tests/caddy.nix;
       checks.x86_64-linux.ntfy = pkgs.testers.runNixOSTest ./tests/ntfy.nix;
