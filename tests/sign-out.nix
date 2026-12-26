@@ -90,8 +90,10 @@ in
     assert opens(first, first_token) == IN
 
     with subtest("a broken app holds the new phone back by name, and the old one is already out of the rest"):
-        code, adb, _start = home.succeed("otium-phone new-code").splitlines()
+        code, adb, start = home.succeed("otium-phone new-code").splitlines()
         assert f"domain:s:example.org --extra enrolToken:s:{code}'" in adb, adb
+        # Reason: without the flag, a setup that's already open swallows the sign-in
+        assert "am start --activity-clear-task -a run.otium.setup.PROVISION -n run.otium.setup/.MainActivity" in start, start
         home.succeed("systemctl stop docker-paperless.service")
         assert enrol(code, SECOND)[0] == 503
         enrol_until(503, code, SECOND, "documents")
