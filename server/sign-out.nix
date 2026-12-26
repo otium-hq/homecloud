@@ -16,7 +16,8 @@ let
         echo "$out"
         echo "adb shell 'content call --uri content://run.otium.setup.owner --method configure" \
           "--extra domain:s:$(sed -n s/^DOMAIN=//p /run/otium/home.env) --extra enrolToken:s:$out'"
-        echo "adb shell am start -a run.otium.setup.PROVISION -n run.otium.setup/.MainActivity"
+        # Reason: without clear-task, a setup that is already open only comes to the front
+        echo "adb shell am start --activity-clear-task -a run.otium.setup.PROVISION -n run.otium.setup/.MainActivity"
         exit
       fi
       last=
