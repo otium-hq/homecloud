@@ -6,7 +6,8 @@ let
   model = config.otium.openclaw.model;
   image = import ./load-image.nix { inherit pkgs; image = cfg.image; };
   dir = "/var/lib/openclaw";
-  gatewayConfig = pkgs.writeText "openclaw.json" (builtins.toJSON ({
+  secrets = { gateway = "${dir}/token"; } // config.otium.openclaw.secrets;
+  gatewayConfig = pkgs.writeText "openclaw.json" (builtins.toJSON (lib.recursiveUpdate ({
     # Reason: every command an agent runs inherits the gateway's environment, so no secret goes in it
     secrets.providers.home = { source = "file"; path = "~/.openclaw/secrets.json"; mode = "json"; };
     gateway = {
@@ -15,6 +16,7 @@ let
       port = cfg.port;
       auth = { mode = "token"; token = { source = "file"; provider = "home"; id = "/gateway"; }; };
       trustedProxies = [ "172.17.0.1" ]; # Caddy, as the container sees it: docker's side of the bridge
+      controlUi.allowedOrigins = [ "https://openclaw.{DOMAIN}" ];
     };
     plugins.load.paths = config.otium.openclaw.plugins;
   } // lib.optionalAttrs (model != null) {
@@ -25,11 +27,15 @@ let
       models = [ ({
         id = model.name;
         name = model.name;
-        compat.sendSessionAffinityHeaders = true; # model-router tells chats apart by the session_id header
+        reasoning = model.thinking != "off";
+        compat = {
+          sendSessionAffinityHeaders = true; # model-router tells chats apart by the session_id header
+          supportedReasoningEfforts = [ "low" "medium" "high" "xhigh" ]; # it takes xhigh for high unless we say so
+        };
       } // lib.optionalAttrs (model.contextTokens != null) { inherit (model) contextTokens; }) ];
     };
-    agents.defaults.model.primary = "home/${model.name}";
-  }));
+    agents.defaults = { model.primary = "home/${model.name}"; thinkingDefault = model.thinking; };
+  }) config.otium.openclaw.settings));
   prepare = pkgs.writeShellApplication {
     name = "openclaw-prepare";
     runtimeInputs = [ pkgs.coreutils pkgs.jq pkgs.openssl ];
@@ -43,8 +49,15 @@ let
         mv ${dir}/token.tmp ${dir}/token
       fi
 
-      jq '.gateway.controlUi.allowedOrigins = ["https://openclaw." + env.DOMAIN]' ${gatewayConfig} > ${dir}/openclaw.json
-      jq -R '{ gateway: . }' ${dir}/token > ${dir}/secrets.json
+      ${config.otium.openclaw.prepare}
+      # Reason: the image is generic, so the home's own words go in when it starts
+      jq --slurpfile home /var/lib/otium/home.json \
+        'walk(if type == "string" then gsub("{DOMAIN}"; $home[0].domain) | gsub("{OWNER}"; $home[0].owner_login) else . end)' \
+        ${gatewayConfig} > ${dir}/openclaw.json
+      # Reason: one missing password would keep the whole gateway off, so it gets a wrong one
+      { ${lib.concatStrings (lib.mapAttrsToList (name: file: ''
+        printf '%s\t%s\n' ${name} "$(cat ${file} 2>/dev/null || echo missing)"
+      '') secrets)} } | jq -Rn '[inputs / "\t" | { key: .[0], value: .[1] }] | from_entries' > ${dir}/secrets.json
       install -m 600 -o 1000 -g 1000 ${dir}/openclaw.json ${dir}/secrets.json ${dir}/state/
     '';
   };
@@ -52,7 +65,7 @@ in
 {
   imports = [ ./caddy.nix ./docker.nix ./values.nix ];
 
-  # Reason: model-router redacts everything before a provider sees it, so it's the only model address OpenClaw gets
+  # Reason: model-router decides what a model may see (model-router.nix), so it's the only model address OpenClaw gets
   options.otium.openclaw.model = lib.mkOption {
     type = lib.types.nullOr (lib.types.submodule {
       options = {
@@ -63,6 +76,7 @@ in
           default = null;
           description = "The smallest context the model may get, so OpenClaw compacts long chats in time.";
         };
+        thinking = lib.mkOption { type = lib.types.str; default = "off"; description = "How hard the model thinks: off, low, medium, high, xhigh."; };
       };
     });
     default = null;
@@ -73,6 +87,24 @@ in
     type = lib.types.listOf lib.types.str;
     default = [ ];
     description = "Folders in the container with a plugin of ours.";
+  };
+
+  options.otium.openclaw.settings = lib.mkOption {
+    type = (pkgs.formats.json { }).type;
+    default = { };
+    description = "More of openclaw.json. {DOMAIN} and {OWNER} become the home's own.";
+  };
+
+  options.otium.openclaw.secrets = lib.mkOption {
+    type = lib.types.attrsOf lib.types.str;
+    default = { };
+    description = "Files on the server whose one line the gateway gets as the secret /<name>.";
+  };
+
+  options.otium.openclaw.prepare = lib.mkOption {
+    type = lib.types.lines;
+    default = "";
+    description = "Commands that run as root before the gateway starts.";
   };
 
   config.virtualisation.oci-containers.containers.openclaw = {

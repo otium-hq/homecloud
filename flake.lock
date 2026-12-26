@@ -1,5 +1,21 @@
 {
   "nodes": {
+    "agents": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797805482,
+        "narHash": "sha256-GhwEyk7Grg/Sr4ujB+LAHTknmgAn5sDO9iXZie6pEJc=",
+        "owner": "otium-hq",
+        "repo": "agents",
+        "rev": "73e8299d1365a0b172d565ed36645a7881206684",
+        "type": "gitlab"
+      },
+      "original": {
+        "owner": "otium-hq",
+        "repo": "agents",
+        "type": "gitlab"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1797719385,
@@ -18,6 +34,7 @@
     },
     "root": {
       "inputs": {
+        "agents": "agents",
         "nixpkgs": "nixpkgs"
       }
     }

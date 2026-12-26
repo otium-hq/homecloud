@@ -1,0 +1,194 @@
+# The owner writes to the agents in their chat app. They answer, hand work to each other, remind on time, and can't reach
+# the home's secrets or its network. The model sees no real name, strangers get nothing, and an update brings the agents'
+# new words without touching what the owner made theirs.
+agents:
+{ pkgs, lib, ... }:
+let
+  cfg = import ../cfg.nix;
+  lan = import ./lan.nix { inherit pkgs; sites = [ "matrix" "ntfy" "openclaw" ]; };
+  newWords = pkgs.runCommand "new-words" { } ''
+    cp -r ${agents} $out
+    chmod -R u+w $out
+    echo "A rule from the new release." >> $out/workspaces/assistant/AGENTS.md
+    echo "The interview of the new release." >> $out/bootstrap/assistant.md
+    mkdir -p $out/workspaces/assistant/skills/news
+    printf '%s\n' --- "name: news" "description: A skill from the new release" --- "Read the news." > $out/workspaces/assistant/skills/news/SKILL.md
+  '';
+  trustCa = "${pkgs.curl}/bin/curl -sk --retry 60 --retry-all-errors --retry-delay 1 -o /var/lib/test-ca.pem https://acme.test:15000/roots/0";
+in
+{
+  name = "agents";
+  nodes = lan.nodes // {
+    # The phone also plays the model
+    phone = {
+      imports = [ lan.nodes.phone ];
+      networking.firewall.allowedTCPPorts = [ 9000 ];
+      systemd.services.provider = {
+        serviceConfig.ExecStart = "${pkgs.nodejs}/bin/node ${./fake-provider.mjs}"; # started below
+      };
+    };
+    home = { nodes, ... }: {
+      imports = [ lan.nodes.home ../server/agents.nix ];
+      otium.workspaces = lib.mkDefault agents;
+      otium.model = { url = "http://${nodes.phone.networking.primaryIPAddress}:9000/v1"; name = "test-model"; contextTokens = 131072; };
+      # An update, and a home that gets its own model
+      specialisation.update.configuration.otium = { workspaces = newWords; model.inHome = true; };
+      system.switch.enable = true;
+      virtualisation = { memorySize = 8192; cores = 8; diskSize = 30720; };
+      # The containers must trust the test's certificates, as they trust Let's Encrypt's in a real home
+      virtualisation.oci-containers.containers = {
+        synapse = { volumes = [ "/var/lib/test-ca.pem:/test-ca.pem:ro" ]; environment.SSL_CERT_FILE = "/test-ca.pem"; };
+        openclaw = { volumes = [ "/var/lib/test-ca.pem:/test-ca.pem:ro" ]; environment.NODE_EXTRA_CA_CERTS = "/test-ca.pem"; };
+      };
+      systemd.services.docker-synapse.serviceConfig.ExecStartPre = lib.mkBefore [ trustCa ];
+      systemd.services.docker-openclaw.serviceConfig.ExecStartPre = lib.mkBefore [ trustCa ];
+    };
+  };
+
+  testScript = { nodes, ... }: ''
+    import json
+    import re
+    import shlex
+    import time
+    import traceback
+    from collections.abc import Generator
+    from contextlib import contextmanager
+    from urllib.parse import quote
+
+    CURL = "curl -sS --cacert /tmp/ca.pem"
+    CLIENT = "https://matrix.example.org/_matrix/client/v3"
+    ACCOUNT = "DOMAIN=example.org ${pkgs.callPackage ../server/matrix-account.nix { }}/bin/otium-matrix-account"
+    READY = "curl -sf http://127.0.0.1:${toString cfg.openclaw.port}/readyz"
+    MERCURY = "/var/lib/openclaw/state/workspace-assistant"
+    INTERVIEW = "This is your first conversation with the owner"
+    sent = 0
+    failed: list[str] = []
+
+    ${builtins.readFile ./agents-chat.py}
+    start_all()
+    ${lan.ca}
+    home.wait_for_unit("agent-accounts.service", timeout=900)
+    home.wait_until_succeeds(READY, timeout=600)
+
+    with subtest("four chats wait for the owner, with nothing to accept"):
+        owner = login("ada")
+        direct = call(owner, "GET", "user/@ada:example.org/account_data/m.direct")
+        chats = {agent: direct[f"@{agent}:example.org"][0] for agent in ["mercury", "minerva", "atlas", "vulcan"]}
+        joined = call(owner, "GET", "joined_rooms")["joined_rooms"]
+        assert sorted(chats.values()) == sorted(joined), (chats, joined)
+
+    with part("Mercury speaks first, once, and only when the model works"):
+        home.wait_until_succeeds("docker logs openclaw 2>&1 | grep -F 'Model request failed'", timeout=300)
+        time.sleep(200)
+        assert since(chats["mercury"], "") == []
+        phone.succeed("systemctl start provider")
+        hears(chats["mercury"], "", "signed in to this chat for the first time", 600)
+        home.wait_until_succeeds("test -e /var/lib/otium/matrix/mercury.hello", timeout=120)
+        assert INTERVIEW in told(requests()[-1]), told(requests()[-1])
+        assert len(since(chats["mercury"], "")) == 1, since(chats["mercury"], "")
+
+    with part("Mercury answers"):
+        ask("mercury", "hello there", "hello there")
+        assert home.succeed(f"cat {MERCURY}/USER.md").count("Ada Lovelace") == 1
+
+    with part("the model sees no real name or number, and the owner reads them as they are"):
+        real = ask("mercury", "My neighbour Beatrice Kowalczyk is on +1 312 555 0147, call her Bea.", "neighbour")
+        assert "Kowalczyk" in real and "312 555 0147" in real, real
+        seen = phone.succeed("cat /var/log/provider")
+        assert "Kowalczyk" not in seen and "555 0147" not in seen
+
+    with part("a stranger gets nothing"):
+        home.succeed(f"{ACCOUNT} create eve Eve")
+        eve = login("eve")
+        room = call(eve, "POST", "createRoom", {"invite": ["@mercury:example.org"], "preset": "private_chat", "is_direct": True})["room_id"]
+        say(eve, room, "words-from-eve")
+        time.sleep(20)
+        say(eve, room, "words-from-eve")
+        ask("mercury", "still there", "still there")
+        assert "words-from-eve" not in phone.succeed("cat /var/log/provider")
+        senders = {m["sender"] for m in call(eve, "GET", f"rooms/{quote(room)}/messages?dir=b&limit=50")["chunk"] if m["type"] == "m.room.message"}
+        assert senders == {"@eve:example.org"}, senders
+
+    with part("Vulcan can ask about the backup, and nobody else"):
+        assert "no backup is set up" in use("vulcan", "home_backup", action="status")
+        for agent in ["minerva", "atlas"]:
+            ask(agent, f"it is {agent}", agent)
+
+    with part("Mercury hands work to Vulcan and brings the answer"):
+        task = 'call home_backup {"action": "status"}'
+        event = say(owner, chats["mercury"], "call sessions_spawn " + json.dumps({"agentId": "engineer", "task": task}))
+        hears(chats["mercury"], event, "no backup is set up")
+
+    with part("Mercury ends the interview without a shell"):
+        ask("mercury", "one more question", "one more question")
+        assert "BOOTSTRAP.md\n(removed)" not in told(requests()[-1])
+        use("mercury", "apply_patch", input="*** Begin Patch\n*** Delete File: BOOTSTRAP.md\n*** End Patch")
+        home.fail(f"test -e {MERCURY}/BOOTSTRAP.md")
+        ask("mercury", "all done", "all done")
+        assert "BOOTSTRAP.md\n(removed)" in told(requests()[-1]), told(requests()[-1])
+
+    with part("an update brings new words and leaves the owner's alone"):
+        theirs = {"USER.md": "- Likes tea", "MEMORY.md": "- Bins go out on Monday", "IDENTITY.md": "- Name: Jeeves", "skills/tea/SKILL.md": "---\nname: tea\ndescription: How the owner takes tea\n---"}
+        for file, words in theirs.items():
+            home.succeed(f"cd {MERCURY} && mkdir -p $(dirname {file}) && echo '{words}' > {file} && chown -R 1000:1000 $(dirname {file})")
+        home.succeed("/run/current-system/specialisation/update/bin/switch-to-configuration test")
+        home.wait_until_succeeds(READY, timeout=600)
+        ask("mercury", "good morning", "good morning")
+        words_now = told(requests()[-1])
+        for new in ["A rule from the new release.", "A skill from the new release", "How the owner takes tea"]:
+            assert new in words_now, words_now
+        assert "Name: Jeeves" in words_now and "interview of the new release" not in words_now, words_now
+        for file, words in theirs.items():
+            assert home.succeed(f"cat {MERCURY}/{file}").strip() == words
+        assert sorted(chats.values()) == sorted(call(owner, "GET", "joined_rooms")["joined_rooms"])
+
+    with part("a model in the home sees names as they are"):
+        ask("mercury", "And Beatrice Kowalczyk came by.", "Kowalczyk")
+        assert "Beatrice Kowalczyk came by" in phone.succeed("tail -n 1 /var/log/provider")
+        assert home.succeed("cat ${agents}/workspaces/assistant/AGENTS.md").strip() in told(requests()[-1]), told(requests()[-1])
+
+    with part("no agent can read the home's secrets"):
+        token = home.succeed("cat /var/lib/openclaw/token").strip()
+        for path in ["/home/node/.openclaw/secrets.json", "../secrets.json"]:
+            answer = use("vulcan", "read", path=path)
+            assert token not in answer and "example.org" not in answer, answer
+        assert token not in phone.succeed("cat /var/log/provider")
+
+    with part("no agent can open the home's own pages"):
+        for url in ["https://openclaw.example.org/readyz", "http://172.17.0.1:${toString cfg.modelRouter.port}/healthz", "http://${nodes.home.networking.primaryIPAddress}/"]:
+            answer = use("mercury", "web_fetch", url=url).lower()
+            assert "block" in answer, answer
+
+    with part("a reminder comes at that time at home"):
+        plan = {"action": "plan", "names": ["bins"]}  # OpenClaw saves nothing without it, in the same turn
+        soon = home.succeed("TZ=America/Chicago date -d '+2 minutes' +%Y-%m-%dT%H:%M").strip()
+        job = {"name": "bins", "schedule": {"kind": "at", "at": soon, "tz": "America/Chicago"}, "payload": {"kind": "agentTurn", "message": "put the bins out"}}
+        event = say(owner, chats["mercury"], f"call automations {json.dumps(plan)} call automations {json.dumps({'action': 'add', 'job': job})}")
+        hears(chats["mercury"], event, "bins")
+        event = say(owner, chats["mercury"], "thank you")
+        hears(chats["mercury"], event, "put the bins out")
+
+    with part("every agent has the tools we picked, and no other"):
+        everyone = {"apply_patch", "automations", "edit", "memory_get", "memory_search", "read", "session_status", "skills_read",
+                    "web_fetch", "web_search", "write"}
+        picked = {"assistant": everyone | {"sessions_spawn", "sessions_yield", "subagents"}, "mind": everyone, "body": everyone,
+                  "engineer": everyone | {"home_backup"}}
+        got: dict[str, set[str]] = {agent: set() for agent in picked}
+        for r in requests():
+            got[who(r)] |= {t["function"]["name"] for t in r["request"].get("tools", [])}
+        assert got == picked, {agent: got[agent] ^ picked[agent] for agent in picked}
+
+    with part("everything the model got came through the router"):
+        everything = requests()
+        assert all(r["agent"].startswith("python-httpx") for r in everything), {r["agent"] for r in everything}
+        assert all(r["request"]["model"] == "test-model" for r in everything)
+        assert all(r["request"].get("reasoning_effort") == "xhigh" for r in everything), {r["request"].get("reasoning_effort") for r in everything}
+
+    with part("the agents' own words reach the model as we wrote them"):
+        for r in everything:
+            if "Mercury" in told(r):
+                assert "you're a fiduciary to the owner" in told(r).lower(), told(r)[:6000]
+
+    assert not failed, failed
+  '';
+}

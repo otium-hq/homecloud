@@ -1,6 +1,9 @@
 # otium-matrix-account create LOGIN NAME     make the account if it's missing; safe to run at every boot
 # otium-matrix-account new-password LOGIN    a new password, which signs out every device; safe to repeat after a failure
 # otium-matrix-account notice LOGIN ID TEXT  a message from the server itself, once per ID
+# otium-matrix-account chat LOGIN OWNER      an open chat between the two, once; the owner has nothing to accept
+# otium-matrix-account devices LOGIN         how many apps this account is signed in on
+# otium-matrix-account messages LOGIN        0 while that open chat is empty, 1 when somebody has written there
 # The password is in /var/lib/otium/matrix/LOGIN. Needs DOMAIN, and Synapse running.
 umask 077
 command=$1 login=$2
@@ -54,6 +57,38 @@ case $command in
   notice)
     jq -n --arg user "$user" --arg text "$4" '{ user_id: $user, content: { msgtype: "m.text", body: $text } }' \
       | call PUT "/_synapse/admin/v1/send_server_notice/$3" > /dev/null
+    ;;
+  chat)
+    room=$passwords/$login.room owner="@$3:$DOMAIN"
+    [[ -e $room ]] && exit
+    # Acts as someone, for five minutes and without a new device on their list
+    as() { # user, method, path; the body on stdin
+      local token
+      token=$(jq -n '{ valid_until_ms: ((now + 300) * 1000 | floor) }' | call POST "/_synapse/admin/v1/users/$1/login" | jq -r .access_token)
+      curl -sS --fail-with-body -X "$2" -H @<(echo "Authorization: Bearer $token") --json @- "$api/_matrix/client/v3/$3"
+    }
+    # Reason: a power cut halfway must not leave the owner with two chats
+    if [[ ! -s $room.tmp ]]; then
+      jq -n --arg owner "$owner" '{ preset: "trusted_private_chat", is_direct: true, invite: [$owner] }' \
+        | as "$user" POST createRoom | jq -r .room_id > "$room.tmp"
+      sync "$room.tmp"
+    fi
+    id=$(cat "$room.tmp")
+    echo '{}' | as "$owner" POST "join/$id" > /dev/null
+    direct() { # whose list of direct chats, with whom
+      local list
+      list=$(echo '{}' | as "$1" GET "user/$1/account_data/m.direct" 2> /dev/null) || list='{}'
+      jq --arg with "$2" --arg id "$id" '.[$with] = ((.[$with] // []) + [$id] | unique)' <<< "$list" \
+        | as "$1" PUT "user/$1/account_data/m.direct" > /dev/null
+    }
+    direct "$owner" "$user"
+    direct "$user" "$owner"
+    mv "$room.tmp" "$room"
+    ;;
+  devices) echo | call GET "/_synapse/admin/v2/users/$user/devices" | jq .total ;;
+  messages)
+    echo | call GET "/_synapse/admin/v1/rooms/$(cat "$passwords/$login.room")/messages?dir=b&limit=1&filter=%7B%22types%22%3A%5B%22m.room.message%22%5D%7D" \
+      | jq '.chunk | length'
     ;;
   *) echo "unknown command: $command" >&2; exit 2 ;;
 esac

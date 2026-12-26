@@ -13,6 +13,7 @@
 rectangle home_server #line.dashed {
     rectangle "containers (pinned images)" as containers {
         rectangle openclaw_gateway
+        rectangle model_router
         rectangle ntfy
         rectangle synapse
         rectangle jellyfin
@@ -26,6 +27,8 @@ rectangle home_server #line.dashed {
     }
 }
 caddy -- containers: http
+openclaw_gateway -- caddy: chat (Matrix)
+openclaw_gateway -- model_router: every word to a model
 containers -- postgres: unix socket
 containers -- redis: unix socket
 ```
@@ -70,6 +73,32 @@ opt a service is added later
     home_server --> phone: only the new service's sign-in
 end
 ```
+
+### Agents
+
+They exist once the home has a model (`otium.model`). Changing it is one line and a switch.
+
+```plantuml
+participant owner
+participant synapse
+participant openclaw
+participant model_router
+participant model
+
+home_server -> synapse: accounts for Mercury, Minerva, Atlas and Vulcan, each with a chat with the owner
+owner -> synapse: signs in to chat for the first time
+openclaw -> synapse: Mercury speaks first, once per home
+owner -> synapse: a message
+synapse -> openclaw: to that agent; nobody but the owner gets an answer
+openclaw -> model_router: the chat
+alt the model runs in the home (inHome)
+    model_router -> model: as it is
+else online
+    model_router -> model: names and numbers swapped, and put back in the answer
+end
+```
+
+A web search goes to DuckDuckGo with the real words, names included, as if the owner had typed it.
 
 ### New phone
 

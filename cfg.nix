@@ -18,6 +18,15 @@
       hash = "sha256-ZGtKVhCf8ACyRdiXvT+MZoc4uQ8t2F9VaEYsvyF4xnk=";
     };
   };
+  modelRouter = {
+    port = 8786; # docker's own network only, for OpenClaw
+    image = {
+      imageName = "registry.gitlab.com/otium-hq/model-router";
+      finalImageTag = "f4819ee";
+      imageDigest = "sha256:b43d023ba60a0a0a90f5d082e6857adb49642507e539dfe7cdd365754e984be7";
+      hash = "sha256-Z9ifHcv6pNnbRlNta2a1rJK9TvpA3xEiPP37EUWAmKI=";
+    };
+  };
   synapse = {
     port = 8008; # loopback; Caddy fronts it as matrix.<domain>
     image = {

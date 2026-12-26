@@ -1,5 +1,6 @@
 # An agent asks about the backup, starts one or proposes a place for it. Whatever a tricked agent sends, even straight to the
 # socket, it gets no key, changes nothing and learns nothing about the home's network.
+agents:
 { pkgs, ... }:
 let
   cfg = import ../cfg.nix;
@@ -9,10 +10,12 @@ in
 
   nodes = {
     home = {
-      imports = [ ../server/agent-door.nix ../server/backup-door.nix ];
+      imports = [ ../server/agents.nix ../server/backup-door.nix ];
+      otium.workspaces = agents;
+      otium.model = { url = "http://127.0.0.1:9000/v1"; name = "none"; }; # nobody thinks here; it's what makes the agents
       otium.lanInterface = "eth1";
       systemd.tmpfiles.rules = [ "C /boot/otium-home.json 0600 - - - ${pkgs.callPackage ./home.nix { }}" ];
-      virtualisation = { memorySize = 6144; cores = 4; diskSize = 20480; };
+      virtualisation = { memorySize = 10240; cores = 4; diskSize = 30720; };
     };
     laptop = { };
   };
@@ -41,11 +44,9 @@ in
     home.wait_until_succeeds(f"curl -sf {GATEWAY}/readyz", timeout=300)
 
     with subtest("only Vulcan has the tool"):
-        home.succeed("docker exec openclaw node dist/index.js config set agents.entries.engineer '{}' --strict-json", "docker restart openclaw")
-        home.wait_until_succeeds(f"curl -sf {GATEWAY}/readyz", timeout=300)
         answer = tool(action="status")
         assert "no backup is set up" in answer, answer
-        answer = tool(agent="main", action="status")
+        answer = tool(agent="assistant", action="status")
         assert answer.startswith("404 "), answer
 
     with subtest("nothing else is on offer, not even straight at the socket"):

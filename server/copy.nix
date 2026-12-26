@@ -2,9 +2,9 @@
 { lib, writeText, writeShellApplication, coreutils, docker, gnutar, gzip, postgresql, rsync, sqlite, systemd, util-linux }:
 let
   cfg = import ../cfg.nix;
-  # Which release each app's data is from: a restore refuses data newer than itself
+  # Which release each app's data is from: a restore refuses data newer than itself. model-router keeps none
   VERSIONS = writeText "versions.json" (builtins.toJSON
-    (lib.mapAttrs (_: app: app.image.finalImageTag) (lib.filterAttrs (_: app: app ? image) cfg)));
+    (lib.mapAttrs (_: app: app.image.finalImageTag) (lib.filterAttrs (name: app: app ? image && name != "modelRouter") cfg)));
 in
 writeShellApplication {
   name = "otium-copy";

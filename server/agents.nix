@@ -1,0 +1,131 @@
+# The five agents in OpenClaw: who they are, what each may use, and a chat with the owner for four of them. Their words
+# come from the agents repo (otium.workspaces) and are read-only here, so an update brings new ones. The rest of an agent's
+# folder is the owner's, and nothing of ours writes there again once it's made.
+{ config, lib, pkgs, ... }:
+let
+  words = config.otium.workspaces;
+  home = "/home/node/.openclaw";
+  everyone = [ "read" "write" "edit" "apply_patch" "memory_search" "memory_get" "web_search" "web_fetch" "cron" "session_status" ];
+  team = [ "mind" "body" "engineer" ];
+  # Reason: no shell for anyone. The gateway's token and the chat passwords are in a file its user can read
+  agents = {
+    assistant = { name = "Mercury"; tools = null; }; # notMercury, below
+    mind = { name = "Minerva"; tools = everyone; };
+    body = { name = "Atlas"; tools = everyone; };
+    engineer = { name = "Vulcan"; tools = everyone ++ [ "home_backup" ]; };
+    frontdesk = { name = "Janus"; tools = [ ]; }; # strangers talk to him, so he gets nothing, and no chat
+  };
+  # Reason: OpenClaw lets Vulcan keep home_backup in work from Mercury only when Mercury has a deny list and no allow list. So
+  # these are all its other tools. A new release can bring more: tests/agents.nix fails when anyone gets a tool we didn't pick
+  notMercury = [
+    "group:github" "group:media" "group:messaging" "group:nodes" "group:runtime" "group:ui"
+    "agents_list" "agents_wait" "ask_user" "conversations_list" "conversations_send" "conversations_turn" "create_goal"
+    "deep_research" "dir_fetch" "dir_list" "dismiss_task" "file_fetch" "file_write" "gateway" "get_goal" "github_read"
+    "github_search" "home_backup" "intent"
+    "ls" "node_inference" "openclaw" "plugins" "presence" "progress_card" "session_project" "sessions" "sessions_create"
+    "sessions_history" "sessions_list" "sessions_search" "sessions_send" "skill_library" "skill_workshop" "skills_search"
+    "suggest_task" "talk_voice" "transcripts" "update_goal"
+  ];
+  chatting = lib.filterAttrs (_: agent: agent.tools != [ ]) agents;
+  login = agent: lib.toLower agent.name;
+  plugin = name: hash: pkgs.callPackage ./openclaw-plugin.nix { inherit name hash; };
+  plugins = {
+    matrix = plugin "matrix" "sha512-ROs82S/H7HjzKkoDeNNZVfPpHXHZKufjgLADwYhJomQHhJvCWuMdFVE6yLuJR0KZftB8qjfXWYFn2gz3sZeVDg==";
+    duckduckgo = plugin "duckduckgo-plugin" "sha512-YapHdcrPo71+LHMh4D7zO8t34e2kI9n5n30jhwmr9Y8vKAHtua3jpse7AH1jolwHm871qJVxFiIBdsDI4yF6ZA==";
+  };
+  # Skills that need a shell or something a home doesn't have yet
+  notYet = [ "calendar" "concerts" "phone" "phone-errand" "wger" ];
+  skills = id:
+    let folder = "${words}/workspaces/${id}/skills"; in
+    lib.optionals (builtins.pathExists folder) (map (name: "skills/${name}") (lib.subtractLists notYet (lib.attrNames (builtins.readDir folder))));
+  # Reason: each skill by itself, not the whole folder, because agents write their own next to ours
+  ours = id: lib.filter (file: builtins.pathExists "${words}/workspaces/${id}/${file}") [ "AGENTS.md" "SOUL.md" ] ++ skills id;
+in
+{
+  imports = [ ./agent-door.nix ./mercury-hello.nix ./model-router.nix ./owner-accounts.nix ];
+
+  options.otium.workspaces = lib.mkOption { type = lib.types.path; description = "The agents repo."; };
+
+  config = lib.mkIf (config.otium.model != null) {
+    otium.openclaw.plugins = map (name: "/plugins/${name}") (lib.attrNames plugins);
+    otium.openclaw.secrets = lib.mapAttrs' (_: agent: lib.nameValuePair (login agent) "/var/lib/otium/matrix/${login agent}") chatting;
+    otium.openclaw.settings = {
+      agents = {
+        ownership = "explicit";
+        defaults = { skipBootstrap = true; systemAgent.agentId = "assistant"; };
+        entries = lib.mapAttrs (id: agent: {
+          inherit (agent) name;
+          workspace = "${home}/workspace-${id}";
+          tools =
+            if id == "assistant" then { deny = notMercury; }
+            else if agent.tools == [ ] then { deny = [ "*" ]; }
+            else { allow = agent.tools; };
+        } // lib.optionalAttrs (id == "assistant") {
+          subagents = { allowAgents = team; delegateToolsTo = [ "engineer" ]; };
+        }) agents;
+      };
+      tools = {
+        deny = [ "exec" "process" "code_execution" ];
+        fs.workspaceOnly = true;
+        toolSearch = false; # an agent has about a dozen tools, so the model sees them all instead of having to look them up
+        web.search.provider = "duckduckgo"; # needs no key
+        # Reason: private addresses are blocked by themselves; the home's public name isn't
+        web.fetch.ssrfPolicy.blockedHostnames = [ "{DOMAIN}" "*.{DOMAIN}" ];
+      };
+      skills.allowBundled = [ ];
+      plugins.entries = lib.mapAttrs (_: _: { enabled = true; }) plugins;
+      commands = { ownerAllowFrom = [ "matrix:@{OWNER}:{DOMAIN}" ]; restart = false; };
+      bindings = lib.mapAttrsToList (id: agent: { agentId = id; match = { channel = "matrix"; accountId = login agent; }; }) chatting;
+      channels.matrix = {
+        enabled = true;
+        homeserver = "https://matrix.{DOMAIN}";
+        network.dangerouslyAllowPrivateNetwork = true; # our own server, see hosts below
+        defaultAccount = "mercury";
+        dm = { policy = "allowlist"; allowFrom = [ "@{OWNER}:{DOMAIN}" ]; };
+        groupPolicy = "disabled";
+        autoJoin = "always"; # the owner may start another chat; nobody else gets an answer
+        configWrites = false;
+        accounts = lib.mapAttrs' (_: agent: lib.nameValuePair (login agent) {
+          userId = "@${login agent}:{DOMAIN}";
+          password = { source = "file"; provider = "home"; id = "/${login agent}"; };
+          deviceName = "Home server";
+        }) chatting;
+      };
+    };
+    otium.openclaw.prepare = ''
+      # Reason: a home's public name may not loop back through its router, so chat is mapped straight to Caddy
+      printf '%s\n' "127.0.0.1 localhost" "172.17.0.1 matrix.$DOMAIN" > /run/otium-openclaw/hosts
+      chmod 644 /run/otium-openclaw/hosts
+      ${builtins.readFile ./agent-folder.sh}
+      ${lib.concatMapStrings (id: "agent_folder ${id} ${words}\n") (lib.attrNames agents)}
+    '';
+
+    virtualisation.oci-containers.containers.openclaw.volumes =
+      lib.mapAttrsToList (name: files: "${files}:/plugins/${name}:ro") plugins
+      ++ [ "/run/otium-openclaw/hosts:/etc/hosts:ro" ]
+      ++ lib.concatMap (id: map (file: "${words}/workspaces/${id}/${file}:${home}/workspace-${id}/${file}:ro") (ours id)) (lib.attrNames agents);
+
+    systemd.services.docker-openclaw = {
+      wants = [ "agent-accounts.service" ];
+      after = [ "agent-accounts.service" "caddy.service" ];
+      serviceConfig.RuntimeDirectory = "otium-openclaw";
+    };
+
+    systemd.services.agent-accounts = {
+      description = "Make the agents' chat accounts, and a chat with the owner for each";
+      wantedBy = [ "multi-user.target" ];
+      requires = [ "home-values.service" ];
+      wants = [ "owner-accounts.service" ];
+      after = [ "home-values.service" "docker-synapse.service" "owner-accounts.service" ];
+      path = [ (pkgs.callPackage ./matrix-account.nix { }) pkgs.jq ];
+      serviceConfig = { Type = "oneshot"; RemainAfterExit = true; EnvironmentFile = "/run/otium/home.env"; Restart = "on-failure"; RestartSec = 30; };
+      script = ''
+        owner=$(jq -r .owner_login /var/lib/otium/home.json)
+        for name in ${lib.concatMapStringsSep " " (agent: agent.name) (lib.attrValues chatting)}; do
+          otium-matrix-account create "''${name,,}" "$name"
+          otium-matrix-account chat "''${name,,}" "$owner"
+        done
+      '';
+    };
+  };
+}
