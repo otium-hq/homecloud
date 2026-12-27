@@ -60,6 +60,7 @@ in
     ACCOUNT = "DOMAIN=example.org ${pkgs.callPackage ../server/matrix-account.nix { }}/bin/otium-matrix-account"
     READY = "curl -sf http://127.0.0.1:${toString cfg.openclaw.port}/readyz"
     MERCURY = "/var/lib/openclaw/state/workspace-assistant"
+    INTRO = json.load(open("${agents}/bootstrap/intro.json"))
     INTERVIEW = "This is your first conversation with the owner"
     sent = 0
     failed: list[str] = []
@@ -81,12 +82,14 @@ in
         home.wait_until_succeeds("docker logs openclaw 2>&1 | grep -F 'Model request failed'", timeout=300)
         time.sleep(200)
         assert since(chats["mercury"], "") == []
+        planned = jobs()
         phone.succeed("systemctl start provider")
         hears(chats["mercury"], "", "signed in to this chat for the first time", 600)
         home.wait_until_succeeds("test -e /var/lib/otium/matrix/mercury.hello", timeout=120)
         assert INTERVIEW in told(requests()[-1]), told(requests()[-1])
         assert len(since(chats["mercury"], "")) == 1, since(chats["mercury"], "")
 
+    ${builtins.readFile ./agents-intro.py}
     with part("Mercury answers"):
         ask("mercury", "hello there", "hello there")
         assert home.succeed(f"cat {MERCURY}/USER.md").count("Ada Lovelace") == 1
@@ -167,6 +170,8 @@ in
         hears(chats["mercury"], event, "bins")
         event = say(owner, chats["mercury"], "thank you")
         hears(chats["mercury"], event, "put the bins out")
+        time.sleep(10)
+        assert str(since(chats["mercury"], event)).count("put the bins out") == 1, since(chats["mercury"], event)
 
     with part("every agent has the tools we picked, and no other"):
         everyone = {"apply_patch", "automations", "edit", "memory_get", "memory_search", "read", "session_status", "skills_read",

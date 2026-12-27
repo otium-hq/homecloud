@@ -76,6 +76,8 @@ in
       plugins.entries = lib.mapAttrs (_: _: { enabled = true; }) plugins;
       commands = { ownerAllowFrom = [ "matrix:@{OWNER}:{DOMAIN}" ]; restart = false; };
       bindings = lib.mapAttrsToList (id: agent: { agentId = id; match = { channel = "matrix"; accountId = login agent; }; }) chatting;
+      # Reason: OpenClaw sends a reminder where the owner last wrote. Before their first words that's nowhere, and it's lost
+      cron.agents = lib.mapAttrs (_: agent: { delivery = { channel = "matrix"; accountId = login agent; to = "user:@{OWNER}:{DOMAIN}"; }; }) chatting;
       channels.matrix = {
         enabled = true;
         homeserver = "https://matrix.{DOMAIN}";

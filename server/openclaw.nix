@@ -118,7 +118,7 @@ in
       CLAWHUB_DISABLE_TELEMETRY = "1";
     };
     capabilities = { NET_RAW = false; NET_ADMIN = false; };
-    # Reason: TZ comes from home.env; without it "remind me at 8" would mean 8 in UTC
+    # Reason: TZ comes from home.env, so a repeating job without a zone runs on the home's clock. A one-time one is still read as UTC
     extraOptions = [ "--security-opt=no-new-privileges:true" "--env=TZ" ];
   };
   config.systemd.services.docker-openclaw = {

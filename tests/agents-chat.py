@@ -58,6 +58,11 @@ def use(agent: str, tool: str, **args: object) -> str:
 def requests() -> list[dict]:
     return [json.loads(line) for line in phone.succeed("cat /var/log/provider").splitlines()]
 
+def jobs() -> list[dict]:
+    """What the home planned for the first days, by name."""
+    listed = json.loads(home.succeed("docker exec openclaw node dist/index.js cron list --all --json"))["jobs"]
+    return sorted((job for job in listed if job["name"].startswith("intro-")), key=lambda job: job["name"])
+
 def texts(request: dict) -> list[tuple[str, str]]:
     """Every message's role and words."""
     said = []
