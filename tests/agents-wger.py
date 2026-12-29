@@ -1,0 +1,17 @@
+# The part of tests/agents.nix about Atlas and wger, the owner's readings, workouts and food. It comes after the switch to a model in the home: the redactor takes a tool's name in a message for a person's.
+with part("Atlas sees what the cuff and the scale sent, and what he writes down is the owner's"):
+    token = home.succeed("cat /var/lib/otium/wger/ada.token").strip()
+    wger = f"curl -sS --fail -H 'Authorization: Token {token}' {WGER}"
+    reading = {"device_id": "ad-cuff", "source": "ble", "recorded_at": "2026-12-16T12:00:00Z", "metrics": [
+        {"key": "blood_pressure_systolic", "value": 122, "unit": "mmHg"}, {"key": "blood_pressure_diastolic", "value": 78, "unit": "mmHg"}]}
+    scale = {"device_id": "renpho-scale", "source": "ble", "recorded_at": "2026-12-16T07:00:00Z", "metrics": [
+        {"key": "body_weight", "value": 82, "unit": "kg"}, {"key": "skeletal_muscle_percent", "value": 41.5, "unit": "%"},
+        {"key": "visceral_fat", "value": 9, "unit": "level"}]}
+    for envelope in (reading, scale):
+        home.succeed(f"{wger}/measurement/ingest/ --json '{json.dumps(envelope)}'")
+    pressure = use("atlas", "wger__get_blood_pressure_history")
+    assert "122" in pressure, pressure
+    categories = use("atlas", "wger__list_measurement_categories")
+    assert "Visceral fat" in categories, categories
+    use("atlas", "wger__log_body_weight", weight=81.4)
+    assert "81.40" in home.succeed(f"{wger}/weightentry/")

@@ -28,7 +28,7 @@ in
       # An update, and a home that gets its own model
       specialisation.update.configuration.otium = { workspaces = words.next; model.inHome = true; };
       system.switch.enable = true;
-      virtualisation = { memorySize = 8192; cores = 8; diskSize = 30720; };
+      virtualisation = { memorySize = 9216; cores = 8; diskSize = 30720; };
       # The containers must trust the test's certificates, as they trust Let's Encrypt's in a real home
       virtualisation.oci-containers.containers = {
         synapse = { volumes = [ "/var/lib/test-ca.pem:/test-ca.pem:ro" ]; environment.SSL_CERT_FILE = "/test-ca.pem"; };
@@ -56,6 +56,7 @@ in
     MERCURY = "/var/lib/openclaw/state/workspace-assistant"
     INTRO = [job for job in json.load(open("${words.now}/bootstrap/intro.json"))["jobs"] if job["name"] in ["intro-backup", "intro-tea"]]
     INTERVIEW = "This is your first conversation with the owner"
+    WGER = "http://127.0.0.1:${toString cfg.wger.port}/api/v2"
     failed: list[str] = []
 
     ${builtins.readFile ./agents-chat.py}
@@ -67,7 +68,7 @@ in
     with subtest("a chat with each agent that can do its job waits for the owner, with nothing to accept"):
         owner = login("ada")
         direct = call(owner, "GET", "user/@ada:example.org/account_data/m.direct")
-        chats = {agent: direct[f"@{agent}:example.org"][0] for agent in ["mercury", "minerva", "vulcan"]}
+        chats = {agent: direct[f"@{agent}:example.org"][0] for agent in ["mercury", "minerva", "atlas", "vulcan"]}
         assert sorted(chats.values()) == sorted(call(owner, "GET", "joined_rooms")["joined_rooms"]), chats
         faces = pictures()  # before Mercury's hello: Element keeps the picture a message was sent with
         home.succeed("systemctl restart agent-accounts.service")
@@ -111,7 +112,8 @@ in
 
     with part("Vulcan can ask about the backup, and nobody else"):
         assert "no backup is set up" in use("vulcan", "home_backup", action="status")
-        ask("minerva", "it is minerva", "minerva")
+        for agent in ["minerva", "atlas"]:
+            ask(agent, f"it is {agent}", agent)
 
     with part("Mercury hands work to Vulcan and brings the answer"):
         task = 'call home_backup {"action": "status"}'
@@ -146,6 +148,7 @@ in
         assert "Beatrice Kowalczyk came by" in phone.succeed("tail -n 1 /var/log/provider")
         assert home.succeed("cat ${agents}/workspaces/assistant/AGENTS.md").strip() in told(requests()[-1]), told(requests()[-1])
 
+    ${builtins.readFile ./agents-wger.py}
     with part("no agent can read the home's secrets"):
         token = home.succeed("cat /var/lib/openclaw/token").strip()
         for path in ["/home/node/.openclaw/secrets.json", "../secrets.json"]:
@@ -172,7 +175,8 @@ in
     with part("every agent has the tools we picked, and no other"):
         everyone = {"apply_patch", "automations", "edit", "memory_get", "memory_search", "read", "session_status", "skills_read",
                     "web_fetch", "web_search", "write"}
-        picked = {"assistant": everyone | {"sessions_spawn", "sessions_yield", "subagents"}, "mind": everyone, "engineer": everyone | {"home_backup"}}
+        picked = {"assistant": everyone | {"sessions_spawn", "sessions_yield", "subagents"}, "mind": everyone, "body": everyone | {f"wger__{tool}" for tool in json.loads('${builtins.toJSON (import ../server/wger-tools.nix)}')},
+                  "engineer": everyone | {"home_backup"}}
         got: dict[str, set[str]] = {agent: set() for agent in picked}
         for r in requests():
             got[who(r)] |= {t["function"]["name"] for t in r["request"].get("tools", [])}

@@ -12,7 +12,7 @@ trying=$dir/trying # "RELEASE NEW-SYSTEM OLD-SYSTEM", from before the restart un
 profile=/nix/var/nix/profiles/system
 running=$(readlink -f /run/current-system)
 # Reason: an app that was broken before can't be the new release's fault, so only the ones that worked have to work there
-apps=(chat documents calendar notifications agents)
+apps=(chat documents calendar health notifications agents)
 always=(database network sign-up updates) # what every home needs, whatever worked before
 # Reason: Nix's notes on what the download server has don't survive a power cut, and with broken notes it finds no release
 # ever again. In /run they start empty after every restart

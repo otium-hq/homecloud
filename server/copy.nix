@@ -2,9 +2,9 @@
 { lib, writeText, writeShellApplication, coreutils, docker, gnutar, gzip, postgresql, rsync, sqlite, systemd, util-linux }:
 let
   cfg = import ../cfg.nix;
-  # Which release each app's data is from: a restore refuses data newer than itself. model-router keeps none
+  # Which release each app's data is from: a restore refuses data newer than itself. model-router and wger-mcp keep none
   VERSIONS = writeText "versions.json" (builtins.toJSON
-    (lib.mapAttrs (_: app: app.image.finalImageTag) (lib.filterAttrs (name: app: app ? image && name != "modelRouter") cfg)));
+    (lib.mapAttrs (_: app: app.image.finalImageTag) (lib.filterAttrs (name: app: app ? image && !lib.elem name [ "modelRouter" "wgerMcp" ]) cfg)));
 in
 writeShellApplication {
   name = "otium-copy";
@@ -13,8 +13,8 @@ writeShellApplication {
   text = builtins.readFile ./copy.sh;
   passthru = {
     inherit VERSIONS;
-    paths = [ "/var/lib/otium-copy" "/var/lib/paperless" "/var/lib/synapse" ];
-    # Paperless makes its search index again when it's missing; the rest are caches of other servers' files
-    exclude = [ "/var/lib/paperless/data/index" "/var/lib/paperless/data/log" "/var/lib/synapse/data/media_store/url_cache*" "/var/lib/otium-copy/*.tmp" ];
+    paths = [ "/var/lib/otium-copy" "/var/lib/paperless" "/var/lib/synapse" "/var/lib/wger" ];
+    # Paperless makes its search index again when it's missing, and wger its static files; the rest are caches of other servers' files
+    exclude = [ "/var/lib/paperless/data/index" "/var/lib/paperless/data/log" "/var/lib/synapse/data/media_store/url_cache*" "/var/lib/wger/static" "/var/lib/otium-copy/*.tmp" ];
   };
 }

@@ -3,18 +3,18 @@
 { pkgs, ... }:
 let
   cfg = import ../cfg.nix;
-  accounts = map (file: pkgs.callPackage file { }) [ ./matrix-account.nix ./paperless-account.nix ./radicale-account.nix ];
+  accounts = map (file: pkgs.callPackage file { }) [ ./matrix-account.nix ./paperless-account.nix ./radicale-account.nix ./wger-account.nix ];
 in
 {
-  imports = [ ./paperless.nix ./radicale.nix ./synapse.nix ./values.nix ];
+  imports = [ ./paperless.nix ./radicale.nix ./synapse.nix ./values.nix ./wger.nix ];
 
   systemd.services.owner-accounts = {
     description = "Make the owner's account in every app";
     wantedBy = [ "multi-user.target" ];
     requires = [ "home-values.service" ];
-    wants = [ "docker-paperless.service" "docker-radicale.service" "docker-synapse.service" ];
-    after = [ "home-values.service" "docker-paperless.service" "docker-radicale.service" "docker-synapse.service" ];
-    path = accounts ++ [ pkgs.curl pkgs.jq ];
+    wants = [ "docker-paperless.service" "docker-radicale.service" "docker-synapse.service" "docker-wger.service" ];
+    after = [ "home-values.service" "docker-paperless.service" "docker-radicale.service" "docker-synapse.service" "docker-wger.service" ];
+    path = accounts ++ [ pkgs.curl pkgs.jq pkgs.openssl ];
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
@@ -35,6 +35,8 @@ in
       { ready ${toString cfg.synapse.port}/health && timeout 120 otium-matrix-account create "$login" "$name"; } || failed=1
       { ready ${toString cfg.paperless.port}/accounts/login/ && timeout 120 otium-paperless-account create "$login" "$name"; } || failed=1
       { ready ${toString cfg.radicale.port}/.web/ && timeout 120 otium-radicale-account create "$login"; } || failed=1
+      # Nobody keeps this password: the phone, the watch and Atlas sign in with the token
+      { ready ${toString cfg.wger.port}/api/v2/version/ && openssl rand -hex 32 | timeout 120 otium-wger-account create "$login" "$name"; } || failed=1
       exit $failed
     '';
   };

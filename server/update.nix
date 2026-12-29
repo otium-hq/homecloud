@@ -20,6 +20,7 @@ let
       CHAT = local apps.synapse;
       DOCUMENTS = local apps.paperless;
       CALENDAR = local apps.radicale;
+      HEALTH = local apps.wger;
       NOTIFICATIONS = local apps.ntfy;
       AGENTS = local apps.openclaw;
       SIGN_UP = local apps.signup;

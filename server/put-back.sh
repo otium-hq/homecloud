@@ -25,13 +25,16 @@ own() { # user, its folder
 
 database synapse --template=template0 --encoding=UTF8 --locale=C
 database paperless
+database wger
 # Reason: by name, because another release may have given these users other numbers
 own synapse "$new/var/lib/synapse/data"
 for folder in data media consume export; do own paperless "$new/var/lib/paperless/$folder"; done
+own wger "$new/var/lib/wger/media"
 own signup "$copy/signup"
 own 1000 "$copy/openclaw/state" # the image runs as node, uid 1000
 put "$new/var/lib/synapse" /var/lib/synapse
 put "$new/var/lib/paperless" /var/lib/paperless
+put "$new/var/lib/wger" /var/lib/wger
 put "$copy/openclaw" /var/lib/openclaw
 put "$copy/radicale" /var/lib/radicale
 put "$copy/signup" /var/lib/signup

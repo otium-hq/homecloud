@@ -53,7 +53,7 @@ in
     description = "Sign the old phone out of every service";
     requires = [ "home-values.service" ];
     after = [ "home-values.service" "docker-ntfy.service" "owner-accounts.service" "signup.service" "update-check.service" ];
-    path = map (file: pkgs.callPackage file { }) [ ./matrix-account.nix ./paperless-account.nix ./radicale-account.nix ] ++ [ pkgs.jq pkgs.util-linux ];
+    path = map (file: pkgs.callPackage file { }) [ ./matrix-account.nix ./paperless-account.nix ./radicale-account.nix ./wger-account.nix ] ++ [ pkgs.jq pkgs.openssl pkgs.util-linux ];
     startLimitIntervalSec = 0; # never give up
     serviceConfig = { Type = "oneshot"; EnvironmentFile = "/run/otium/home.env"; Restart = "on-failure"; RestartSec = 10; };
     script = ''
@@ -75,11 +75,14 @@ in
       # Its start makes a new password when there's none, and drops the old phone's open connection
       new_ntfy_password() { rm -f /var/lib/otium/ntfy-phone-password && timeout 60 systemctl restart docker-ntfy.service; }
 
+      new_health_password() { openssl rand -hex 32 | timeout 60 otium-wger-account new-password "$login" && systemctl try-restart --no-block docker-wger-mcp.service; }
+
       # Reason: one broken app must not leave the lost phone in the others
       sign_out notifications new_ntfy_password
       sign_out chat timeout 60 otium-matrix-account new-password "$login"
       sign_out documents timeout 60 otium-paperless-account new-password "$login"
       sign_out calendar timeout 60 otium-radicale-account new-password "$login"
+      sign_out health new_health_password
 
       if [[ -n $failed ]]; then
         # Reason: made where only root can write; in sign-up's folder this name could be a link to somewhere else

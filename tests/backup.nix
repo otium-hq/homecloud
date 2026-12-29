@@ -67,6 +67,7 @@ in
 
     MATRIX = "http://127.0.0.1:${toString cfg.synapse.port}/_matrix/client/v3"
     PAPERLESS = "http://127.0.0.1:${toString cfg.paperless.port}/api"
+    WEIGHTS = "http://127.0.0.1:${toString cfg.wger.port}/api/v2/weightentry/"
     EVENT = "http://127.0.0.1:${toString cfg.radicale.port}/ada/calendar/dentist.ics"
 
     def password(file: str) -> str:
@@ -81,7 +82,7 @@ in
     old.wait_for_unit("owner-accounts.service", timeout=600)
     old.wait_until_succeeds("curl -sf http://127.0.0.1:${toString cfg.openclaw.port}/readyz", timeout=300)
 
-    with subtest("the home has a document, a chat, an event, and an agent that knows something"):
+    with subtest("the home has a document, a chat, an event, a weight, and an agent that knows something"):
         scan_token = password("paperless/ada.token")
         old.succeed(f"curl -sS --fail -H 'Authorization: Token {scan_token}' -F document=@${scan} {PAPERLESS}/documents/post_document/")
         old.wait_until_succeeds(f"curl -sS -H 'Authorization: Token {scan_token}' '{PAPERLESS}/documents/?query=zeppelin' | grep '\"count\":1'", timeout=180)
@@ -95,6 +96,8 @@ in
             "docker exec openclaw sh -c 'mkdir -p ~/.openclaw/workspace && echo likes tea > ~/.openclaw/workspace/note.md'",
         )
         old.succeed(f"curl -sS --fail {calendar} -T ${event} -H 'Content-Type: text/calendar' {EVENT}")
+        weighs = f"-H 'Authorization: Token {password('wger/ada.token')}'"
+        old.succeed(f"curl -sS --fail {weighs} --json '{{\"date\": \"2026-12-24T09:00:00Z\", \"weight\": \"81.4\"}}' {WEIGHTS}")
 
     with subtest("a wrong key gets a plain no at once, and changes nothing"):
         code, answer = old.execute(use("guess"), timeout=30)
@@ -129,6 +132,7 @@ in
         assert "see you at noon" in new.succeed(f"curl -sS --fail {phone} '{MATRIX}/rooms/{room}/messages?dir=b'")
         new.succeed("grep -aq 'my dog is called Quark' /var/lib/openclaw/state/agents/main/agent/openclaw-agent.sqlite*")
         assert "likes tea" in new.succeed("docker exec openclaw sh -c 'cat ~/.openclaw/workspace/note.md'")
+        assert "81.40" in new.succeed(f"curl -sS --fail {weighs} {WEIGHTS}")
         assert "Dentist" in new.succeed(f"curl -sS --fail {calendar} {EVENT}")
 
     with subtest("a server that has a home refuses another"):

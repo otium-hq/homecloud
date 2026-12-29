@@ -10,7 +10,7 @@
     in
     {
       # Every service, without disks, users or sshd: the tower imports this too
-      nixosModules.server.imports = [ { otium.workspaces = agents; } ./server/agents.nix ./server/backup-door.nix ./server/caddy.nix ./server/code-page.nix ./server/ntfy.nix ./server/openclaw.nix ./server/owner-accounts.nix ./server/paperless.nix ./server/radicale.nix ./server/sign-out.nix ./server/signup.nix ./server/synapse.nix ./server/values.nix ];
+      nixosModules.server.imports = [ { otium.workspaces = agents; } ./server/agents.nix ./server/backup-door.nix ./server/caddy.nix ./server/code-page.nix ./server/ntfy.nix ./server/openclaw.nix ./server/owner-accounts.nix ./server/paperless.nix ./server/radicale.nix ./server/sign-out.nix ./server/signup.nix ./server/synapse.nix ./server/values.nix ./server/wger.nix ];
 
       # What a home gets: every service, on its own disk, with the wired port (whatever slot it sits in) as its network
       nixosModules.home = {
@@ -55,6 +55,7 @@
       checks.x86_64-linux.code-page = pkgs.testers.runNixOSTest ./tests/code-page.nix;
       checks.x86_64-linux.home = pkgs.testers.runNixOSTest (import ./tests/home-boot.nix self.nixosModules.home);
       checks.x86_64-linux.paperless = pkgs.testers.runNixOSTest ./tests/paperless.nix;
+      checks.x86_64-linux.wger = pkgs.testers.runNixOSTest ./tests/wger.nix;
       checks.x86_64-linux.radicale = pkgs.testers.runNixOSTest ./tests/radicale.nix;
       checks.x86_64-linux.sign-out = pkgs.testers.runNixOSTest ./tests/sign-out.nix;
       checks.x86_64-linux.image = pkgs.testers.runNixOSTest ./tests/image.nix;

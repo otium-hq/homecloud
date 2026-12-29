@@ -13,6 +13,7 @@ works() {
     # Reason: the owner's name comes from its database, and without a sign-in, because Synapse takes only a few
     chat) get "$CHAT/_matrix/client/v3/profile/@$login:$DOMAIN" ;;
     documents) get -H @<(echo "Authorization: Token $(cat "/var/lib/otium/paperless/$login.token")") "$DOCUMENTS/api/documents/?page_size=1" ;;
+    health) get -H @<(echo "Authorization: Token $(cat "/var/lib/otium/wger/$login.token")") "$HEALTH/api/v2/weightentry/?limit=1" ;;
     calendar) get -K <(password "$login" "radicale/$login") -X PROPFIND -H "Depth: 0" "$CALENDAR/$login/" ;;
     notifications) get -K <(password phone ntfy-phone-password) "$NOTIFICATIONS/upcheck/auth" ;;
     agents) get "$AGENTS/readyz" ;;

@@ -7,12 +7,12 @@ let
   home = "/home/node/.openclaw";
   everyone = [ "read" "write" "edit" "apply_patch" "memory_search" "memory_get" "web_search" "web_fetch" "cron" "session_status" ];
   # Reason: an agent that can't do its job yet only disappoints, so it gets nothing: no account, chat, picture or place in the team
-  notReady = [ "body" "frontdesk" ]; # they need wger and calls
+  notReady = [ "frontdesk" ]; # calls
   # Reason: no shell for anyone. The gateway's token and the chat passwords are in a file its user can read
   agents = removeAttrs {
     assistant = { name = "Mercury"; picture = "sha256-qlsCkDGaBumEhN2yN3kx7YRIkpOwnf7AGZPBapfVW30="; tools = null; }; # notMercury, below
     mind = { name = "Minerva"; picture = "sha256-8MeODjMS0fLix795ONjz6tMFCLlg+MMcKejcHN+asw0="; tools = everyone; };
-    body = { name = "Atlas"; picture = "sha256-KB4NZHHI5AHFVKYtpKCdEokiy6cV4Gr1h0MvXBRIUqE="; tools = everyone; };
+    body = { name = "Atlas"; picture = "sha256-KB4NZHHI5AHFVKYtpKCdEokiy6cV4Gr1h0MvXBRIUqE="; tools = everyone ++ map (tool: "wger__${tool}") (import ./wger-tools.nix); };
     engineer = { name = "Vulcan"; picture = "sha256-VPJUNpfR0CYr2ffOVHnstBj2I88KM66Y+pDO1gky/hg="; tools = everyone ++ [ "home_backup" ]; };
     frontdesk = { name = "Janus"; tools = [ ]; }; # strangers talk to him, so he gets nothing, and no chat
   } notReady;
@@ -27,6 +27,7 @@ let
     "ls" "node_inference" "openclaw" "plugins" "presence" "progress_card" "session_project" "sessions" "sessions_create"
     "sessions_history" "sessions_list" "sessions_search" "sessions_send" "skill_library" "skill_workshop" "skills_search"
     "suggest_task" "talk_voice" "transcripts" "update_goal"
+    "wger__*" # Atlas's
   ];
   chatting = lib.filterAttrs (_: agent: agent.tools != [ ]) agents;
   login = agent: lib.toLower agent.name;
@@ -52,7 +53,7 @@ let
   intro = pkgs.callPackage ./intro.nix { inherit words; inherit (config.otium) offers; };
 in
 {
-  imports = [ ./agent-door.nix ./mercury-hello.nix ./model-router.nix ./owner-accounts.nix ];
+  imports = [ ./agent-door.nix ./mercury-hello.nix ./model-router.nix ./owner-accounts.nix ./wger-mcp.nix ];
 
   options.otium.workspaces = lib.mkOption { type = lib.types.path; description = "The agents repo."; };
   options.otium.offers = lib.mkOption {

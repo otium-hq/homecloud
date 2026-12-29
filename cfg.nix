@@ -54,6 +54,24 @@
       hash = "sha256-sW1aQQNi2r4QARz4qxqc7vpHatNixVTpBkgkp6qixqI=";
     };
   };
+  wger = {
+    port = 8011; # loopback; Caddy fronts it as wger.<domain>
+    image = {
+      imageName = "registry.gitlab.com/otium-hq/wger";
+      finalImageTag = "2.7.0-8deb8dc8";
+      imageDigest = "sha256:eab6e5d7c1699fdc323b9b70ccbd694425a5cac805e13d58d5072038ff5b5489";
+      hash = "sha256-shOf0U4X+I+yP9Q/jXUmGG4mdDL13ubPJMYHl5WnpYA=";
+    };
+  };
+  wgerMcp = {
+    port = 8765; # docker's own network only, for OpenClaw
+    image = {
+      imageName = "ghcr.io/wger-project/mcp-server";
+      finalImageTag = "2.7.1";
+      imageDigest = "sha256:bc8622e3f7a07fe4ba27236d3e2d843f231083be673b41a562b229fdca211a63";
+      hash = "sha256-YMxycY3wOgUHXEGJij+BhZhgKFCXidg506OkVqreahI=";
+    };
+  };
   signup = {
     port = 8787; # loopback; Caddy fronts it as signup.<domain>
     codePort = 8788; # the home's own network only; routers must never forward it

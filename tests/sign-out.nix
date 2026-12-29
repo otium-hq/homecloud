@@ -3,7 +3,7 @@
 { pkgs, ... }:
 let
   ports = import ../cfg.nix;
-  lan = import ./lan.nix { inherit pkgs; sites = [ "matrix" "ntfy" "paperless" "radicale" "signup" ]; };
+  lan = import ./lan.nix { inherit pkgs; sites = [ "matrix" "ntfy" "paperless" "radicale" "signup" "wger" ]; };
 in
 {
   name = "sign-out";
@@ -43,7 +43,7 @@ in
 
     def passwords() -> dict[str, str]:
         files = {"ntfy": "ntfy-phone-password", "matrix": "matrix/ada", "paperless": "paperless/ada", "paperless_token": "paperless/ada.token",
-                 "radicale": "radicale/ada"}
+                 "radicale": "radicale/ada", "wger_token": "wger/ada.token"}
         return {app: home.succeed(f"cat /var/lib/otium/{file}").strip() for app, file in files.items()}
 
     def paperless_token(password: str) -> str:
@@ -63,19 +63,20 @@ in
             "ntfy": f"-u phone:{login['ntfy']} 'https://ntfy.example.org/upCheck/json?poll=1'",
             "matrix": f"-H 'Authorization: Bearer {token['matrix']}' {MATRIX}/account/whoami",
             "paperless": f"-H 'Authorization: Token {token['paperless']}' https://paperless.example.org/api/documents/",
+            "wger": f"-H 'Authorization: Token {login['wger_token']}' https://wger.example.org/api/v2/weightentry/",
             "radicale": f"-u ada:{login['radicale']} -X PROPFIND https://radicale.example.org/ada/calendar/",
         }
         return {app: phone.succeed(f"{CURL} -o /dev/null -w '%{{http_code}}' {what}") for app, what in tries.items()}
 
     DOCUMENTS = {"paperless": "", "paperless_token": ""}
-    IN = {"ntfy": "200", "matrix": "200", "paperless": "200", "radicale": "207"}
-    OUT = {"ntfy": "401", "matrix": "401", "paperless": "401", "radicale": "401"}
+    IN = {"ntfy": "200", "matrix": "200", "paperless": "200", "radicale": "207", "wger": "200"}
+    OUT = {"ntfy": "401", "matrix": "401", "paperless": "401", "radicale": "401", "wger": "401"}
 
     start_all()
     ${lan.ca}
     home.wait_for_unit("owner-accounts.service", timeout=600)
     SITES = ["ntfy.example.org/v1/health", "paperless.example.org/accounts/login/", "radicale.example.org/.web/",
-             "matrix.example.org/_matrix/client/versions"]
+             "matrix.example.org/_matrix/client/versions", "wger.example.org/api/v2/version/"]
     for site in SITES:
         phone.wait_until_succeeds(f"{CURL} --fail -o /dev/null https://{site}", timeout=120)
     sign_ins = enrol_until(200, TOKEN, FIRST)

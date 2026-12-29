@@ -50,14 +50,15 @@ let
       fi
 
       ${config.otium.openclaw.prepare}
-      # Reason: the image is generic, so the home's own words go in when it starts
-      jq --slurpfile home /var/lib/otium/home.json \
-        'walk(if type == "string" then gsub("{DOMAIN}"; $home[0].domain) | gsub("{OWNER}"; $home[0].owner_login) else . end)' \
-        ${gatewayConfig} > ${dir}/openclaw.json
       # Reason: one missing password would keep the whole gateway off, so it gets a wrong one
       { ${lib.concatStrings (lib.mapAttrsToList (name: file: ''
         printf '%s\t%s\n' ${name} "$(cat ${file} 2>/dev/null || echo missing)"
       '') secrets)} } | jq -Rn '[inputs / "\t" | { key: .[0], value: .[1] }] | from_entries' > ${dir}/secrets.json
+      # Reason: the image is generic, so the home's own words go in when it starts
+      jq --slurpfile home /var/lib/otium/home.json --slurpfile secrets ${dir}/secrets.json \
+        'walk(if type == "string" then gsub("{DOMAIN}"; $home[0].domain) | gsub("{OWNER}"; $home[0].owner_login)
+          | gsub("{SECRET:(?<name>[a-z]+)}"; $secrets[0][.name]) else . end)' \
+        ${gatewayConfig} > ${dir}/openclaw.json
       install -m 600 -o 1000 -g 1000 ${dir}/openclaw.json ${dir}/secrets.json ${dir}/state/
     '';
   };
@@ -92,7 +93,7 @@ in
   options.otium.openclaw.settings = lib.mkOption {
     type = (pkgs.formats.json { }).type;
     default = { };
-    description = "More of openclaw.json. {DOMAIN} and {OWNER} become the home's own.";
+    description = "More of openclaw.json. {DOMAIN} and {OWNER} become the home's own; {SECRET:name} is for a place that takes no secret reference.";
   };
 
   options.otium.openclaw.secrets = lib.mkOption {
