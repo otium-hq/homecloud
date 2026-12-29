@@ -73,16 +73,17 @@ in
         home.succeed("systemctl restart agent-accounts.service")
         assert pictures() == faces
 
-    with part("Mercury speaks first, once, and only when the model works"):
+    with part("Mercury speaks first, once, and only when the model works, also when model-router stops the answer"):
         home.wait_until_succeeds("docker logs openclaw 2>&1 | grep -F 'Model request failed'", timeout=300)
         time.sleep(200)
         assert since(chats["mercury"], "") == []
         planned = jobs()
         phone.succeed("systemctl start provider")
-        hears(chats["mercury"], "", "signed in to this chat for the first time", 600)
+        hears(chats["mercury"], "", "Hello, I'm Mercury", 600)
         home.wait_until_succeeds("test -e /var/lib/otium/matrix/mercury.hello", timeout=120)
         assert INTERVIEW in told(requests()[-1]), told(requests()[-1])
-        assert len(since(chats["mercury"], "")) == 1, since(chats["mercury"], "")
+        hello, stopped = since(chats["mercury"], "")
+        assert "I stopped here" in stopped, (hello, stopped)
 
     ${builtins.readFile ./agents-intro.py}
     with part("Mercury answers"):

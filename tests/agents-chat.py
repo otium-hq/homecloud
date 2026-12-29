@@ -89,4 +89,5 @@ def told(request: dict) -> str:
 
 def who(request: dict) -> str:
     """The id of the agent that asked."""
-    return re.findall(r"agent=(\w+) \| session=", "\n".join(words for _, words in texts(request)))[-1]
+    # Reason: the redactor may take the word "session" for a name
+    return re.findall(r"agent=(\w+) \| \w+=agent:", "\n".join(words for _, words in texts(request)))[-1]

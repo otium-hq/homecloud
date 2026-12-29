@@ -30,13 +30,22 @@ in
             delivery: { mode: "announce" }
           }' <<< "$job")" < /dev/null
         done
+        room="room:$(cat /var/lib/otium/matrix/mercury.room)"
+        said=
         # Reason: the chat says whether it's done, not the command: it can fail after the message went out. An owner who
         # wrote first has started the conversation too
         while messages=$(otium-matrix-account messages mercury) || exit 1; [[ $messages == 0 ]]; do
-          docker exec openclaw node dist/index.js agent --agent assistant --deliver --reply-channel matrix --reply-account mercury \
-            --reply-to "room:$(cat /var/lib/otium/matrix/mercury.room)" \
-            --message "The owner just signed in to this chat for the first time. Start your first conversation with them." || sleep 60
+          said=$(docker exec openclaw node dist/index.js agent --agent assistant --deliver --reply-channel matrix --reply-account mercury \
+            --reply-to "$room" \
+            --message "The owner just signed in to this chat for the first time. Start your first conversation with them.") || sleep 60
+          echo "$said"
         done
+        # Reason: model-router can put this in place of an answer, and that's no hello. These words need no model, and Mercury
+        # starts the conversation when the owner answers
+        if [[ $said == *"[I stopped here"* ]]; then
+          until docker exec openclaw node dist/index.js message send --channel matrix --account mercury --target "$room" \
+            --message "Hello, I'm Mercury, your assistant. Write me a few words, and we'll get started."; do sleep 60; done
+        fi
         touch ${done}
       '';
     };
