@@ -3,11 +3,11 @@
     "agents": {
       "flake": false,
       "locked": {
-        "lastModified": 1798325001,
-        "narHash": "sha256-QdL6ms6s2/gb+ZQPbsiRffd3yDbYFLIURsel7z5GgfY=",
+        "lastModified": 1798575775,
+        "narHash": "sha256-o1UnhI3Spd4/jNTShmcYGOquLVW+O2ZF7WKWhs3DAIw=",
         "owner": "otium-hq",
         "repo": "agents",
-        "rev": "6b14e9ba7457a4304ab491b74f970a3aa294eea6",
+        "rev": "aa611de06c808cc6aa77d0c6859b47515767a6b8",
         "type": "gitlab"
       },
       "original": {
