@@ -9,136 +9,146 @@
 
 ### Components
 
-```plantuml
-rectangle home_server #line.dashed {
-    rectangle "containers (pinned images)" as containers {
-        rectangle openclaw_gateway
-        rectangle model_router
-        rectangle ntfy
-        rectangle synapse
-        rectangle jellyfin
-        rectangle paperless
-        rectangle wger
-    }
-    rectangle "systemd services (NixOS modules)" as systemd {
-        rectangle caddy
-        database postgres
-        database redis
-    }
-}
-caddy -- containers: http
-openclaw_gateway -- caddy: chat (Matrix)
-openclaw_gateway -- model_router: every word to a model
-containers -- postgres: unix socket
-containers -- redis: unix socket
+```mermaid
+flowchart TD
+    subgraph home_server
+        subgraph containers ["containers (pinned images)"]
+            openclaw_gateway
+            model_router
+            ntfy
+            synapse
+            immich
+            radicale
+            paperless
+            wger
+        end
+
+        subgraph systemd ["systemd services (NixOS modules)"]
+            caddy
+            postgres
+            redis
+        end
+    end
+
+    caddy -- http --> containers
+    openclaw_gateway -- matrix --> caddy
+    openclaw_gateway -- every word to a model --> model_router
+    containers -- unix socket --> postgres
+    containers -- unix socket --> redis
 ```
 
 ### Build and flash
 
-```plantuml
-participant gitlab
-participant vm
-participant order
+```mermaid
+sequenceDiagram
+    participant gitlab
+    participant vm
+    participant order
 
-gitlab -> gitlab: nix build: the generic image (services, agents' workspaces, brand)
-gitlab -> vm: NixOS test: install, first boot, every service answers, update, roll back
-gitlab -> gitlab: release: the signed home server image, one router image per model
-order -> order: flash the image; write otium-home.json onto its boot partition (ESP); otium-check-home
+    gitlab ->> gitlab: nix build: the generic image (services, agents' workspaces, brand)
+    gitlab ->> vm: NixOS test: install, first boot, every service answers, update, roll back
+    gitlab ->> gitlab: release: the signed home server image, one router image per model
+    order ->> order: flash the image, write otium-home.json onto its boot partition (ESP), otium-check-home
 ```
 
 ### First boot
 
-```plantuml
-participant home_server
-participant lets_encrypt
-participant ai_server
-participant phone
+```mermaid
+sequenceDiagram
+    participant home_server
+    participant lets_encrypt
+    participant ai_server
+    participant phone
 
-home_server -> home_server: check otium-home.json, move it off the boot partition to a root-only file
-alt missing or bad
-    home_server -> home_server: say what's wrong on a plugged-in monitor; services that need it stay off
-end
-home_server -> home_server: each service makes its own secrets
-home_server -> lets_encrypt: a certificate per <service>.<domain>
-home_server -> home_server: make the owner's account, and the agent's own login, in every service
-opt AI server
-    home_server -> ai_server: route local models to it
-end
-phone -> home_server: enrol (one-time token, and a key the phone keeps)
-home_server --> phone: each app's sign-in, OpenClaw's gateway setup code, ntfy URL
-phone -> home_server: done, so those sign-ins can't be fetched again
-phone -> home_server: OpenClaw node joins the gateway
-opt a service is added later
-    phone -> home_server: enrol again (same key)
-    home_server --> phone: only the new service's sign-in
-end
+    home_server ->> home_server: check otium-home.json, move it off the boot partition to a root-only file
+    alt missing or bad
+        home_server ->> home_server: say what's wrong on a plugged-in monitor, services that need it stay off
+    end
+    home_server ->> home_server: each service makes its own secrets
+    home_server ->> lets_encrypt: a certificate per SERVICE.DOMAIN
+    home_server ->> home_server: make the owner's account, and the agent's own login, in every service
+    opt AI server
+        home_server ->> ai_server: route local models to it
+    end
+    phone ->> home_server: enrol (one-time token, and a key the phone keeps)
+    home_server -->> phone: each app's sign-in, OpenClaw's gateway setup code, ntfy URL
+    phone ->> home_server: done, so those sign-ins can't be fetched again
+    phone ->> home_server: OpenClaw node joins the gateway
+    opt a service is added later
+        phone ->> home_server: enrol again (same key)
+        home_server -->> phone: only the new service's sign-in
+    end
 ```
 
 ### Agents
 
 They exist once the home has a model (`otium.model`). Changing it is one line and a switch.
 
-```plantuml
-participant owner
-participant synapse
-participant openclaw
-participant model_router
-participant model
+```mermaid
+sequenceDiagram
+    participant owner
+    participant synapse
+    participant openclaw
+    participant model_router
+    participant model
 
-home_server -> synapse: accounts for Mercury, Minerva, Atlas and Vulcan, each with a chat with the owner
-owner -> synapse: signs in to chat for the first time
-openclaw -> synapse: Mercury speaks first, once per home
-owner -> synapse: a message
-synapse -> openclaw: to that agent; nobody but the owner gets an answer
-openclaw -> model_router: the chat
-alt the model runs in the home (inHome)
-    model_router -> model: as it is
-else online
-    model_router -> model: names and numbers swapped, and put back in the answer
-end
+    home_server ->> synapse: accounts for Mercury, Fiscus, Minerva, Atlas and Vulcan, each with a chat with the owner
+    owner ->> synapse: signs in to chat for the first time
+    openclaw ->> synapse: Mercury speaks first, once per home
+    owner ->> synapse: a message
+    synapse ->> openclaw: to that agent, nobody but the owner gets an answer
+    openclaw ->> model_router: the chat
+    alt the model runs in the home (inHome)
+        model_router ->> model: as it is
+    else online
+        model_router ->> model: names and numbers swapped, and put back in the answer
+    end
 ```
 
 A web search goes to DuckDuckGo with the real words, names included, as if the owner had typed it.
 
 ### New phone
 
-```plantuml
-participant owner
-participant new_phone
-participant home_server
+```mermaid
+sequenceDiagram
+    participant owner
+    participant new_phone
+    participant home_server
 
-owner -> home_server: press the power button
-new_phone -> home_server: on the home's Wi-Fi, read the code (10 minutes)
-new_phone -> owner: "this signs out your current phone", yes?
-new_phone -> home_server: enrol (the code, and a new key)
-home_server -> home_server: refuse the old phone; a new password for every service
-loop until every service has one
-    home_server --> new_phone: not yet (503), and which service is holding it up
-end
-home_server --> new_phone: each app's sign-in
+    owner ->> home_server: press the power button
+    new_phone ->> home_server: on the home's Wi-Fi, read the code (10 minutes)
+    new_phone ->> owner: "this signs out your current phone", yes?
+    new_phone ->> home_server: enrol (the code, and a new key)
+    home_server ->> home_server: refuse the old phone, a new password for every service
+    loop until every service has one
+        home_server -->> new_phone: not yet (503), and which service is holding it up
+    end
+    home_server -->> new_phone: each app's sign-in
 ```
 
 A lost phone can be signed out before there's a new one: the button on the same page, or `otium-phone sign-out` over SSH. `otium-phone new-code` prints a code without the page, for the tower.
 
 ### Backup and restore
 
-```plantuml
-participant owner
-participant home_server
-participant storage
+```mermaid
+sequenceDiagram
+    participant owner
+    participant home_server
+    participant storage
 
-owner -> home_server: press the power button, open otium.local:8788/backup: a storage service and its key, or a USB drive
-home_server -> storage: write a file, read it back; only then switch to it
-home_server --> owner: the recovery sheet
-loop every hour, and when the drive is plugged in
-    home_server -> home_server: otium-copy: databases, calendars and agents, while every app runs
-    home_server -> storage: restic sends what changed, encrypted; keeps 24 hours, 30 days, 52 weeks
-end
-home_server -> owner: one chat message if it stops (3 days; 30 for a drive), one when it works again
-== the drive dies ==
-owner -> home_server: a new server with no home yet, the same button and page, and the sheet
-storage -> home_server: everything, otium-home.json included
-home_server -> home_server: put it in place, start every app; each upgrades its own data
+    owner ->> home_server: press the power button, open otium.local:8788/backup: a storage service and its key, or a USB drive
+    home_server ->> storage: write a file, read it back, only then switch to it
+    home_server -->> owner: the recovery sheet
+    loop every hour, and when the drive is plugged in
+        home_server ->> home_server: otium-copy: databases, calendars and agents, while every app runs
+        home_server ->> storage: restic sends what changed, encrypted, keeps 24 hours, 30 days, 52 weeks
+    end
+    home_server ->> owner: one chat message if it stops (3 days, 30 for a drive), one when it works again
+
+    Note over owner,storage: the drive dies
+    owner ->> home_server: a new server with no home yet, the same button and page, and the sheet
+    storage ->> home_server: everything, otium-home.json included
+    home_server ->> home_server: put it in place, start every app, each upgrades its own data
 ```
 
 The recovery sheet is the env file restic runs on: where the backup is, its keys and its password. Without the sheet nobody can open the backup, us included; with it, anyone can, even with plain restic.
@@ -154,30 +164,32 @@ Vulcan, the engineer agent, has one tool for this, `home_backup`: say how the ba
 
 Built, but off: `server/update.nix` joins the image once the real keys and ota.otium.run exist. Routers aren't updated yet.
 
-```plantuml
-participant platform
-participant home_server
-participant owner
+```mermaid
+sequenceDiagram
+    participant platform
+    participant home_server
+    participant owner
 
-loop every 6 hours
-    home_server -> platform: release.json: is there a release for me?
-    platform --> home_server: the release, all of it, checked against our signatures
-end
-== between 3 and 5 at night ==
-home_server -> platform: still the same release? we may have stopped it
-home_server -> home_server: which apps work now?
-home_server -> home_server: close the front door (Caddy), copy the data
-home_server -> home_server: restart into the new release
-alt everything works that worked before
-    home_server -> home_server: open the front door
-else one of them doesn't work in 20 minutes, or the release doesn't start in two tries
-    home_server -> home_server: restart into the old release, put the data back, open the front door
-    home_server -> owner: one chat message: it didn't work, everything is as it was
-end
-opt an app is still broken, as it was before
-    home_server -> owner: one chat message: which one
-end
-home_server -> platform: the release, and "ok" or what didn't work
+    loop every 6 hours
+        home_server ->> platform: release.json: is there a release for me?
+        platform -->> home_server: the release, all of it, checked against our signatures
+    end
+
+    Note over platform,owner: between 3 and 5 at night
+    home_server ->> platform: still the same release? we may have stopped it
+    home_server ->> home_server: which apps work now?
+    home_server ->> home_server: close the front door (Caddy), copy the data
+    home_server ->> home_server: restart into the new release
+    alt everything works that worked before
+        home_server ->> home_server: open the front door
+    else one of them doesn't work in 20 minutes, or the release doesn't start in two tries
+        home_server ->> home_server: restart into the old release, put the data back, open the front door
+        home_server ->> owner: one chat message: it didn't work, everything is as it was
+    end
+    opt an app is still broken, as it was before
+        home_server ->> owner: one chat message: which one
+    end
+    home_server ->> platform: the release, and "ok" or what didn't work
 ```
 
 `release.json` is signed with `ssh-keygen`, the software with Nix's own key. Homes trust two keys for each: ours, and a spare that its owner makes with `release/spare-key.sh` and keeps offline.
