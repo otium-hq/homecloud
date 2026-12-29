@@ -1,0 +1,8 @@
+{
+  "id": "otium-home-time",
+  "name": "Home time",
+  "description": "Reads a reminder's time on the home's clock",
+  "categories": ["other"],
+  "activation": { "onStartup": true },
+  "configSchema": { "type": "object", "additionalProperties": false }
+}

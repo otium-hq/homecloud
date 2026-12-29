@@ -54,7 +54,7 @@ in
   options.otium.workspaces = lib.mkOption { type = lib.types.path; description = "The agents repo."; };
 
   config = lib.mkIf (config.otium.model != null) {
-    otium.openclaw.plugins = map (name: "/plugins/${name}") (lib.attrNames plugins);
+    otium.openclaw.plugins = map (name: "/plugins/${name}") (lib.attrNames plugins) ++ [ "/plugins/otium-home-time" ];
     otium.openclaw.secrets = lib.mapAttrs' (_: agent: lib.nameValuePair (login agent) "/var/lib/otium/matrix/${login agent}") chatting;
     otium.openclaw.settings = {
       agents = {
@@ -80,7 +80,8 @@ in
         web.fetch.ssrfPolicy.blockedHostnames = [ "{DOMAIN}" "*.{DOMAIN}" ];
       };
       skills.allowBundled = [ ];
-      plugins.entries = lib.mapAttrs (_: _: { enabled = true; }) plugins;
+      # Reason: home-time has no tool that would start it, only a hook, so OpenClaw starts it only when told to
+      plugins.entries = lib.genAttrs (lib.attrNames plugins ++ [ "otium-home-time" ]) (_: { enabled = true; });
       commands = { ownerAllowFrom = [ "matrix:@{OWNER}:{DOMAIN}" ]; restart = false; };
       bindings = lib.mapAttrsToList (id: agent: { agentId = id; match = { channel = "matrix"; accountId = login agent; }; }) chatting;
       # Reason: OpenClaw sends a reminder where the owner last wrote. Before their first words that's nowhere, and it's lost
@@ -111,7 +112,7 @@ in
 
     virtualisation.oci-containers.containers.openclaw.volumes =
       lib.mapAttrsToList (name: files: "${files}:/plugins/${name}:ro") plugins
-      ++ [ "/run/otium-openclaw/hosts:/etc/hosts:ro" ]
+      ++ [ "${./home-time-plugin}:/plugins/otium-home-time:ro" "/run/otium-openclaw/hosts:/etc/hosts:ro" ]
       ++ lib.concatMap (id: map (file: "${words}/workspaces/${id}/${file}:${home}/workspace-${id}/${file}:ro") (ours id)) (lib.attrNames agents);
 
     systemd.services.docker-openclaw = {
