@@ -101,7 +101,7 @@ sequenceDiagram
     alt the model runs in the home (inHome)
         model_router ->> model: as it is
     else online
-        model_router ->> model: names and numbers swapped, and put back in the answer
+        model_router ->> model: surnames and numbers swapped, and put back in the answer
     end
 ```
 
