@@ -62,7 +62,6 @@ in
     MERCURY = "/var/lib/openclaw/state/workspace-assistant"
     INTRO = json.load(open("${agents}/bootstrap/intro.json"))
     INTERVIEW = "This is your first conversation with the owner"
-    sent = 0
     failed: list[str] = []
 
     ${builtins.readFile ./agents-chat.py}
@@ -75,8 +74,10 @@ in
         owner = login("ada")
         direct = call(owner, "GET", "user/@ada:example.org/account_data/m.direct")
         chats = {agent: direct[f"@{agent}:example.org"][0] for agent in ["mercury", "minerva", "atlas", "vulcan"]}
-        joined = call(owner, "GET", "joined_rooms")["joined_rooms"]
-        assert sorted(chats.values()) == sorted(joined), (chats, joined)
+        assert sorted(chats.values()) == sorted(call(owner, "GET", "joined_rooms")["joined_rooms"]), chats
+        faces = pictures()  # before Mercury's hello: Element keeps the picture a message was sent with
+        home.succeed("systemctl restart agent-accounts.service")
+        assert pictures() == faces
 
     with part("Mercury speaks first, once, and only when the model works"):
         home.wait_until_succeeds("docker logs openclaw 2>&1 | grep -F 'Model request failed'", timeout=300)

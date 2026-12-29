@@ -9,10 +9,10 @@ let
   team = [ "mind" "body" "engineer" ];
   # Reason: no shell for anyone. The gateway's token and the chat passwords are in a file its user can read
   agents = {
-    assistant = { name = "Mercury"; tools = null; }; # notMercury, below
-    mind = { name = "Minerva"; tools = everyone; };
-    body = { name = "Atlas"; tools = everyone; };
-    engineer = { name = "Vulcan"; tools = everyone ++ [ "home_backup" ]; };
+    assistant = { name = "Mercury"; picture = "sha256-qlsCkDGaBumEhN2yN3kx7YRIkpOwnf7AGZPBapfVW30="; tools = null; }; # notMercury, below
+    mind = { name = "Minerva"; picture = "sha256-8MeODjMS0fLix795ONjz6tMFCLlg+MMcKejcHN+asw0="; tools = everyone; };
+    body = { name = "Atlas"; picture = "sha256-KB4NZHHI5AHFVKYtpKCdEokiy6cV4Gr1h0MvXBRIUqE="; tools = everyone; };
+    engineer = { name = "Vulcan"; picture = "sha256-VPJUNpfR0CYr2ffOVHnstBj2I88KM66Y+pDO1gky/hg="; tools = everyone ++ [ "home_backup" ]; };
     frontdesk = { name = "Janus"; tools = [ ]; }; # strangers talk to him, so he gets nothing, and no chat
   };
   # Reason: OpenClaw lets Vulcan keep home_backup in work from Mercury only when Mercury has a deny list and no allow list. So
@@ -28,6 +28,13 @@ let
   ];
   chatting = lib.filterAttrs (_: agent: agent.tools != [ ]) agents;
   login = agent: lib.toLower agent.name;
+  # Reason: from the brand repo, but only these files: the whole of it is 50 MB of wallpapers
+  picture = id: pkgs.runCommand "${id}.png" { nativeBuildInputs = [ pkgs.librsvg ]; } ''
+    # Reason: Element cuts a circle out of it. So only the middle of the tile, without its corners, rim and shadow
+    substitute ${pkgs.fetchurl { url = "https://gitlab.com/otium-hq/brand/-/raw/dbb004376d3756edce2783b21ee4d67817d370e4/avatars/dark/${id}.svg"; hash = agents.${id}.picture; }} tile.svg --replace-fail \
+      'viewBox="-12 -10 120 124" width="120" height="124"' 'viewBox="12 10 72 72" width="72" height="72"'
+    rsvg-convert --width 512 --height 512 --output $out tile.svg
+  '';
   plugin = name: hash: pkgs.callPackage ./openclaw-plugin.nix { inherit name hash; };
   plugins = {
     matrix = plugin "matrix" "sha512-ROs82S/H7HjzKkoDeNNZVfPpHXHZKufjgLADwYhJomQHhJvCWuMdFVE6yLuJR0KZftB8qjfXWYFn2gz3sZeVDg==";
@@ -123,10 +130,11 @@ in
       serviceConfig = { Type = "oneshot"; RemainAfterExit = true; EnvironmentFile = "/run/otium/home.env"; Restart = "on-failure"; RestartSec = 30; };
       script = ''
         owner=$(jq -r .owner_login /var/lib/otium/home.json)
-        for name in ${lib.concatMapStringsSep " " (agent: agent.name) (lib.attrValues chatting)}; do
-          otium-matrix-account create "''${name,,}" "$name"
-          otium-matrix-account chat "''${name,,}" "$owner"
-        done
+        ${lib.concatStrings (lib.mapAttrsToList (id: agent: ''
+          otium-matrix-account create ${login agent} ${agent.name}
+          otium-matrix-account picture ${login agent} ${picture id}
+          otium-matrix-account chat ${login agent} "$owner"
+        '') chatting)}
       '';
     };
   };

@@ -1,5 +1,7 @@
 # What tests/agents.nix does as the owner: signs in, writes to the agents and reads what they and the model said. The test
-# sets CURL, CLIENT, owner, sent and failed.
+# sets CURL, CLIENT, owner, chats and failed.
+sent = 0
+
 @contextmanager
 def part(name: str) -> Generator[None]:
     """A subtest the later ones don't need: they still run after it fails, and the test fails at its end."""
@@ -34,6 +36,16 @@ def since(room: str, event: str) -> list[str]:
             content = message["content"]
             said.append(content.get("m.new_content", content).get("body", ""))
     return said
+
+def pictures() -> dict[str, str]:
+    """Every agent's picture, as the owner's app loads it."""
+    urls = {agent: call(owner, "GET", f"profile/@{agent}:example.org").get("avatar_url", "") for agent in chats}
+    assert len(set(urls.values())) == len(chats), urls
+    for url in urls.values():
+        media = f"https://matrix.example.org/_matrix/client/v1/media/download/{url.removeprefix('mxc://')}"
+        kind = phone.succeed(f"{CURL} --fail -H 'Authorization: Bearer {owner}' -o /tmp/face -w '%{{content_type}}' {media} && head -c 4 /tmp/face | tail -c 3")
+        assert kind == "image/pngPNG", (url, kind)
+    return urls
 
 def hears(room: str, event: str, words: str, seconds: int = 240) -> str:
     end = time.monotonic() + seconds
