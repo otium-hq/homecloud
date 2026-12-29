@@ -18,6 +18,7 @@ let
     people_model = "models/privacy-filter";
     people_model_threads = 4;
     max_message_tokens = 5000;
+    public_prompts = [ "/prompts/workspaces" "/prompts/bootstrap" ]; # names in our own words are nobody's
   };
   prepare = pkgs.writeShellScript "model-router-prepare" ''
     # Reason: it refuses every chat without a key file, and a model at home has no key. It runs as uid 10001
@@ -53,6 +54,9 @@ in
       volumes = [
         "${pkgs.writeText "cfg.yml" (builtins.toJSON { local = settings; beta = settings; })}:/app/cfg.yml:ro"
         "${dir}/provider_key:/run/secrets/provider_key:ro"
+        # Reason: ours as we wrote them, never OpenClaw's folders. The agents write there, and a line in here isn't checked for names
+        "${config.otium.workspaces}/workspaces:/prompts/workspaces:ro"
+        "${config.otium.workspaces}/bootstrap:/prompts/bootstrap:ro"
       ];
       extraOptions = [ "--memory=4g" ];
       environment.ORT_DISABLE_TELEMETRY = "1"; # the name model's library tells Microsoft about its use otherwise

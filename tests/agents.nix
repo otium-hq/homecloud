@@ -95,6 +95,7 @@ in
         assert "Kowalczyk" in real and "312 555 0147" in real, real
         seen = phone.succeed("cat /var/log/provider")
         assert "Kowalczyk" not in seen and "555 0147" not in seen
+        assert "Henryk Wisniewski is a name in our own words." in seen
 
     with part("a stranger gets nothing"):
         home.succeed(f"{ACCOUNT} create eve Eve")
