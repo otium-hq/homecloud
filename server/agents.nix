@@ -1,4 +1,4 @@
-# The five agents in OpenClaw: who they are, what each may use, and a chat with the owner for four of them. Their words
+# The agents in OpenClaw: who they are, what each may use, and a chat with the owner for each. Their words
 # come from the agents repo (otium.workspaces) and are read-only here, so an update brings new ones. The rest of an agent's
 # folder is the owner's, and nothing of ours writes there again once it's made.
 { config, lib, pkgs, ... }:
@@ -6,15 +6,17 @@ let
   words = config.otium.workspaces;
   home = "/home/node/.openclaw";
   everyone = [ "read" "write" "edit" "apply_patch" "memory_search" "memory_get" "web_search" "web_fetch" "cron" "session_status" ];
-  team = [ "mind" "body" "engineer" ];
+  # Reason: an agent that can't do its job yet only disappoints, so it gets nothing: no account, chat, picture or place in the team
+  notReady = [ "body" "frontdesk" ]; # they need wger and calls
   # Reason: no shell for anyone. The gateway's token and the chat passwords are in a file its user can read
-  agents = {
+  agents = removeAttrs {
     assistant = { name = "Mercury"; picture = "sha256-qlsCkDGaBumEhN2yN3kx7YRIkpOwnf7AGZPBapfVW30="; tools = null; }; # notMercury, below
     mind = { name = "Minerva"; picture = "sha256-8MeODjMS0fLix795ONjz6tMFCLlg+MMcKejcHN+asw0="; tools = everyone; };
     body = { name = "Atlas"; picture = "sha256-KB4NZHHI5AHFVKYtpKCdEokiy6cV4Gr1h0MvXBRIUqE="; tools = everyone; };
     engineer = { name = "Vulcan"; picture = "sha256-VPJUNpfR0CYr2ffOVHnstBj2I88KM66Y+pDO1gky/hg="; tools = everyone ++ [ "home_backup" ]; };
     frontdesk = { name = "Janus"; tools = [ ]; }; # strangers talk to him, so he gets nothing, and no chat
-  };
+  } notReady;
+  team = lib.remove "assistant" (lib.attrNames chatting);
   # Reason: OpenClaw lets Vulcan keep home_backup in work from Mercury only when Mercury has a deny list and no allow list. So
   # these are all its other tools. A new release can bring more: tests/agents.nix fails when anyone gets a tool we didn't pick
   notMercury = [
@@ -40,18 +42,24 @@ let
     matrix = plugin "matrix" "sha512-ROs82S/H7HjzKkoDeNNZVfPpHXHZKufjgLADwYhJomQHhJvCWuMdFVE6yLuJR0KZftB8qjfXWYFn2gz3sZeVDg==";
     duckduckgo = plugin "duckduckgo-plugin" "sha512-YapHdcrPo71+LHMh4D7zO8t34e2kI9n5n30jhwmr9Y8vKAHtua3jpse7AH1jolwHm871qJVxFiIBdsDI4yF6ZA==";
   };
-  # Skills that need a shell or something a home doesn't have yet
-  notYet = [ "calendar" "concerts" "phone" "phone-errand" "wger" ];
+  # The skills that work in a home. A new one stays out until its name is here
+  given = [ "backup" ];
   skills = id:
     let folder = "${words}/workspaces/${id}/skills"; in
-    lib.optionals (builtins.pathExists folder) (map (name: "skills/${name}") (lib.subtractLists notYet (lib.attrNames (builtins.readDir folder))));
+    lib.optionals (builtins.pathExists folder) (map (name: "skills/${name}") (lib.intersectLists given (lib.attrNames (builtins.readDir folder))));
   # Reason: each skill by itself, not the whole folder, because agents write their own next to ours
   ours = id: lib.filter (file: builtins.pathExists "${words}/workspaces/${id}/${file}") [ "AGENTS.md" "SOUL.md" ] ++ skills id;
+  intro = pkgs.callPackage ./intro.nix { inherit words; inherit (config.otium) offers; };
 in
 {
   imports = [ ./agent-door.nix ./mercury-hello.nix ./model-router.nix ./owner-accounts.nix ];
 
   options.otium.workspaces = lib.mkOption { type = lib.types.path; description = "The agents repo."; };
+  options.otium.offers = lib.mkOption {
+    type = lib.types.listOf lib.types.str;
+    default = [ ]; # intro-backup has to wait until the owner can set it up in chat
+    description = "What Mercury offers in the first days, by its name in bootstrap/intro.json.";
+  };
 
   config = lib.mkIf (config.otium.model != null) {
     otium.openclaw.plugins = map (name: "/plugins/${name}") (lib.attrNames plugins) ++ [ "/plugins/otium-home-time" ];
@@ -107,7 +115,7 @@ in
       printf '%s\n' "127.0.0.1 localhost" "172.17.0.1 matrix.$DOMAIN" > /run/otium-openclaw/hosts
       chmod 644 /run/otium-openclaw/hosts
       ${builtins.readFile ./agent-folder.sh}
-      ${lib.concatMapStrings (id: "agent_folder ${id} ${words}\n") (lib.attrNames agents)}
+      ${lib.concatMapStrings (id: "agent_folder ${id} ${words} ${intro}\n") (lib.attrNames agents)}
     '';
 
     virtualisation.oci-containers.containers.openclaw.volumes =

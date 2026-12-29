@@ -3,7 +3,7 @@
 { config, lib, pkgs, ... }:
 let
   done = "/var/lib/otium/matrix/mercury.hello";
-  intro = "${config.otium.workspaces}/bootstrap/intro.json";
+  intro = pkgs.callPackage ./intro.nix { words = config.otium.workspaces; inherit (config.otium) offers; };
 in
 {
   config = lib.mkIf (config.otium.model != null) {
