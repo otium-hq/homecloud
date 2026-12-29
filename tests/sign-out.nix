@@ -68,6 +68,15 @@ in
         }
         return {app: phone.succeed(f"{CURL} -o /dev/null -w '%{{http_code}}' {what}") for app, what in tries.items()}
 
+    def one_password() -> str:
+        """The password that opens every app on a laptop."""
+        password = passwords()["matrix"]
+        assert re.fullmatch("[a-z]+(-[a-z]+){4}", password), password
+        assert {passwords()[app] for app in ["matrix", "paperless", "radicale"]} == {password}, passwords()
+        same = "from django.contrib.auth import authenticate; import sys; print(authenticate(None, username='ada', password=sys.stdin.read().strip()))"
+        assert "ada" in home.succeed(f'echo {password} | docker exec -i wger python3 manage.py shell -v 0 -c "{same}"')
+        return password
+
     DOCUMENTS = {"paperless": "", "paperless_token": ""}
     IN = {"ntfy": "200", "matrix": "200", "paperless": "200", "radicale": "207", "wger": "200"}
     # wger says 403 to a token it no longer knows, because it looks for a browser's sign-in first
@@ -90,6 +99,7 @@ in
     }, sign_ins.keys()
     first_token = tokens(first)
     assert opens(first, first_token) == IN
+    first_password = one_password()
 
     with subtest("a broken app holds the new phone back by name, and the old one is already out of the rest"):
         code, adb, start = home.succeed("otium-phone new-code").splitlines()
@@ -119,6 +129,7 @@ in
         second_token = tokens(second)
         assert opens(first, first_token) == OUT
         assert opens(second, second_token) == IN
+        assert one_password() != first_password
 
     with subtest("a lost phone is out of everything at once, before there's a new one"):
         print(home.succeed("otium-phone sign-out"))

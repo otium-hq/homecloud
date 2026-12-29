@@ -53,7 +53,7 @@ in
     description = "Sign the old phone out of every service";
     requires = [ "home-values.service" ];
     after = [ "home-values.service" "docker-ntfy.service" "owner-accounts.service" "signup.service" "update-check.service" ];
-    path = map (file: pkgs.callPackage file { }) [ ./matrix-account.nix ./paperless-account.nix ./radicale-account.nix ./wger-account.nix ] ++ [ pkgs.jq pkgs.openssl pkgs.util-linux ];
+    path = map (file: pkgs.callPackage file { }) [ ./matrix-account.nix ./paperless-account.nix ./radicale-account.nix ./wger-account.nix ] ++ [ pkgs.diceware pkgs.jq pkgs.util-linux ];
     startLimitIntervalSec = 0; # never give up
     serviceConfig = { Type = "oneshot"; EnvironmentFile = "/run/otium/home.env"; Restart = "on-failure"; RestartSec = 10; };
     script = ''
@@ -64,6 +64,17 @@ in
       changed=/var/lib/otium/sign-out # a file per service that's done, so a retry skips it
       failed=
       mkdir -p $changed
+      umask 077
+      # Reason: kept from the first try to the last, so every app ends up with the same one
+      if [[ ! -s $changed/password ]]; then
+        diceware -n 5 -d - --no-caps > $changed.password
+        sync $changed.password
+        mv $changed.password $changed/password
+      fi
+      new_password() { # app
+        install -m 600 $changed/password "/var/lib/otium/$1/$login.new"
+        timeout 60 "otium-$1-account" new-password "$login"
+      }
 
       sign_out() { # service, the command that changes its password
         local service=$1
@@ -75,13 +86,13 @@ in
       # Its start makes a new password when there's none, and drops the old phone's open connection
       new_ntfy_password() { rm -f /var/lib/otium/ntfy-phone-password && timeout 60 systemctl restart docker-ntfy.service; }
 
-      new_health_password() { openssl rand -hex 32 | timeout 60 otium-wger-account new-password "$login" && systemctl try-restart --no-block docker-wger-mcp.service; }
+      new_health_password() { timeout 60 otium-wger-account new-password "$login" < $changed/password && systemctl try-restart --no-block docker-wger-mcp.service; }
 
       # Reason: one broken app must not leave the lost phone in the others
       sign_out notifications new_ntfy_password
-      sign_out chat timeout 60 otium-matrix-account new-password "$login"
-      sign_out documents timeout 60 otium-paperless-account new-password "$login"
-      sign_out calendar timeout 60 otium-radicale-account new-password "$login"
+      sign_out chat new_password matrix
+      sign_out documents new_password paperless
+      sign_out calendar new_password radicale
       sign_out health new_health_password
 
       if [[ -n $failed ]]; then
@@ -94,7 +105,13 @@ in
       fi
       systemctl restart signup.service # it reads the new passwords at start
       # Reason: the request goes last, because sign-up hands out nothing while it's there
-      rm -r $changed
+      install -m 600 $changed/password $changed.password
+      sync $changed.password
+      mv $changed.password /var/lib/otium/password
+      # Reason: in one step, or a power cut halfway would have the next try change only some of the apps
+      rm -rf $changed.done
+      mv $changed $changed.done
+      rm -r $changed.done
       rm ${request}
     '';
   };

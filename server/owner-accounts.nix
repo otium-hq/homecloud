@@ -1,5 +1,5 @@
 # The owner's account in every app, under the login name they chose when they ordered. Runs at every boot and makes only
-# what's missing.
+# what's missing. One password opens them all; it's in /var/lib/otium/password.
 { pkgs, ... }:
 let
   cfg = import ../cfg.nix;
@@ -14,7 +14,7 @@ in
     requires = [ "home-values.service" ];
     wants = [ "docker-paperless.service" "docker-radicale.service" "docker-synapse.service" "docker-wger.service" ];
     after = [ "home-values.service" "docker-paperless.service" "docker-radicale.service" "docker-synapse.service" "docker-wger.service" ];
-    path = accounts ++ [ pkgs.curl pkgs.jq pkgs.openssl ];
+    path = accounts ++ [ pkgs.curl pkgs.diceware pkgs.jq ];
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
@@ -27,6 +27,18 @@ in
     script = ''
       login=$(jq -r .owner_login /var/lib/otium/home.json)
       name=$(jq -r .owner_name /var/lib/otium/home.json)
+      cd /var/lib/otium
+      umask 077
+      if [[ ! -s password ]]; then
+        diceware -n 5 -d - --no-caps > password.tmp # a person types it on a laptop
+        sync password.tmp
+        mv password.tmp password
+      fi
+      # Each app's script takes the password it finds, and only makes one when there's none
+      for app in matrix paperless radicale; do
+        mkdir -p $app
+        [[ -s $app/$login ]] || install -m 600 password "$app/$login"
+      done
       # Reason: a started container can take a minute to answer, and a broken one may never
       ready() { curl -sS --fail -o /dev/null --max-time 10 --retry 60 --retry-delay 2 --retry-max-time 120 --retry-all-errors "http://127.0.0.1:$1"; }
 
@@ -35,8 +47,7 @@ in
       { ready ${toString cfg.synapse.port}/health && timeout 120 otium-matrix-account create "$login" "$name"; } || failed=1
       { ready ${toString cfg.paperless.port}/accounts/login/ && timeout 120 otium-paperless-account create "$login" "$name"; } || failed=1
       { ready ${toString cfg.radicale.port}/.web/ && timeout 120 otium-radicale-account create "$login"; } || failed=1
-      # Nobody keeps this password: the phone, the watch and Atlas sign in with the token
-      { ready ${toString cfg.wger.port}/api/v2/version/ && openssl rand -hex 32 | timeout 120 otium-wger-account create "$login" "$name"; } || failed=1
+      { ready ${toString cfg.wger.port}/api/v2/version/ && timeout 120 otium-wger-account create "$login" "$name" < password; } || failed=1
       exit $failed
     '';
   };
