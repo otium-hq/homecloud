@@ -55,6 +55,7 @@ in
         "${dir}/provider_key:/run/secrets/provider_key:ro"
       ];
       extraOptions = [ "--memory=4g" ];
+      environment.ORT_DISABLE_TELEMETRY = "1"; # the name model's library tells Microsoft about its use otherwise
     };
     # Reason: from one container to another's port on the host is traffic to the host itself, which the firewall drops
     networking.firewall.interfaces.docker0.allowedTCPPorts = [ cfg.port ];
