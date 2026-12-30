@@ -153,6 +153,7 @@ sequenceDiagram
 
 The recovery sheet is the env file restic runs on: where the backup is, its keys and its password. Without the sheet nobody can open the backup, us included; with it, anyone can, even with plain restic.
 
+- The same hourly check sends one chat message when less than 20 GB is free on the server's drive, also in a home without a backup. It warns again only after 30 GB was free.
 - Not in a backup: notifications of the last hours, Paperless's queue and search index (it makes the index again).
 - A restore marks the backup as the new server's. The old one, switched on again, stops backing up; it should still stay off, because both would answer to the home's address.
 - A restore onto an older release is refused. Onto a newer one, each app upgrades its data at its first start. That has a limit: Paperless 3 only takes data from 2.20.15 or later. Before a release raises such a limit, homes that skipped updates need a way through the version in between.

@@ -19,6 +19,8 @@ in
       cacheKeys = [ (lib.trim (builtins.readFile "${keys}/cache.pub")) ];
       releaseKeys = [ (lib.trim (builtins.readFile "${keys}/release.pub")) ];
     };
+    # Reason: this small drive would get a warning, one message more than the test counts on
+    systemd.timers.backup-watch.enable = false;
     networking.hostName = lib.mkForce "home";
     systemd.tmpfiles.rules = [ "C /boot/otium-home.json 0600 - - - ${pkgs.callPackage ./home.nix { }}" ];
     boot.loader.systemd-boot.enable = true;

@@ -66,12 +66,13 @@ in
   };
 
   systemd.services.backup-watch = {
-    description = "Tell the owner when backups stop";
+    description = "Tell the owner when backups stop or the drive is nearly full";
     startAt = "hourly";
     unitConfig.ConditionPathExists = "/var/lib/otium/home.json";
     requires = [ "home-values.service" ];
     wants = [ "time-sync.target" ];
-    after = [ "home-values.service" "time-sync.target" ]; # a wrong clock would make a good backup look old
+    # A wrong clock would make a good backup look old, and right after a start there's no chat to write to yet
+    after = [ "home-values.service" "time-sync.target" "owner-accounts.service" ];
     path = [ (pkgs.callPackage ./matrix-account.nix { }) pkgs.jq ];
     serviceConfig = { Type = "oneshot"; EnvironmentFile = "/run/otium/home.env"; StateDirectory = "otium-backup"; StateDirectoryMode = "0700"; };
     script = builtins.readFile ./backup-watch.sh;

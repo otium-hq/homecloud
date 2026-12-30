@@ -1,5 +1,5 @@
-# Tells the owner once when backups stop, once when they work again, and once if there were never any. The server says it
-# itself, in chat, so it works when no agent does. Runs every hour.
+# Tells the owner once when backups stop, once when they work again, and once if there were never any. Also once when the
+# drive is nearly full. The server says it itself, in chat, so it works when no agent does. Runs every hour.
 dir=/var/lib/otium-backup
 login=$(jq -r .owner_login /var/lib/otium/home.json)
 now=$(date +%s)
@@ -9,6 +9,15 @@ tell() { # an id, which Synapse sends only once if we ask again right away; the 
   otium-matrix-account notice "$login" "$1" "$2"
 }
 age() { echo $((now - $(stat -c %Y "$1"))); }
+
+# First, because a home without a backup stops below
+free=$(($(df --output=avail -B 1G /var/lib | tail -n 1)))
+if [[ $free -lt 20 && ! -e $dir/full-told ]]; then
+  tell "full-$now" "Your home's drive is almost full: $free GB is left. When it's full, your chats, documents and calendar stop working. Ask Mercury how to make room."
+  touch $dir/full-told
+elif [[ $free -ge 30 ]]; then # Reason: well above 20, or a drive that hovers there would warn again and again
+  rm -f $dir/full-told
+fi
 
 if [[ ! -e $dir/sheet ]]; then
   if [[ ! -e $dir/reminded && $(age /var/lib/otium/home.json) -gt $((7 * day)) ]]; then

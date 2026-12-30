@@ -27,6 +27,8 @@ in
       otium.model = { url = "http://${nodes.phone.networking.primaryIPAddress}:9000/v1"; name = "test-model"; contextTokens = 131072; };
       # An update, and a home that gets its own model
       specialisation.update.configuration.otium = { workspaces = words.next; model.inHome = true; };
+      # Reason: this small drive would get a warning, one message more than the test counts on
+      systemd.timers.backup-watch.enable = false;
       system.switch.enable = true;
       virtualisation = { memorySize = 9216; cores = 8; diskSize = 30720; };
       # The containers must trust the test's certificates, as they trust Let's Encrypt's in a real home

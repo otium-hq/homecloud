@@ -1,5 +1,6 @@
 # A backup drive that comes and goes: plugging it in backs up, pulling it out or cutting the power breaks nothing, and
-# the owner hears once when backups stop, when they work again, and when one is damaged.
+# the owner hears once when backups stop, when they work again, and when one is damaged. Also when the server's own drive
+# is nearly full.
 { pkgs, ... }:
 let
   cfg = import ../cfg.nix;
@@ -10,7 +11,7 @@ in
     imports = [ ../server/backup.nix ../server/sign-out.nix ];
     systemd.tmpfiles.rules = [ "C /boot/otium-home.json 0600 - - - ${pkgs.callPackage ./home.nix { }}" ];
     environment.systemPackages = [ pkgs.exfatprogs pkgs.restic ];
-    virtualisation = { memorySize = 6144; cores = 4; diskSize = 20480; qemu.options = [ "-device qemu-xhci" ]; };
+    virtualisation = { memorySize = 6144; cores = 4; diskSize = 61440; qemu.options = [ "-device qemu-xhci" ]; };
   };
 
   testScript = ''
@@ -53,10 +54,23 @@ in
                         "password": home.succeed("cat /var/lib/otium/matrix/ada").strip()})
     token = json.loads(home.succeed(f"curl -sS --fail --json '{login}' {MATRIX}/login"))["access_token"]
 
-    with subtest("a home without a backup says so once, after a week"):
+    with subtest("a nearly full drive is told once, as soon as chat works, and again only after there was room; no backup needed"):
         assert notices() == []
+        fill_up = "fallocate -l $(($(df --output=avail -B 1G / | tail -n 1) - 10))G /var/full"
+        home.succeed(fill_up, "systemctl stop docker-synapse.service")
+        home.fail("systemctl start backup-watch.service")
+        home.succeed("systemctl start docker-synapse.service")
+        home.wait_until_succeeds("curl -sf http://127.0.0.1:${toString cfg.synapse.port}/health", timeout=300)
+        assert len(notices()) == 1 and "almost full: 10 GB" in notices()[0], notices()
+        home.succeed("rm /var/full", "sync")
+        assert len(notices()) == 1, notices()
+        home.succeed(fill_up)
+        assert len(notices()) == 2 and "almost full" in notices()[1], notices()
+        home.succeed("rm /var/full", "sync")
+
+    with subtest("a home without a backup says so once, after a week"):
         home.succeed("touch -d '8 days ago' /var/lib/otium/home.json")
-        assert len(notices()) == 1 and "has no backup" in notices()[0]
+        assert len(notices()) == 3 and "has no backup" in notices()[2]
 
     with subtest("it needs a drive it can read, and formats nothing"):
         assert "no: no backup drive" in home.fail("otium-backup use drive 2>&1")
@@ -74,16 +88,16 @@ in
         pull_out()
         home.succeed("otium-backup now")
         home.succeed("touch -d '29 days ago' /var/lib/otium-backup/last-good")
-        assert len(notices()) == 1
+        assert len(notices()) == 3
         home.succeed("touch -d '31 days ago' /var/lib/otium-backup/last-good")
-        assert len(notices()) == 2 and "drive wasn't plugged in" in notices()[1], notices()
+        assert len(notices()) == 4 and "drive wasn't plugged in" in notices()[3], notices()
 
     with subtest("plugging it in backs up by itself, and the owner hears that too"):
         old = last_good()
         plug_in()
         home.wait_until_succeeds(f"test $(stat -c %Y /var/lib/otium-backup/last-good) -gt {old}", timeout=300)
         idle()
-        assert len(notices()) == 3 and "backed up again" in notices()[2], notices()
+        assert len(notices()) == 5 and "backed up again" in notices()[4], notices()
 
     with subtest("pulled out halfway, it says why and finishes the next time"):
         home.succeed("dd if=/dev/urandom of=/var/lib/paperless/media/big bs=1M count=1500")
@@ -121,6 +135,6 @@ in
         home.succeed("mount /dev/sda1 /mnt")
         home.succeed("for f in $(find /mnt/otium-backup/data -type f); do dd if=/dev/zero of=$f bs=1k seek=1 count=1 conv=notrunc status=none; done")
         home.succeed("umount /mnt", "rm /var/lib/otium-backup/read-back", "otium-backup now || true", timeout=600)
-        assert "damaged" in notices()[-1] and len(notices()) == 4, notices()
+        assert "damaged" in notices()[-1] and len(notices()) == 6, notices()
   '';
 }
