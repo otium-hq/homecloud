@@ -6,6 +6,7 @@ store.py all-signed-out DB exits 0 if every phone there ever was is signed out, 
 
 import hashlib
 import os
+import re
 import secrets
 import sqlite3
 import sys
@@ -88,8 +89,8 @@ def sign_out_now(db_path: Path) -> None:
 
 
 def speaks_spanish(accept_language: str) -> bool:
-    """What a phone's or browser's Accept-Language header puts first. Anything but Spanish is English."""
-    return accept_language.lower().startswith("es")
+    """Whether an Accept-Language header, which lists its languages best first, has Spanish before English."""
+    return re.findall(r"\b(?:en|es)\b", accept_language.lower())[:1] == ["es"]
 
 
 def language_file(db_path: Path) -> Path:

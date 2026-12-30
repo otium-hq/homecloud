@@ -124,7 +124,7 @@ def test_only_the_page_itself_can_sign_the_phone_out(db_path: Path) -> None:
 def test_a_spanish_browser_gets_the_page_in_spanish(db_path: Path) -> None:
     """The same code, in the language the person reads."""
     # Arrange
-    client = TestClient(create_app(db_path, "example.org"), base_url=SERVER, headers={"accept-language": "es-ES,es;q=0.9"})
+    client = TestClient(create_app(db_path, "example.org"), base_url=SERVER, headers={"accept-language": "ca,es;q=0.9,en;q=0.8"})
 
     # Act
     page = client.get("/").text
