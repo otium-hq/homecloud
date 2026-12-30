@@ -57,10 +57,9 @@ in
     with subtest("a nearly full drive is told once, as soon as chat works, and again only after there was room; no backup needed"):
         assert notices() == []
         fill_up = "fallocate -l $(($(df --output=avail -B 1G / | tail -n 1) - 10))G /var/full"
-        home.succeed(fill_up, "systemctl stop docker-synapse.service")
-        home.fail("systemctl start backup-watch.service")
-        home.succeed("systemctl start docker-synapse.service")
-        home.wait_until_succeeds("curl -sf http://127.0.0.1:${toString cfg.synapse.port}/health", timeout=300)
+        home.succeed(fill_up, "docker pause synapse")  # it hangs, which is worse than being down
+        home.fail("systemctl start backup-watch.service", timeout=120)
+        home.succeed("docker unpause synapse")
         assert len(notices()) == 1 and "almost full: 10 GB" in notices()[0], notices()
         home.succeed("rm /var/full", "sync")
         assert len(notices()) == 1, notices()

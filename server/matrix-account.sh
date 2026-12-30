@@ -13,6 +13,8 @@ passwords=/var/lib/otium/matrix
 user="@$login:$DOMAIN"
 mkdir -p $passwords
 
+curl() { command curl --max-time 60 "$@"; } # a Synapse that hangs must not stop whoever waits for this
+
 save_password() { # file
   [[ -s $1 ]] && return
   openssl rand -hex 32 > "$1.tmp"
