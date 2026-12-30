@@ -78,7 +78,7 @@ with sync_playwright() as playwright:
             page.goto(f"{HOME}/{language}/weight/overview")
             page.wait_for_load_state("networkidle")
             page.locator(".MuiFab-root").click()
-            form = page.get_by_role("dialog")
+            form = page.locator(".MuiModal-root")
             form.locator("input").first.fill("181")
             page.screenshot(path=f"/tmp/wger-{language}-form.png")
             before = len(errors)
