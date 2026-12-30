@@ -79,8 +79,9 @@ in
         password = home.succeed("cat /var/lib/otium/password").strip()
         assert re.fullmatch("[a-z]+(-[a-z]+){4,}", password), password  # a few of the words have a hyphen themselves
         assert {passwords()[app] for app in ["matrix", "paperless", "radicale"]} == {password}, passwords()
-        same = "from django.contrib.auth import authenticate; import sys; print(authenticate(None, username='ada', password=sys.stdin.read().strip()))"
-        assert "ada" in home.succeed(f'echo {password} | docker exec -i wger python3 manage.py shell -v 0 -c "{same}"')
+        body = json.dumps({"username": "ada", "password": password})
+        reply = phone.succeed(f"{CURL} --json '{body}' https://wger.example.org/allauth/app/v1/auth/login")
+        assert "access_token" in reply, reply
         return password
 
     DOCUMENTS = {"paperless": "", "paperless_token": ""}
