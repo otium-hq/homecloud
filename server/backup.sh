@@ -19,21 +19,8 @@ mkdir -p $dir
 
 no() { echo "no: $1" >&2; exit 1; }
 
-why() { # from restic's own words to a person's; damage is noted, so the owner hears it at once
-  case $(cat "$log") in
-    *"Access Key Id you provided does not exist"* | *"does not match the signature"* | *"Access Denied"*) echo "the storage service refused the key" ;;
-    *"bucket does not exist"*) echo "the storage service has no bucket with that name" ;;
-    *QuotaExceeded* | *"no space left"* | *InsufficientStorage*) echo "the backup's storage is full" ;;
-    *"ciphertext verification failed"* | *"does not match"* | *"invalid data returned"*) touch $dir/damaged; echo "part of the backup is damaged" ;;
-    *"lives on another server"*) echo "this home lives on another server now, so this one no longer backs up; switch it off" ;;
-    *"already locked"*) echo "a backup is running there; try again in a few minutes" ;;
-    *"wrong password"*) echo "the password doesn't open that backup" ;;
-    *"no such host"* | *"connection refused"* | *"no route to host"* | *"i/o timeout"* | *unreachable*) echo "the storage service doesn't answer" ;;
-    *"repository does not exist"* | *"unable to open config file"*) echo "there's no backup there" ;;
-    # Reason: after an error it didn't expect, restic prints a page of its own code, so the last line says nothing
-    *) echo "restic says: $(grep -m 1 -E '^(Fatal:|unable to )' "$log" || tail -n 1 "$log")" ;;
-  esac
-}
+# Reason: a double click would make two passwords, and the sheet could end up with the wrong one
+alone() { exec 8> /run/otium-backup.lock; flock --nonblock 8 || no "it's being set up right now"; }
 
 load() { # a sheet
   # Reason: a person may have typed it, so take the lines we know and never run it
@@ -71,6 +58,7 @@ release() { [[ -z $mounted ]] || otium-backup-drive detach; mounted=; }
 use() { # new for a drive that may hold no backup yet, then the sheet's lines without the password
   # Reason: one password for good, so a sheet printed for an old destination still opens it
   local password
+  alone
   password=$(sed -n s/^RESTIC_PASSWORD=//p $sheet 2>/dev/null) || password=$(openssl rand -hex 16)
   printf '%s\n' "${@:2}" "RESTIC_PASSWORD=$password" > $sheet.new
   load $sheet.new "$1"
@@ -78,6 +66,8 @@ use() { # new for a drive that may hold no backup yet, then the sheet's lines wi
   try || no "$(why)"
   release
   sync $sheet.new
+  # Reason: a backup that still runs to the old place would end as a good one of the new place, which is empty
+  systemctl stop restic-backups-home.service
   mv $sheet.new $sheet
   rm -f $dir/{last-good,problem,warned,damaged,damage-told,read-back,proposal}
   systemctl start --no-block restic-backups-home.service
@@ -126,11 +116,14 @@ case "${1:-} ${2:-}" in
   "now " | "status ")
     [[ $1 == status || ! -e $sheet ]] || systemctl start restic-backups-home.service || true # the answer is below
     if [[ -e $dir/restoring ]]; then
-      [[ $(systemctl show -P SubState otium-restore) != auto-restart ]] || no "the home is coming back; it stopped halfway and tries again by itself"
+      [[ $(systemctl show -P SubState otium-restore) != auto-restart ]] || no "the home is coming back; it stopped halfway and tries again by itself. Reason: $(cat $dir/problem)"
       no "the home is coming back. This can take hours."
     fi
     [[ -e $sheet ]] || no "no backup is set up. If this drive dies, everything is gone."
-    [[ ! -e $dir/problem ]] || no "$(cat $dir/problem). Last backed up: $(date -r $dir/last-good '+%F %H:%M' 2>/dev/null || echo never)"
+    problem=$(cat $dir/problem 2>/dev/null) || true
+    # Reason: a backup that works doesn't repair what's damaged there. Only a new place does
+    [[ ! -e $dir/damaged ]] || problem=${problem:-part of the backup is damaged}
+    [[ -z $problem ]] || no "$problem. Last backed up: $(date -r $dir/last-good '+%F %H:%M' 2>/dev/null || echo never)"
     [[ -e $dir/last-good ]] || no "nothing is backed up yet"
     echo "yes: last backed up $(date -r $dir/last-good '+%F %H:%M')"
     ;;
@@ -139,6 +132,10 @@ case "${1:-} ${2:-}" in
     cat $sheet
     ;;
   "restore ")
+    alone
+    # Reason: one that's already coming back uses the same drive and folder. It goes on afterwards, with the new sheet if that opens
+    systemctl stop otium-restore.service
+    trap 'rm -f "$log"; release; [[ ! -e $dir/restoring ]] || systemctl start --no-block otium-restore.service' EXIT
     [[ ! -e /var/lib/otium/home.json && ! -e /boot/otium-home.json ]] || no "this server already has a home"
     cat > $dir/restoring.new
     load $dir/restoring.new
@@ -156,8 +153,10 @@ case "${1:-} ${2:-}" in
       [[ -z ${!key:-} ]] || echo "$key=${!key}"
     done > $dir/restoring.new
     sync $dir/restoring.new
+    # Reason: what another sheet already brought is from another home
+    [[ $(cat $dir/restoring 2>/dev/null) == "$(cat $dir/restoring.new)" ]] || rm -rf /var/lib/otium-restore
+    rm -f $dir/{problem,damaged}
     mv $dir/restoring.new $dir/restoring
-    systemctl start --no-block otium-restore.service
     echo "yes: the home is coming back; otium-backup status says when it's done"
     ;;
   # The backup's own unit calls these three (backup.nix): before it starts, when everything worked, and always at the end

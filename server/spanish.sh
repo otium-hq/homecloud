@@ -27,7 +27,8 @@ in_spanish() { # a reason, an answer of otium-backup without its "yes:" or "no:"
     "the sheet needs RESTIC_REPOSITORY and RESTIC_PASSWORD") echo "a la hoja le falta RESTIC_REPOSITORY o RESTIC_PASSWORD" ;;
     "this server already has a home") echo "este servidor ya tiene una casa" ;;
     "the backup is from a newer release"*) echo "la copia es de una versión más nueva que la de este servidor; actualiza primero el servidor" ;;
-    "the home is coming back; it stopped"*) echo "tu casa se está recuperando; se interrumpió a medias y lo vuelve a intentar sola" ;;
+    "the home is coming back; it stopped"*) echo "tu casa se está recuperando; se interrumpió a medias y lo vuelve a intentar sola. Motivo: $(in_spanish "${1#*. Reason: }")" ;;
+    "it's being set up right now") echo "se está configurando ahora mismo" ;;
     "the home is coming back. This"*) echo "tu casa se está recuperando. Puede tardar horas." ;;
     "the home is coming back; otium-backup"*) echo "tu casa se está recuperando. Puede tardar horas." ;;
     "your home is back. Its apps are starting.") echo "tu casa ha vuelto. Sus aplicaciones están arrancando." ;;
@@ -51,7 +52,7 @@ in_spanish() { # a reason, an answer of otium-backup without its "yes:" or "no:"
     "restic says: "*) echo "$1" ;;
     *)
       sed -e 's/notifications/notificaciones/; s/documents/documentos/; s/calendar/calendario/; s/health/salud/; s/agents/asistentes/' \
-        -e 's/sign-up/alta de teléfonos/; s/passwords (they kept changing)/contraseñas (cambiaban sin parar)/' <<< "$1"
+        -e 's/sign-up/alta de teléfonos/; s/everything (it stopped halfway)/todo (se interrumpió a medias)/; s/passwords (they kept changing)/contraseñas (cambiaban sin parar)/' <<< "$1"
       ;;
   esac
 }

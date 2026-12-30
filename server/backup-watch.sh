@@ -47,6 +47,15 @@ elif [[ -e $dir/warned ]]; then
   rm $dir/warned
 fi
 
+if [[ -e $dir/lost ]]; then # files that didn't come back in a restore (restore.sh)
+  files=$(head -n 10 $dir/lost | sed 's|^/var/lib/||' | paste -sd ' ')
+  more=$(($(wc -l < $dir/lost) - 10)) and='' y=''
+  if [[ $more -gt 0 ]]; then and=" and $more more" y=" y $more más"; fi
+  tell "lost-$(stat -c %Y $dir/lost)" "Your home is back, but its backup was damaged and these files are missing: $files$and." \
+    "Tu casa ha vuelto, pero su copia de seguridad estaba dañada y faltan estos archivos: $files$y."
+  rm $dir/lost
+fi
+
 if [[ -e $dir/damaged && ! -e $dir/damage-told ]]; then
   tell "damaged-$(stat -c %Y $dir/damaged)" "Part of your home's backup is damaged and may not come back in a restore. Ask Mercury to set up a backup somewhere new." \
     "Una parte de la copia de seguridad de tu casa está dañada y puede que no se recupere al restaurarla. Pídele a Mercury que configure una copia en otro sitio."

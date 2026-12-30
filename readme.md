@@ -159,6 +159,7 @@ The recovery sheet is the env file restic runs on: where the backup is, its keys
 - Not in a backup: notifications of the last hours, Paperless's queue and search index (it makes the index again).
 - A restore marks the backup as the new server's. The old one, switched on again, stops backing up; it should still stay off, because both would answer to the home's address.
 - A restore onto an older release is refused. Onto a newer one, each app upgrades its data at its first start. That has a limit: Paperless 3 only takes data from 2.20.15 or later. Before a release raises such a limit, homes that skipped updates need a way through the version in between.
+- When part of a backup is damaged, a restore goes on without the files it can't read, and one chat message names them. The passwords, databases and sign-up's data must be whole; without them it stops, and the page says why and takes another sheet. The home then calls its backup damaged until the owner chooses a new place.
 - The server's own key can delete old copies, so a backup doesn't protect against someone who has taken over the server. Bucket versioning or object lock would.
 
 Vulcan, the engineer agent, has one tool for this, `home_backup`: say how the backup is doing, start one (once an hour), or propose a storage service. A proposal lasts a day and changes nothing until the owner presses the power button and types the key on the page. A server without that page, like the tower, has `sudo otium-backup accept` over SSH instead. The tool's answers say which of the two it is. No agent ever gets a key or the sheet, not even with a shell in OpenClaw's container (`server/agent-door.sh`).
@@ -208,6 +209,7 @@ sequenceDiagram
 - OpenClaw has to run to give a copy of its data. If it can't, the updater stops it and copies its folder. The hourly backup never does that.
 - Signing out a lost phone never blocks an update, and an update never lets that phone back in. The copy waits for the attempt that's running, 5 minutes at most, and none starts until the restart. After it, also after going back, the first attempt comes before the front door opens. The owner hears which apps the phone may still get into.
 - There's no update while another app gives no copy of its data, or less than 20 GB is free. After seven such nights the owner gets one chat message with the reason.
+- After an update that worked, the home keeps that release and the one before, and deletes older ones.
 - To replace a signing key: publish a release that trusts the old and the new one, wait until every home has it, and only then sign with the new one. A home undoes a release that can't read the `release.json` it came with.
 - A report never says which home it's from, and none is sent until `otium.update.reports` is on.
 

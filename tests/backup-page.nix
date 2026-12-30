@@ -32,6 +32,7 @@ in
   };
 
   testScript = { nodes, ... }: ''
+    import json
     import re
     import shlex
     from html import unescape
@@ -51,6 +52,7 @@ in
             typed = " ".join(f"--data-urlencode {shlex.quote(f'{name}={value}')}" for name, value in ({"code": self.code} | fields).items())
             return unescape(storage.succeed(f"curl -sS --fail {self.url}/{path} {typed}", timeout=300))
 
+    ${builtins.readFile ./flip.py}
     def no_secrets(server: "QemuMachine") -> None:
         for secret in ["key-secret", password]:
             server.fail(f"journalctl -o cat | grep -F {secret}")
@@ -113,6 +115,12 @@ in
         page = Page(bare, "${nodes.bare.networking.primaryIPAddress}")
         answer = page.post("restore", sheet=printed.replace("RESTIC_PASSWORD=", "RESTIC_PASSWORD=x"))
         assert "The password doesn't open that backup" in answer, answer
+        flip("/var/lib/otium-copy/otium/home.json")
+        answer = page.post("restore", sheet=printed)
+        assert "coming back" in answer, answer
+        stopped = storage.wait_until_succeeds(f"curl -sS --fail {page.url} | grep -A 20 'Reason: part of the backup is damaged'", timeout=120)
+        assert '<textarea name="sheet"' in stopped, stopped  # with no form there'd be no way on
+        flip("/var/lib/otium-copy/otium/home.json")
         answer = page.post("restore", sheet=printed)
         assert "coming back" in answer, answer
         storage.wait_until_succeeds(f"curl -sS --fail {page.url} | grep -i 'your home is back'", timeout=500)

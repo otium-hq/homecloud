@@ -98,6 +98,19 @@ def test_the_printed_sheet_can_be_typed_back() -> None:
     assert new_server.asked == [("restore", *SHEET.splitlines())]
 
 
+def test_a_restore_that_stopped_halfway_shows_the_form_again() -> None:
+    """The owner reads why, and can try with another sheet or the same one."""
+    # Arrange
+    root = Root("no: the home is coming back; it stopped halfway and tries again by itself. Reason: part of the backup is damaged")
+
+    # Act
+    page = _client(root, restore_routes).get("/backup").text
+
+    # Assert
+    assert "Reason: part of the backup is damaged" in page
+    assert '<textarea name="sheet"' in page
+
+
 def test_a_spanish_browser_gets_the_page_and_the_answer_in_spanish() -> None:
     """The server words its answers once; the page asks it for the Spanish."""
     # Arrange

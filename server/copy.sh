@@ -6,6 +6,7 @@ umask 077
 copy=/var/lib/otium-copy
 stop_agents=${1:-}
 mkdir -p $copy
+printf "everything (it stopped halfway)" > $copy/failed # until the end says otherwise
 cd /
 
 database() { # name, more pg_dump options

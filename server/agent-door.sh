@@ -5,15 +5,19 @@ request=$(head -c 1024)
 { read -r word; read -r endpoint; read -r bucket; } <<< "$request"$'\n\n' || true
 asked=/run/agent-door-asked
 
+# Reason: restic's own words can hold an address or worse, and an agent has no use for them
+status() {
+  answer=$(otium-backup status 2>&1 | sed 's/restic says:.*\. Last backed up/something unexpected went wrong; the server itself can tell the owner what. Last backed up/')
+  echo "$answer"
+  [[ $answer != *"no backup is set up"* ]] || echo "$SETUP"
+}
+
 case $word in
-  # Reason: restic's own words can hold an address or worse, and an agent has no use for them
-  status)
-    answer=$(otium-backup status 2>&1 | sed 's/restic says:.*\. Last backed up/something unexpected went wrong; the server itself can tell the owner what. Last backed up/')
-    echo "$answer"
-    [[ $answer != *"no backup is set up"* ]] || echo "$SETUP"
-    ;;
+  status) status ;;
   now)
-    if [[ -n $(find $asked -mmin -60 2>/dev/null) ]]; then
+    if [[ ! -e /var/lib/otium-backup/sheet ]]; then
+      status
+    elif [[ -n $(find $asked -mmin -60 2>/dev/null) ]]; then
       echo "no: an agent already asked for one in the last hour; the server makes one every hour anyway"
     else
       touch $asked

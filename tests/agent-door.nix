@@ -15,6 +15,8 @@ in
       otium.model = { url = "http://127.0.0.1:9000/v1"; name = "none"; }; # nobody thinks here; it's what makes the agents
       otium.lanInterface = "eth1";
       systemd.tmpfiles.rules = [ "C /boot/otium-home.json 0600 - - - ${pkgs.callPackage ./home.nix { }}" ];
+      # The agents' accounts fail the first time, as when chat is slow
+      systemd.services.agent-accounts.serviceConfig.ExecStartPre = pkgs.writeShellScript "fails-once" "test -e /run/failed || { touch /run/failed; exit 1; }";
       virtualisation = { memorySize = 10240; cores = 4; diskSize = 30720; };
     };
     laptop = { };
@@ -42,6 +44,10 @@ in
     start_all()
     home.wait_for_unit("docker-openclaw.service", timeout=600)
     home.wait_until_succeeds(f"curl -sf {GATEWAY}/readyz", timeout=300)
+
+    with subtest("agents whose accounts came late have their passwords all the same"):
+        home.wait_until_succeeds("test -e /run/failed && ! grep missing /var/lib/openclaw/secrets.json", timeout=300)
+        home.wait_until_succeeds(f"curl -sf {GATEWAY}/readyz", timeout=300)
 
     with subtest("only Vulcan has the tool"):
         answer = tool(action="status")
@@ -72,9 +78,12 @@ in
         home.fail("test -e /var/lib/otium-backup/sheet")
 
     with subtest("it can't keep the server busy, and an odd failure tells it no details"):
+        answer = tool(action="now")
+        assert "no backup is set up" in answer and "presses the power button" in answer, answer
+        home.succeed("echo RESTIC_REPOSITORY=s3:https://s3.example.com/hidden > /var/lib/otium-backup/sheet")
         assert "yes: it's starting" in tool(action="now")
         assert "in the last hour" in shell("now")
-        home.succeed("echo RESTIC_REPOSITORY=s3:https://s3.example.com/hidden > /var/lib/otium-backup/sheet",
+        home.succeed("systemctl stop restic-backups-home.service",
                      "echo 'restic says: Fatal: hidden' > /var/lib/otium-backup/problem")
         answer = tool(action="status")
         assert "something unexpected" in answer and "hidden" not in answer, answer

@@ -51,6 +51,7 @@ in
     # A storage service that isn't ours. It also plays model-router
     storage = {
       networking.firewall.allowedTCPPorts = [ 9000 9001 ];
+      environment.systemPackages = [ pkgs.restic ];
       systemd.services.fake-model = {
         wantedBy = [ "multi-user.target" ];
         serviceConfig.ExecStart = "${pkgs.nodejs}/bin/node ${./fake-model.mjs}";
@@ -73,8 +74,10 @@ in
     def password(file: str) -> str:
         return old.succeed(f"cat /var/lib/otium/{file}").strip()
 
-    def use(secret: str) -> str:
-        return f"printf 'key-id\n{secret}\n' | otium-backup use s3 http://storage:9001 homes 2>&1"
+    def use(secret: str, bucket: str = "homes") -> str:
+        return f"printf 'key-id\n{secret}\n' | otium-backup use s3 http://storage:9001 {bucket} 2>&1"
+
+    ${builtins.readFile ./flip.py}
 
     storage.start()
     old.start()
@@ -107,18 +110,28 @@ in
     with subtest("it backs up while everything runs"):
         code, answer = old.execute("otium-backup status 2>&1")
         assert code == 1 and "everything is gone" in answer, answer
+        # Somewhere else first, with a double click, and then here while that one's first backup still runs
+        clicks = old.succeed(f"{use('key-secret', 'first')} & {use('key-secret', 'first')} & wait")
+        assert sorted(line[:3] for line in clicks.splitlines()) == ["no:", "yes"] and "right now" in clicks, clicks
         code, answer = old.execute(use("key-secret"))
         assert code == 0 and answer.startswith("yes:"), answer
         print(old.succeed("otium-backup now", timeout=600))
+        assert storage.succeed("ls /var/lib/s3/homes/snapshots") != "", "it says yes, and there's nothing"
         old.succeed("otium-backup status")
         assert old.succeed("systemctl list-units --failed --plain --no-legend") == ""
         sheet = old.succeed("otium-backup sheet")
+
+    with subtest("a copy that dies halfway doesn't count as a good one"):
+        old.execute("timeout -s KILL 0.3 otium-copy")
+        assert "stopped halfway" in old.succeed("cat /var/lib/otium-copy/failed")
 
     old.succeed("truncate -s 0 /root/.cache/restic/*/version", "sync")  # what a badly timed power cut leaves
     old.crash()  # and its drive is gone
     new.start()
 
-    with subtest("a new server and the sheet bring it all back"):
+    with subtest("a new server and the sheet bring it all back, but for one file that's damaged there"):
+        storage.succeed(f"cat > /tmp/sheet <<'E'\n{sheet}E")
+        flip("/var/lib/paperless/media/documents/thumbnails/0000001.webp")
         new.wait_for_unit("multi-user.target", timeout=300)
         answer = new.fail(f"echo '{sheet}' | sed s/RESTIC_PASSWORD=./RESTIC_PASSWORD=x/ | otium-backup restore 2>&1")
         assert "no: the password doesn't open that backup" in answer, answer
@@ -134,12 +147,20 @@ in
         assert "likes tea" in new.succeed("docker exec openclaw sh -c 'cat ~/.openclaw/workspace/note.md'")
         assert "81.40" in new.succeed(f"curl -sS --fail {weighs} {WEIGHTS}")
         assert "Dentist" in new.succeed(f"curl -sS --fail {calendar} {EVENT}")
+        new.fail("test -e /var/lib/paperless/media/documents/thumbnails/0000001.webp")
+        new.succeed("systemctl start backup-watch.service")
+        new.wait_until_succeeds(f"curl -sS --fail {phone} {MATRIX}/sync | grep 'are missing: paperless/media/documents/thumbnails/0000001.webp'", timeout=60)
 
     with subtest("a server that has a home refuses another"):
         assert "already has a home" in new.fail("otium-backup restore < /tmp/sheet 2>&1")
 
     with subtest("and it goes on backing up to the same place"):
-        new.succeed("otium-backup now", timeout=600)
+        before = storage.succeed("ls /var/lib/s3/homes/snapshots")
+        answer = new.fail("otium-backup now 2>&1", timeout=600)
+        assert "part of the backup is damaged. Last backed up: 20" in answer, answer
+        assert storage.succeed("ls /var/lib/s3/homes/snapshots") != before
+        new.succeed("rm /var/lib/otium-backup/problem")  # as after the next one, which reads another part back
+        assert "is damaged" in new.fail("otium-backup status 2>&1")
         assert new.succeed("systemctl list-units --failed --plain --no-legend") == ""
         new.shutdown()
 

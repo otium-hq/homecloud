@@ -11,14 +11,14 @@ let
   };
   command = pkgs.writeShellApplication {
     name = "otium-backup";
-    runtimeInputs = [ config.systemd.package drive pkgs.coreutils pkgs.findutils pkgs.gnugrep pkgs.gnused pkgs.jq pkgs.openssl restic ];
+    runtimeInputs = [ config.systemd.package drive pkgs.coreutils pkgs.findutils pkgs.gnugrep pkgs.gnused pkgs.jq pkgs.openssl pkgs.util-linux restic ];
     runtimeEnv = { inherit (copy) VERSIONS; };
-    text = builtins.readFile ./backup.sh;
+    text = builtins.readFile ./backup-why.sh + builtins.readFile ./backup.sh;
   };
   putBack = pkgs.callPackage ./put-back.nix { postgresql = config.services.postgresql.package; };
   restore = pkgs.writeShellApplication {
     name = "otium-restore";
-    runtimeInputs = [ config.systemd.package pkgs.coreutils putBack restic ];
+    runtimeInputs = [ config.systemd.package pkgs.coreutils pkgs.gnugrep pkgs.gnused putBack restic ];
     text = builtins.readFile ./restore.sh;
   };
   # Reason: a unit has its own view of the mounts, and what one of its commands mounts there, the next doesn't see. So
@@ -91,7 +91,7 @@ in
       EnvironmentFile = "-${dir}/restoring"; # -: gone when it's done, and systemd reads it again at the end
       ExecStartPre = "${attachDrive} ${dir}/restoring";
       ExecStart = lib.getExe restore;
-      ExecStopPost = "${onServer} detach";
+      ExecStopPost = [ "${lib.getExe command} ended" "${onServer} detach" ]; # notes why it stopped
       CacheDirectory = "otium-restore";
       Restart = "on-failure";
       RestartSec = 30;

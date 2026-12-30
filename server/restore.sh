@@ -7,11 +7,21 @@ cd /
 
 # Reason: home.json lands last, so if it's there the restore was done and only this file is left over
 if [[ -e /var/lib/otium/home.json ]]; then
-  rm $dir/restoring
+  rm -f $dir/restoring $dir/problem
   exit
 fi
 
-restic restore latest --no-lock --path /var/lib/otium-copy --target $new
+log=$(mktemp)
+trap 'rm -f "$log"' EXIT
+if ! restic restore latest --no-lock --path /var/lib/otium-copy --target $new 2>&1 | tee "$log"; then
+  # Reason: a home without one scan beats no home. But only if damage is all that's wrong, and not in what makes it a home
+  lost=$(sed -nE 's/^ignoring error for (.+): decrypting blob .* ciphertext verification failed$/\1/p' "$log")
+  [[ -n $lost && $(wc -l <<< "$lost") == $(grep -c '^ignoring error for ' "$log") && -s $copy/otium/home.json ]]
+  if grep -qE '^/var/lib/otium-copy/(otium/|signup/|[^/]+$)' <<< "$lost"; then exit 1; fi
+  sort -u <<< "$lost" > $dir/lost # for the owner (backup-watch.sh)
+  while read -r file; do rm -f "$new$file"; done < $dir/lost # Reason: half a file is worse for an app than none
+  touch $dir/damaged
+fi
 
 otium-put-back $new
 
@@ -24,7 +34,7 @@ sync
 rm -rf /var/lib/otium
 mv $copy/otium /var/lib/otium
 sync
-rm $dir/restoring
+rm -f $dir/restoring $dir/problem
 rm -rf $new
 # Everything that waited for a home's values
 systemctl start --no-block multi-user.target

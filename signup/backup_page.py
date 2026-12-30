@@ -125,6 +125,8 @@ def restore_routes(code: str, check_host: Callable[[Request], None], ask: Callab
     @routes.get("")
     def start(words: Language) -> HTMLResponse:
         answer = ask("status")
+        if "stopped halfway" in answer:
+            return _show(words, words.restore, answer, code, ask, sheet="")
         if "coming back" in answer:
             return _show(words, words.restoring, answer, code, ask)
         if "no backup is set up" not in answer:
