@@ -20,6 +20,7 @@ let
     };
     plugins.load.paths = config.otium.openclaw.plugins;
   } // lib.optionalAttrs (model != null) {
+    models.catalogRefresh.enabled = false; # a list of every model and its price, from catalog.openclaw.ai. A home has one model
     models.providers.home = {
       baseUrl = model.baseUrl;
       api = "openai-completions";
