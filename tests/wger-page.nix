@@ -43,7 +43,7 @@ in
     token = home.succeed("cat /var/lib/otium/wger/ada.token").strip()
     scale = {"device_id": "renpho-scale", "source": "ble", "recorded_at": "2026-12-16T12:00:00Z", "metrics": [{"key": "body_weight", "value": 81.4, "unit": "kg"}]}
     phone.succeed(f"{CURL} -H 'Authorization: Token {token}' --json '{json.dumps(scale)}' https://wger.example.org/api/v2/measurement/ingest/")
-    home.wait_until_succeeds("test -s /var/lib/wger/foods", timeout=900)
+    home.wait_until_succeeds("test -s /var/lib/wger/foods-es", timeout=900)
 
     seen = {language: browse(language, PASSWORD) for language in ["en", "es"]}
     home.shutdown()

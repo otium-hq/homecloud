@@ -67,18 +67,28 @@ with sync_playwright() as playwright:
                 page.goto(link)
                 look(page, f"{number:02}-{path.strip('/').replace('/', '-')}")
             context.storage_state(path=SESSION)
+            page.goto(f"{HOME}/{language}/exercise/overview")
+            page.locator("a[href*='/exercise/'][href*='/view']").first.click()
+            look(page, "an-exercise")
+            page.goto(f"{HOME}/{language}/nutrition/ingredient/overview/")
+            said, food = {"en": ("beans, black", "Beans, Black"), "es": ("frijoles negros", "Frijoles negros cocidos")}[language]
+            page.get_by_role("combobox").first.press_sequentially(said, delay=50)
+            expect(page.get_by_role("option").filter(has_text=food).first).to_be_visible()
+            look(page, "food-search")
             page.goto(f"{HOME}/{language}/weight/overview")
             page.wait_for_load_state("networkidle")
             page.locator(".MuiFab-root").click()
             form = page.get_by_role("dialog")
             form.locator("input").first.fill("181")
             page.screenshot(path=f"/tmp/wger-{language}-form.png")
+            before = len(errors)
             context.set_offline(True)
             form.locator("button[type=submit]").click()
             page.wait_for_timeout(5000)
             page.screenshot(path=f"/tmp/wger-{language}-offline.png")
             words["offline"] = page.inner_text("body")[-1500:]
             context.set_offline(False)
+            del errors[before:]  # the browser itself reports every lost request
             if form.is_visible():
                 page.wait_for_timeout(5000)  # it may send it by itself
             if form.is_visible():
