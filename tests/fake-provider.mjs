@@ -1,4 +1,4 @@
-// The model at the end of the line. It does what the message says: each `call TOOL {…}` calls that tool, if it's on offer. The last
+// The model at the end of the line. It does what the message says: each `call TOOL {…}` calls that tool, if it's on offer, with the words after "but first say". The last
 // tool's result, or any other message, comes back as "heard: …" (of a reminder that goes off, only its own words). Every request it gets is a line in /var/log/provider.
 import fs from "node:fs";
 import http from "node:http";
@@ -35,7 +35,7 @@ http.createServer((req, res) => {
     const call = asked(text(said[start]?.content), tools.map((tool) => tool.function.name))[said.length - 1 - start];
     // Reason: a made-up value with no real one behind it makes model-router stop the answer, as it can by chance
     const says = first ? { role: "assistant", content: "SECRET_99" } : call
-      ? { role: "assistant", content: null, tool_calls: [{ index: 0, id: `call_${messages.length}`, type: "function", function: call }] }
+      ? { role: "assistant", content: text(said[start].content).match(/but first say (.*)/)?.[1] ?? null, tool_calls: [{ index: 0, id: `call_${messages.length}`, type: "function", function: call }] }
       : { role: "assistant", content: `heard: ${text(last?.content).match(/^(?:\[[^\]]*\] )?\[cron:[^]*?(.*)\nCurrent time: /)?.[1] ?? text(last?.content).replace(/^\[[^\]]*\] (Conversation info:[^]*?\n```\n\n)?/, "").slice(-1500)}` };
     const finish_reason = says.tool_calls ? "tool_calls" : "stop";
     const chunk = (choice, object) => ({ id: "1", created: 1, model, object, choices: [{ index: 0, ...choice }] });

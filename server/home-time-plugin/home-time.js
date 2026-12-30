@@ -12,3 +12,14 @@ export function withHomeZone(params, tz) {
   if (!changed) return;
   return job === params ? changed : { ...params, job: changed };
 }
+
+/** The automations call without the fields the model made up beside "sessionTarget" and "delivery", or undefined if it made up none. */
+export function withoutMadeUp(params) {
+  if (!isObject(params.job)) return; // OpenClaw puts back what a hook takes out one level up
+  // Reason: only these two. OpenClaw has the right default for both, and a made-up field about the time must still be
+  // refused, or the reminder comes at the wrong one. It repairs "sessionTargetName" and "delivery.to" itself
+  const madeUp = (key) => key !== "sessionTargetName" && /^(sessionTarget|delivery)\w+$/.test(key);
+  const fields = Object.entries(params.job);
+  const kept = fields.filter(([key]) => !madeUp(key));
+  return kept.length === fields.length ? undefined : { ...params, job: Object.fromEntries(kept) };
+}

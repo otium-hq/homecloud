@@ -1,5 +1,6 @@
 // "Remind me at 8" means 8 at home. OpenClaw reads a one-time job's time as UTC when the model names no zone.
-import { withHomeZone } from "./home-time.js";
+// It also refuses a job with a field it doesn't know, and small models make some up.
+import { withHomeZone, withoutMadeUp } from "./home-time.js";
 
 export default {
   id: "otium-home-time",
@@ -8,7 +9,8 @@ export default {
   register(api) {
     // home.env brings the container the home's TZ
     api.on("before_tool_call", ({ params }) => {
-      const changed = withHomeZone(params, process.env.TZ);
+      const cleaned = withoutMadeUp(params);
+      const changed = withHomeZone(cleaned ?? params, process.env.TZ) ?? cleaned;
       return changed && { params: changed };
     }, { matcher: ["automations"] });
   },

@@ -57,7 +57,7 @@ in
     READY = "curl -sf http://127.0.0.1:${toString cfg.openclaw.port}/readyz"
     MERCURY = "/var/lib/openclaw/state/workspace-assistant"
     INTRO = [job for job in json.load(open("${words.now}/bootstrap/intro.json"))["jobs"] if job["name"] in ["intro-backup", "intro-tea"]]
-    INTERVIEW = "This is your first conversation with the owner"
+    INTERVIEW = "Esta es tu primera conversación"
     WGER = "http://127.0.0.1:${toString cfg.wger.port}/api/v2"
     failed: list[str] = []
 
@@ -68,6 +68,7 @@ in
     home.wait_until_succeeds(READY, timeout=600)
 
     with subtest("a chat with each agent that can do its job waits for the owner, with nothing to accept"):
+        home.succeed("mkdir -p /var/lib/signup && echo es > /var/lib/signup/language")  # as after a Spanish phone's sign-up
         owner = login("ada")
         direct = call(owner, "GET", "user/@ada:example.org/account_data/m.direct")
         chats = {agent: direct[f"@{agent}:example.org"][0] for agent in ["mercury", "minerva", "atlas", "vulcan"]}
@@ -78,15 +79,16 @@ in
         home.succeed("echo old > /tmp/old.png", f"{ACCOUNT} picture minerva /tmp/old.png", "systemctl restart agent-accounts.service")
         assert pictures()["minerva"] != faces["minerva"]  # a later release's picture replaces the one that's there
 
-    with part("Mercury speaks first, once, and only when the model works, also when model-router stops the answer"):
+    with part("Mercury speaks first, once, in the owner's language, and only when the model works, also when model-router stops the answer"):
         home.wait_until_succeeds("docker logs openclaw 2>&1 | grep -F 'Model request failed'", timeout=300)
         time.sleep(200)
         assert since(chats["mercury"], "") == []
         planned = jobs()
         phone.succeed("systemctl start provider")
-        hears(chats["mercury"], "", "Hello, I'm Mercury", 600)
+        hears(chats["mercury"], "", "Hola, soy Mercury", 600)
         home.wait_until_succeeds("test -e /var/lib/otium/matrix/mercury.hello", timeout=120)
         assert INTERVIEW in told(requests()[-1]), told(requests()[-1])
+        assert "- Language: Spanish" in told(requests()[-1]), told(requests()[-1])
         hello, stopped = since(chats["mercury"], "")
         assert "I stopped here" in stopped, (hello, stopped)
 
@@ -102,6 +104,7 @@ in
         assert "Kowalczyk" not in seen and "555 0147" not in seen
         assert "Henryk Wisniewski is a name in our own words." in seen
 
+    ${builtins.readFile ./agents-waiting.py}
     with part("a stranger gets nothing"):
         home.succeed(f"{ACCOUNT} create eve Eve")
         eve = login("eve")
