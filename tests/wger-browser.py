@@ -14,6 +14,7 @@ from playwright.sync_api import Page, Response, expect, sync_playwright
 language, *rest = sys.argv[1:]
 HOME = "https://wger.example.org"
 SESSION = Path(f"/tmp/session-{language}.json")
+TILES = "all => all.map(tile => tile.getBoundingClientRect()).map(box => [box.x, box.y, box.width, box.height].map(Math.round))"
 hosts: set[str] = set()
 broken: set[str] = set()
 errors: list[str] = []
@@ -51,11 +52,14 @@ with sync_playwright() as playwright:
     try:
         page.goto(HOME)
         look(page, "first" if rest else "back")
-        for _ in range(0 if rest else 5):  # each picture makes the page jump in size, which must not blank the dashboard
-            page.screenshot(full_page=True)
-            page.wait_for_timeout(200)
         if not rest:
-            expect(page.locator(".react-grid-item").first).to_be_visible()
+            tiles = page.eval_on_selector_all(".react-grid-item", TILES)
+            for _ in range(5):  # each picture makes the page jump in size, which must neither blank nor shuffle the dashboard
+                page.screenshot(full_page=True)
+                page.wait_for_timeout(200)
+            page.wait_for_timeout(2000)
+            if not tiles or page.eval_on_selector_all(".react-grid-item", TILES) != tiles:
+                errors.append(f"{page.url}: the tiles moved")
         if rest:
             page.locator("input[name=login]").fill("ada")
             page.locator("input[name=password]").fill(rest[0])
