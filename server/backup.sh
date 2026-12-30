@@ -36,7 +36,7 @@ load() { # a sheet
   done < "$1"
   [[ -n ${RESTIC_REPOSITORY:-} && -n ${RESTIC_PASSWORD:-} ]] || no "the sheet needs RESTIC_REPOSITORY and RESTIC_PASSWORD"
   if [[ $RESTIC_REPOSITORY == "$drive"* ]]; then
-    systemctl stop restic-backups-home.service # it may be using the drive; it carries on at its next run
+    systemctl stop --no-warn restic-backups-home.service # it may be using the drive; it carries on at its next run
     otium-backup-drive attach "${@:2}" 2> "$log" || no "$(cat "$log")"
     mounted=1
   fi
@@ -66,8 +66,9 @@ use() { # new for a drive that may hold no backup yet, then the sheet's lines wi
   try || no "$(why)"
   release
   sync $sheet.new
-  # Reason: a backup that still runs to the old place would end as a good one of the new place, which is empty
-  systemctl stop restic-backups-home.service
+  # Reason: a backup that still runs to the old place would end as a good one of the new place, which is empty.
+  # --no-warn, because the page shows whatever comes before the "yes:"
+  systemctl stop --no-warn restic-backups-home.service
   mv $sheet.new $sheet
   rm -f $dir/{last-good,problem,warned,damaged,damage-told,read-back,proposal}
   systemctl start --no-block restic-backups-home.service

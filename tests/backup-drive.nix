@@ -79,7 +79,8 @@ in
         home.succeed("echo ,,7 | sfdisk /dev/sda", "udevadm settle", "mkfs.exfat /dev/sda1", "mkdir -p /mnt", "mount /dev/sda1 /mnt", "echo beach > /mnt/photo.jpg", "umount /mnt")
 
     with subtest("it backs up next to what's on the drive, and leaves it ready to unplug"):
-        print(home.succeed("otium-backup use drive"))
+        answer = home.succeed("otium-backup use drive 2>&1") # the page reads both, and "yes:" has to come first
+        assert answer.startswith("yes:"), answer
         print(home.succeed("otium-backup now", timeout=600))
         home.fail("mountpoint /run/otium-drive")
         home.succeed("mount /dev/sda1 /mnt", "grep beach /mnt/photo.jpg", "test -d /mnt/otium-backup", "umount /mnt")
