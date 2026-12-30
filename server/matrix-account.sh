@@ -1,7 +1,7 @@
 # otium-matrix-account create LOGIN NAME     make the account if it's missing; safe to run at every boot
 # otium-matrix-account picture LOGIN PNG     its picture, if it doesn't have this one yet
 # otium-matrix-account new-password LOGIN    a new password, which signs out every device; safe to repeat after a failure
-# otium-matrix-account notice LOGIN ID TEXT  a message from the server itself, once per ID
+# otium-matrix-account notice LOGIN ID ENGLISH SPANISH  a message from the server itself, once per ID, in the owner's language
 # otium-matrix-account chat LOGIN OWNER      an open chat between the two, once; the owner has nothing to accept
 # otium-matrix-account devices LOGIN         how many apps this account is signed in on
 # otium-matrix-account messages LOGIN        0 while that open chat is empty, 1 when somebody has written there
@@ -66,7 +66,10 @@ case $command in
     mv "$passwords/$login.new" "$passwords/$login"
     ;;
   notice)
-    jq -n --arg user "$user" --arg text "$4" '{ user_id: $user, content: { msgtype: "m.text", body: $text } }' \
+    text=$4
+    # Sign-up keeps what the newest phone speaks; before the first phone there's no file, and it's English
+    if [[ $(cat /var/lib/signup/language 2> /dev/null) == es ]]; then text=$5; fi
+    jq -n --arg user "$user" --arg text "$text" '{ user_id: $user, content: { msgtype: "m.text", body: $text } }' \
       | call PUT "/_synapse/admin/v1/send_server_notice/$3" > /dev/null
     ;;
   chat)

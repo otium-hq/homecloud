@@ -75,7 +75,7 @@ in
     after = [ "home-values.service" "time-sync.target" "owner-accounts.service" ];
     path = [ (pkgs.callPackage ./matrix-account.nix { }) pkgs.jq ];
     serviceConfig = { Type = "oneshot"; EnvironmentFile = "/run/otium/home.env"; StateDirectory = "otium-backup"; StateDirectoryMode = "0700"; };
-    script = builtins.readFile ./backup-watch.sh;
+    script = builtins.readFile ./spanish.sh + builtins.readFile ./backup-watch.sh;
   };
 
   systemd.services.otium-restore = {

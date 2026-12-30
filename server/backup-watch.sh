@@ -5,15 +5,16 @@ login=$(jq -r .owner_login /var/lib/otium/home.json)
 now=$(date +%s)
 day=86400
 
-tell() { # an id, which Synapse sends only once if we ask again right away; the text
-  otium-matrix-account notice "$login" "$1" "$2"
+tell() { # an id, which Synapse sends only once if we ask again right away; the text in English and in Spanish
+  otium-matrix-account notice "$login" "$@"
 }
 age() { echo $((now - $(stat -c %Y "$1"))); }
 
 # First, because a home without a backup stops below
 free=$(($(df --output=avail -B 1G /var/lib | tail -n 1)))
 if [[ $free -lt 20 && ! -e $dir/full-told ]]; then
-  tell "full-$now" "Your home's drive is almost full: $free GB is left. When it's full, your chats, documents and calendar stop working. To make room, delete documents you don't need in Paperless, then empty its trash."
+  tell "full-$now" "Your home's drive is almost full: $free GB is left. When it's full, your chats, documents and calendar stop working. To make room, delete documents you don't need in Paperless, then empty its trash." \
+    "El disco de tu casa está casi lleno: quedan $free GB. Cuando se llene, tus chats, documentos y calendario dejarán de funcionar. Para hacer sitio, elimina en Paperless los documentos que no necesites y vacía después su papelera."
   touch $dir/full-told
 elif [[ $free -ge 30 ]]; then # Reason: well above 20, or a drive that hovers there would warn again and again
   rm -f $dir/full-told
@@ -21,7 +22,8 @@ fi
 
 if [[ ! -e $dir/sheet ]]; then
   if [[ ! -e $dir/reminded && $(age /var/lib/otium/home.json) -gt $((7 * day)) ]]; then
-    tell no-backup "Your home has no backup. If its drive dies, your documents, chats and calendar are gone. Ask Mercury to set one up. I won't remind you again."
+    tell no-backup "Your home has no backup. If its drive dies, your documents, chats and calendar are gone. Ask Mercury to set one up. I won't remind you again." \
+      "Tu casa no tiene copia de seguridad. Si su disco falla, perderás tus documentos, chats y calendario. Pídele a Mercury que configure una. No te lo volveré a recordar."
     touch $dir/reminded
   fi
   exit
@@ -36,15 +38,17 @@ good=$dir/last-good
 
 if [[ $(age $good) -gt $((limit * day)) ]]; then
   if [[ ! -e $dir/warned ]]; then
-    tell "stopped-$(stat -c %Y $good)" "Your home hasn't been backed up since $(date -r $good '+%A, %B %-d'). Reason: $reason. I'll tell you when it works again."
+    tell "stopped-$(stat -c %Y $good)" "Your home hasn't been backed up since $(date -r $good '+%A, %B %-d'). Reason: $reason. I'll tell you when it works again." \
+      "La última copia de seguridad de tu casa es del $(date -r $good +%-d/%-m/%Y). Motivo: $(in_spanish "$reason"). Te avisaré cuando vuelva a funcionar."
     touch $dir/warned
   fi
 elif [[ -e $dir/warned ]]; then
-  tell "again-$(stat -c %Y $dir/warned)" "Your home is being backed up again."
+  tell "again-$(stat -c %Y $dir/warned)" "Your home is being backed up again." "Tu casa vuelve a tener copias de seguridad."
   rm $dir/warned
 fi
 
 if [[ -e $dir/damaged && ! -e $dir/damage-told ]]; then
-  tell "damaged-$(stat -c %Y $dir/damaged)" "Part of your home's backup is damaged and may not come back in a restore. Ask Mercury to set up a backup somewhere new."
+  tell "damaged-$(stat -c %Y $dir/damaged)" "Part of your home's backup is damaged and may not come back in a restore. Ask Mercury to set up a backup somewhere new." \
+    "Una parte de la copia de seguridad de tu casa está dañada y puede que no se recupere al restaurarla. Pídele a Mercury que configure una copia en otro sitio."
   touch $dir/damage-told
 fi

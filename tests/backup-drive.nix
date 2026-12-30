@@ -135,6 +135,7 @@ in
         home.succeed("mount /dev/sda1 /mnt")
         home.succeed("for f in $(find /mnt/otium-backup/data -type f); do dd if=/dev/zero of=$f bs=1k seek=1 count=1 conv=notrunc status=none; done")
         home.succeed("umount /mnt", "rm /var/lib/otium-backup/read-back", "otium-backup now || true", timeout=600)
-        assert "damaged" in notices()[-1] and len(notices()) == 6, notices()
+        home.succeed("mkdir -p /var/lib/signup", "echo es > /var/lib/signup/language")  # as after a Spanish phone's sign-up
+        assert "está dañada" in notices()[-1] and len(notices()) == 6, notices()
   '';
 }

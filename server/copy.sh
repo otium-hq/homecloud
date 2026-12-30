@@ -50,6 +50,7 @@ signup() {
     sqlite3 /var/lib/signup/signup.db ".backup $copy/signup/signup.db" || return 1
   # Reason: a sign-out that's still going on must carry on after a restore. After the database, as store.py writes it first
   if [[ -e /var/lib/signup/sign-out ]]; then touch $copy/signup/sign-out; fi
+  if [[ -e /var/lib/signup/language ]]; then cp /var/lib/signup/language $copy/signup/; fi
 }
 
 passwords() { rsync -a --delete /var/lib/otium/ $copy/otium/; }

@@ -128,6 +128,8 @@ sequenceDiagram
 
 A lost phone can be signed out before there's a new one: the button on the same page, or `otium-phone sign-out` over SSH. `otium-phone new-code` prints a code without the page, for the tower.
 
+The home speaks the language of its newest phone, Spanish or English: the phone sends it as `Accept-Language` when it enrols, and the server's own chat messages and sign-up's answers use it. Before the first phone it's English. A phone goes by the status code alone, never by the words.
+
 ### Backup and restore
 
 ```mermaid

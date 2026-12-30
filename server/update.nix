@@ -33,7 +33,7 @@ let
   update = pkgs.writeShellApplication {
     name = "otium-update";
     runtimeInputs = [
-      check choice config.nix.package config.systemd.package copy matrixAccount pkgs.coreutils pkgs.curl pkgs.gnugrep pkgs.jq
+      check choice config.nix.package config.systemd.package copy matrixAccount pkgs.coreutils pkgs.curl pkgs.gnugrep pkgs.gnused pkgs.jq
       pkgs.python3 pkgs.util-linux
       (pkgs.callPackage ./put-back.nix { inherit postgresql; })
     ];
@@ -44,7 +44,7 @@ let
       STORE = "${../signup}/store.py";
       TRUSTED = trusted;
     };
-    text = "PATHS=${bash copy.paths}\n" + builtins.readFile ./update-tell.sh + builtins.readFile ./update.sh;
+    text = "PATHS=${bash copy.paths}\n" + builtins.readFile ./spanish.sh + builtins.readFile ./update-tell.sh + builtins.readFile ./update.sh;
   };
   run = word: { Type = "oneshot"; ExecStart = "${lib.getExe update} ${word}"; };
   asHome = { EnvironmentFile = "/run/otium/home.env"; }; # for the chat's check, and messages to the owner

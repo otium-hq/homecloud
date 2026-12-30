@@ -57,7 +57,8 @@ give_up() { # no update tonight, because of $why: the home goes on as it was
   echo "no update: $why" | tee -a $dir/blocked >&2 # a line for each night
   if [[ $(wc -l < $dir/blocked) -ge 7 && ! -e $dir/blocked-told ]]; then
     notice "blocked-$RELEASE" \
-      "Your home hasn't been able to update itself for 7 nights. Reason: $why. It keeps trying every night."
+      "Your home hasn't been able to update itself for 7 nights. Reason: $why. It keeps trying every night." \
+      "Tu casa lleva 7 noches sin poder actualizarse. Motivo: $(in_spanish "$why"). Lo sigue intentando cada noche."
     touch $dir/blocked-told
   fi
 }
@@ -145,7 +146,8 @@ case $1 in
     rm $dir/waiting-for
     for app in "${broken[@]}"; do report "$RELEASE" "still-$app"; done
     notice "still-broken-$RELEASE" \
-      "Your home updated itself. This still isn't working, and it wasn't before the update either: $(join "${broken[@]}")."
+      "Your home updated itself. This still isn't working, and it wasn't before the update either: $(join "${broken[@]}")." \
+      "Tu casa se ha actualizado. Esto sigue sin funcionar, y tampoco funcionaba antes: $(in_spanish "$(join "${broken[@]}")")."
     ;;
 
   begin)
@@ -177,7 +179,7 @@ case $1 in
 
   tell)
     release=$(tail -n 1 $dir/failed)
-    notice "update-$release" "An update didn't work. Everything is as it was."
+    notice "update-$release" "An update didn't work. Everything is as it was." "Una actualización no ha funcionado. Todo sigue como estaba."
     rm $dir/tell
     report "$release" "$(head -n 1 $dir/waiting-for 2> /dev/null || echo start)"
     rm -f $dir/waiting-for
