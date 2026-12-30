@@ -152,15 +152,13 @@ in
       respond 404
     }
   '';
-  # How apps find the server from an @name:<domain> address, and where Element learns not to offer encryption
+  # How apps find the server from an @name:<domain> address, and where Element learns not to offer encryption.
+  # start-page.nix answers the rest of the bare domain
   services.caddy.virtualHosts."{$DOMAIN}".extraConfig = ''
     handle /.well-known/matrix/client {
       header Content-Type application/json
       header Access-Control-Allow-Origin *
       respond `{"m.homeserver": {"base_url": "https://matrix.{$DOMAIN}"}, "io.element.e2ee": {"default": false, "force_disable": true}}`
-    }
-    handle {
-      respond 404
     }
   '';
 }

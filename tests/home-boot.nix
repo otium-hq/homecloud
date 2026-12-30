@@ -29,6 +29,7 @@ in
   testScript = { nodes, ... }: ''
     import json
     import os
+    import re
     import subprocess
     import tempfile
 
@@ -91,6 +92,17 @@ in
         for path in ["keys/device_signing/upload", "room_keys/version"]:
             assert "keeps no encryption keys" in machine.succeed(f"{through}/{path} --json '{{}}'")
         assert "@ada:example.org" in machine.succeed(f"{through}/account/whoami")
+
+    with subtest("every link on the start page opens an app, and the home has every file it asks for"):
+        for language in ["en", "es"]:
+            page = machine.succeed(f"curl -sS --fail -H 'Host: example.org' -H 'Accept-Language: {language}' http://127.0.0.1:8090")
+            assert f'<html lang="{language}">' in page, page
+            links = re.findall(r'(?:href|src|srcset)="([^"]+)"', page)
+            assert "https://paperless.example.org" in links, links
+            for link in links:
+                url = link.replace("https:", "http:") if link.startswith("https:") else f"http://example.org/{link}"
+                # Reason: Caddy answers 200 with nothing for a site it doesn't have
+                machine.wait_until_succeeds(f"curl -sSL --fail -o /dev/null -w '%{{size_download}}' --connect-to ::127.0.0.1:8090 '{url}' | grep -vx 0", timeout=300)
 
     with subtest("nothing failed"):
         failed = machine.succeed("systemctl list-units --failed --plain --no-legend")

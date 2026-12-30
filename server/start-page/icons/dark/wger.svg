@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-12 -10 120 124" width="120" height="124">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#456C89"/><stop offset="1" stop-color="#224865"/></linearGradient>
+    <linearGradient id="ink" gradientUnits="userSpaceOnUse" x1="0" y1="6" x2="0" y2="58"><stop offset="0" stop-color="#E4BA6A"/><stop offset="1" stop-color="#B4843A"/></linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".12"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".12"/></linearGradient>
+    <!-- Reason: neumorphic pair, light from top-left and shade to bottom-right, lifts the clay off the page -->
+    <filter id="lift" x="-30%" y="-30%" width="160%" height="170%">
+      <feDropShadow dx="-4" dy="-4" stdDeviation="4" flood-color="#fff" flood-opacity=".07"/>
+      <feDropShadow dx="5" dy="8" stdDeviation="6" flood-color="#000" flood-opacity=".7"/>
+    </filter>
+    <filter id="emboss" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="1.6" stdDeviation="1" flood-color="#000" flood-opacity=".6"/>
+    </filter>
+  </defs>
+  <g filter="url(#lift)"><rect x="8" y="6" width="80" height="80" rx="26" fill="url(#tile)"/></g>
+  <rect x="9" y="7" width="78" height="78" rx="25" fill="none" stroke="url(#rim)" stroke-width="2"/>
+  <g filter="url(#emboss)" transform="translate(21 19) scale(.84)"><svg x="-4" y="-4" width="72" height="72" viewBox="53.3372 52.8872 405.426 405.426" xmlns:xlink="http://www.w3.org/1999/xlink"><path fill="#F7F2E8" d="M147.1 160.4V174h-34v13.6h-34v47.6H65.5V276h13.6v47.7h34v13.6h34v13.6h47.7V276h122.5v74.9H365v-13.6h34v-13.6h34V276h13.6v-40.8H433v-47.7h-34v-13.6h-34v-13.6h-47.7v74.9H194.8v-74.9zm13.6 13.6h20.4v163.4h-20.4zm170.2 0h20.4v163.4h-20.4zm-204.2 13.6h20.4v136.2h-20.4zm238.3 0h20.4v136.2H365zM92.6 201.2H113v108.9H92.6zm306.4 0h20.4v108.9H399zm-204.2 47.7h122.5v13.6H194.8z"/></svg></g>
+</svg>

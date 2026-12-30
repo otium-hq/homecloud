@@ -1,0 +1,41 @@
+/* Colours, type and the meander are the brand's (brand/brand-sheet.html) */
+@font-face { font-family: Fraunces; src: url(fonts/Fraunces.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Exo 2"; src: url(fonts/Exo2.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+
+:root {
+  color-scheme: light dark;
+  --paper: #FAF7F0; --surface: #FFFFFF; --ink: #1F1C16; --dim: rgba(31, 28, 22, .7);
+  --hairline: rgba(31, 28, 22, .1); --gold: #9A671D; --gold-border: rgba(154, 103, 29, .35);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #14120E; --surface: #24201A; --ink: #F3EDE1; --dim: rgba(243, 237, 225, .7);
+    --hairline: rgba(243, 237, 225, .1); --gold: #D4A253; --gold-border: rgba(212, 162, 83, .35);
+  }
+}
+
+* { box-sizing: border-box; margin: 0; }
+body {
+  max-width: 992px; min-height: 100vh; margin: auto; padding: clamp(28px, 6vw, 64px) clamp(20px, 5vw, 56px);
+  display: flex; flex-direction: column;
+  background: var(--paper); color: var(--ink); font: 18px/1.6 "Exo 2", sans-serif;
+}
+header { display: flex; align-items: center; gap: 14px; font: 26px Fraunces, serif; letter-spacing: .14em; }
+header img { display: block; width: 68px; margin: -15px; } /* the logo's own empty edge */
+header::after { content: ""; flex: 1; height: 18px; margin-left: 12px; background: var(--gold-border); mask: url(meander.svg) round no-repeat; }
+
+main { margin: auto 0; padding: 56px 0; }
+h1 { font: 300 clamp(44px, 9vw, 72px)/1.1 Fraunces, serif; }
+p { max-width: 34em; margin: 20px 0 48px; color: var(--dim); text-wrap: pretty; }
+strong { color: var(--ink); font-weight: 500; }
+
+ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 20px; padding: 0; list-style: none; }
+a {
+  display: flex; align-items: center; gap: 14px; height: 100%; padding: 16px;
+  background: var(--surface); border: 1px solid var(--hairline); border-radius: 18px;
+  color: inherit; font: 500 23px/1.25 Fraunces, serif; text-decoration: none;
+}
+a:hover { border-color: var(--gold); }
+a:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+a img { display: block; width: 76px; }
+small { display: block; margin-top: 4px; color: var(--dim); font: 16px "Exo 2", sans-serif; }

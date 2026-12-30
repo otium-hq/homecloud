@@ -1,6 +1,6 @@
 # Two people chat over the home's Matrix server, nobody can turn encryption on, the phone gets a push that doesn't carry
 # the message, strangers can't register or reach the admin API, it all holds over a reboot, and a new password signs a
-# lost phone out.
+# lost phone out. A laptop that opens the bare domain gets the start page.
 { pkgs, ... }:
 let
   lan = import ./lan.nix { inherit pkgs; sites = [ "matrix" "ntfy" ]; };
@@ -9,7 +9,7 @@ in
   name = "synapse";
   nodes = lan.nodes // {
     home = {
-      imports = [ lan.nodes.home ../server/synapse.nix ];
+      imports = [ lan.nodes.home ../server/start-page.nix ../server/synapse.nix ];
       virtualisation = { memorySize = 3072; diskSize = 6144; cores = 2; };
       # The container must trust the test's certificates, as it trusts Let's Encrypt's in a real home
       virtualisation.oci-containers.containers.synapse = {
@@ -81,6 +81,12 @@ in
             "m.homeserver": {"base_url": "https://matrix.example.org"},
             "io.element.e2ee": {"default": False, "force_disable": True},
         }
+
+    with subtest("a browser gets the start page in its own language, and no page where there's none"):
+        for asked, lang in {"": "en", "en-US,en;q=0.9,es;q=0.8": "en", "es-MX,es;q=0.9,en;q=0.8": "es", "ca,es;q=0.9,en;q=0.8": "es"}.items():
+            page = phone.succeed(f"{CURL} --fail -H 'Accept-Language: {asked}' https://example.org")
+            assert f'<html lang="{lang}">' in page, (asked, page)
+        assert phone.succeed(f"{CURL} -o /dev/null -w '%{{http_code}}' https://example.org/nothing") == "404"
 
     with subtest("no identity keys or key backup are kept, so Element X never asks a second phone to confirm itself"):
         keys = {"master_key": {"user_id": "@ada:example.org", "usage": ["master"], "keys": {"ed25519:x": "x"}}}

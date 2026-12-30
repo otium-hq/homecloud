@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Tu casa · OTIUM</title>
+<link rel="icon" href="logo/light.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><picture><source srcset="logo/dark.svg" media="(prefers-color-scheme: dark)"><img src="logo/light.svg" alt=""></picture>OTIUM</header>
+<main>
+<h1>Tu casa</h1>
+<p>El mismo nombre de usuario y la misma contraseña abren todas las apps. Están en tu teléfono: abre <strong>OTIUM Setup</strong> y toca <strong>Ver mis datos de acceso</strong>.</p>
+<!-- One line per app, here and in index.html; its icon goes in icons/light and icons/dark -->
+<ul>
+<li><a href="https://paperless.{{.Host}}"><picture><source srcset="icons/dark/paperless.svg" media="(prefers-color-scheme: dark)"><img src="icons/light/paperless.svg" alt=""></picture><span>Documentos <small>Paperless</small></span></a></li>
+<li><a href="https://wger.{{.Host}}"><picture><source srcset="icons/dark/wger.svg" media="(prefers-color-scheme: dark)"><img src="icons/light/wger.svg" alt=""></picture><span>Ejercicio y comida <small>wger</small></span></a></li>
+</ul>
+</main>
+</body>
+</html>

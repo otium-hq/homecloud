@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-12 -10 120 124" width="120" height="124">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#61744D"/><stop offset="1" stop-color="#3D5029"/></linearGradient>
+    <linearGradient id="ink" gradientUnits="userSpaceOnUse" x1="0" y1="6" x2="0" y2="58"><stop offset="0" stop-color="#E4BA6A"/><stop offset="1" stop-color="#B4843A"/></linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".12"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".12"/></linearGradient>
+    <!-- Reason: neumorphic pair, light from top-left and shade to bottom-right, lifts the clay off the page -->
+    <filter id="lift" x="-30%" y="-30%" width="160%" height="170%">
+      <feDropShadow dx="-4" dy="-4" stdDeviation="4" flood-color="#fff" flood-opacity=".07"/>
+      <feDropShadow dx="5" dy="8" stdDeviation="6" flood-color="#000" flood-opacity=".7"/>
+    </filter>
+    <filter id="emboss" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="1.6" stdDeviation="1" flood-color="#000" flood-opacity=".6"/>
+    </filter>
+  </defs>
+  <g filter="url(#lift)"><rect x="8" y="6" width="80" height="80" rx="26" fill="url(#tile)"/></g>
+  <rect x="9" y="7" width="78" height="78" rx="25" fill="none" stroke="url(#rim)" stroke-width="2"/>
+  <g filter="url(#emboss)" transform="translate(21 19) scale(.84)"><svg x="-4" y="-4" width="72" height="72" viewBox="-77.3319 -77.1968 666.694 666.694" xmlns:xlink="http://www.w3.org/1999/xlink"><path fill="#F7F2E8" d="M135.2 491.3c-2.5-11.9-7.6-35.8-8.1-35.8C20.9 392 33.4 282.1 68.6 219.3c7.6 79.1 147.6 133.8 66 230.6c-.7 1.2 3.7 16.3 7.6 30.1c16.3-27.6 40.8-60.9 39.6-64C81.3 171 395.4 152.2 460.7.1c29.5 147-15.1 374.4-267.7 432.3c-1.2.7-45.9 79.1-47.7 79.8c0-1.2-18.8-.7-16.3-6.9c1.2-4 3.7-9 6.2-14m62.3-108.7C157.9 289 274.2 186 331.9 160.3c-118.2 105.4-138.3 184-134.4 222.3m-65.4 49.6c32-37.1-5.6-100.6-28.3-121.2c38.3 66 35.8 104.2 28.3 121.2"/></svg></g>
+</svg>

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Your home · OTIUM</title>
+<link rel="icon" href="logo/light.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><picture><source srcset="logo/dark.svg" media="(prefers-color-scheme: dark)"><img src="logo/light.svg" alt=""></picture>OTIUM</header>
+<main>
+<h1>Your home</h1>
+<p>The same user name and password open every app. They’re on your phone: open <strong>OTIUM Setup</strong> and tap <strong>Show my login</strong>.</p>
+<!-- One line per app, here and in es.html; its icon goes in icons/light and icons/dark -->
+<ul>
+<li><a href="https://paperless.{{.Host}}"><picture><source srcset="icons/dark/paperless.svg" media="(prefers-color-scheme: dark)"><img src="icons/light/paperless.svg" alt=""></picture><span>Documents <small>Paperless</small></span></a></li>
+<li><a href="https://wger.{{.Host}}"><picture><source srcset="icons/dark/wger.svg" media="(prefers-color-scheme: dark)"><img src="icons/light/wger.svg" alt=""></picture><span>Workouts and food <small>wger</small></span></a></li>
+</ul>
+</main>
+</body>
+</html>

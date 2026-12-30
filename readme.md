@@ -238,6 +238,7 @@ The home server is a Framework Desktop (Ryzen AI Max 300), and no VM can stand i
 | `flake.nix` | the image, the server's modules (the tower imports these) and the tests |
 | `server/` | one file per service, plus the disk image, first boot, phone sign-up and updates |
 | `server/backup-plugin/` | the OpenClaw plugin behind Vulcan's backup tool |
+| `server/start-page/` | the page at `https://<domain>`, in English and Spanish, with its fonts and icons |
 | `signup/` | phone sign-up's own code (Python, FastAPI) and its unit tests |
 | `tests/` | a NixOS test per service, and one that boots the image |
 | `release/` | what we and the owner need to sign releases |
@@ -251,6 +252,7 @@ The home server is a Framework Desktop (Ryzen AI Max 300), and no VM can stand i
 - Caddy refuses Matrix identity keys and key backups, always: an account that ever stored them locks its owner's next phone out of Element X. For the same reason it makes Element X register a phone only once that phone's keys are signed, and refuses a key backup 3 seconds late, so the app has the signed keys by the time it looks.
 - An agent asks root for things only through `server/agent-door.sh`: a short list of words, never a command, and no answer holds a key.
 - An app that a phone signs in to joins `server/sign-out.nix`, or a lost phone keeps it.
+- An app with a page for people joins `server/start-page/`: one line in `index.html`, one in `es.html`, and its icon from the brand repo.
 - An app that keeps data joins `server/copy.sh` or `copy.nix`, and `put-back.sh`, or a dead drive or a bad update loses it.
 - Services sit on loopback behind Caddy as `<service>.<domain>`.
 - The image is nixpkgs' raw disk image: a full NixOS install, so a home can update and roll back.
