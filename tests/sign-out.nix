@@ -70,7 +70,8 @@ in
 
     DOCUMENTS = {"paperless": "", "paperless_token": ""}
     IN = {"ntfy": "200", "matrix": "200", "paperless": "200", "radicale": "207", "wger": "200"}
-    OUT = {"ntfy": "401", "matrix": "401", "paperless": "401", "radicale": "401", "wger": "401"}
+    # wger says 403 to a token it no longer knows, because it looks for a browser's sign-in first
+    OUT = {"ntfy": "401", "matrix": "401", "paperless": "401", "radicale": "401", "wger": "403"}
 
     start_all()
     ${lan.ca}
