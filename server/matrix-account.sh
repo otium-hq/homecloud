@@ -1,5 +1,5 @@
 # otium-matrix-account create LOGIN NAME     make the account if it's missing; safe to run at every boot
-# otium-matrix-account picture LOGIN PNG     its picture, if it has none
+# otium-matrix-account picture LOGIN PNG     its picture, if it doesn't have this one yet
 # otium-matrix-account new-password LOGIN    a new password, which signs out every device; safe to repeat after a failure
 # otium-matrix-account notice LOGIN ID TEXT  a message from the server itself, once per ID
 # otium-matrix-account chat LOGIN OWNER      an open chat between the two, once; the owner has nothing to accept
@@ -50,9 +50,11 @@ case $command in
     ;;
   picture)
     has=$(echo | call GET "/_synapse/admin/v2/users/$user" | jq -r '.avatar_url // empty')
-    [[ -z $has ]] || exit 0
+    sum=$(sha256sum < "$3")
+    [[ -z $has || $sum != "$(cat "$passwords/$login.picture" 2> /dev/null)" ]] || exit 0
     url=$(curl -sS --fail-with-body -H @"$auth" -H "Content-Type: image/png" --data-binary @"$3" "$api/_matrix/media/v3/upload" | jq -r .content_uri)
     jq -n --arg url "$url" '{ avatar_url: $url }' | call PUT "/_synapse/admin/v2/users/$user" > /dev/null
+    echo "$sum" > "$passwords/$login.picture"
     ;;
   new-password)
     # Reason: saved before it's applied, so a retry after a crash applies the same one
