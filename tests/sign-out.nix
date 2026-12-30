@@ -175,6 +175,13 @@ in
         fourth = enrol_until(200, home.succeed("otium-phone new-code").splitlines()[0], FOURTH)
         assert fourth["matrix_password"] == fourth["radicale_password"] == one_password()
 
+    with subtest("an app that comes late reaches sign-up, also while another is broken"):
+        home.succeed("systemctl mask --runtime --now docker-paperless.service", "rm /var/lib/otium/wger/ada.token", "systemctl restart signup.service")
+        home.fail("grep wger_token /run/signup/settings.json")
+        home.execute("systemctl restart owner-accounts.service", timeout=400)
+        home.wait_until_succeeds("grep wger_token /run/signup/settings.json", timeout=30)
+        home.succeed("systemctl unmask --runtime docker-paperless.service", "systemctl start docker-paperless.service")
+
     with subtest("links that a broken-in sign-up leaves in its folder never lead root out of it"):
         def as_sign_up(command: str) -> None:
             home.succeed(f"cd /var/lib/signup && runuser -u signup -- sh -c '{command}'")

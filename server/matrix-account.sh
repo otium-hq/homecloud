@@ -82,12 +82,13 @@ case $command in
       curl -sS --fail-with-body -X "$2" -H @<(echo "Authorization: Bearer $token") --json @- "$api/_matrix/client/v3/$3"
     }
     # Reason: a power cut halfway must not leave the owner with two chats
-    if [[ ! -s $room.tmp ]]; then
-      jq -n --arg owner "$owner" '{ preset: "trusted_private_chat", is_direct: true, invite: [$owner] }' \
-        | as "$user" POST createRoom | jq -r .room_id > "$room.tmp"
+    id=$(cat "$room.tmp" 2> /dev/null) || true
+    if [[ $id != '!'* ]]; then
+      id=$(jq -n --arg owner "$owner" '{ preset: "trusted_private_chat", is_direct: true, invite: [$owner] }' \
+        | as "$user" POST createRoom | jq -r .room_id)
+      echo "$id" > "$room.tmp"
       sync "$room.tmp"
     fi
-    id=$(cat "$room.tmp")
     echo '{}' | as "$owner" POST "join/$id" > /dev/null
     direct() { # whose list of direct chats, with whom
       local list

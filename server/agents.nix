@@ -138,7 +138,15 @@ in
       wants = [ "owner-accounts.service" ];
       after = [ "home-values.service" "docker-synapse.service" "owner-accounts.service" ];
       path = [ (pkgs.callPackage ./matrix-account.nix { }) pkgs.jq ];
-      serviceConfig = { Type = "oneshot"; RemainAfterExit = true; EnvironmentFile = "/run/otium/home.env"; Restart = "on-failure"; RestartSec = 30; };
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        EnvironmentFile = "/run/otium/home.env";
+        Restart = "on-failure";
+        RestartSec = 30;
+        # Reason: OpenClaw reads the passwords only when it starts. If this failed at first, it's already up without them
+        ExecStartPost = "-${pkgs.systemd}/bin/systemctl try-restart --no-block docker-openclaw.service";
+      };
       script = ''
         owner=$(jq -r .owner_login /var/lib/otium/home.json)
         ${lib.concatStrings (lib.mapAttrsToList (id: agent: ''

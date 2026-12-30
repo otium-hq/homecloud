@@ -21,8 +21,6 @@ in
       EnvironmentFile = "/run/otium/home.env";
       Restart = "on-failure";
       RestartSec = 30;
-      # Reason: sign-up reads what this makes only when it starts, and an app that was slow to answer comes late
-      ExecStartPost = "-${pkgs.systemd}/bin/systemctl try-restart --no-block signup.service";
     };
     script = ''
       login=$(jq -r .owner_login /var/lib/otium/home.json)
@@ -39,6 +37,9 @@ in
         mkdir -p $app
         [[ -s $app/$login ]] || install -m 600 password "$app/$login"
       done
+      sign_ins() { sha256sum password ./*/"$login"*; }
+      before=$(sign_ins)
+
       # Reason: a started container can take a minute to answer, and a broken one may never
       ready() { curl -sS --fail -o /dev/null --max-time 10 --retry 60 --retry-delay 2 --retry-max-time 120 --retry-all-errors "http://127.0.0.1:$1"; }
 
@@ -48,6 +49,8 @@ in
       { ready ${toString cfg.paperless.port}/accounts/login/ && timeout 120 otium-paperless-account create "$login" "$name"; } || failed=1
       { ready ${toString cfg.radicale.port}/.web/ && timeout 120 otium-radicale-account create "$login"; } || failed=1
       { ready ${toString cfg.wger.port}/api/v2/version/ && timeout 120 otium-wger-account create "$login" "$name" < password; } || failed=1
+      # Reason: sign-up reads these only when it starts, and an app that was slow to answer comes late
+      [[ $(sign_ins) == "$before" ]] || systemctl try-restart --no-block signup.service || true
       exit $failed
     '';
   };

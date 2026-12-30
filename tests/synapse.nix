@@ -57,6 +57,10 @@ in
         home.succeed(f"{ACCOUNT} create {user} 'The {user}'")
     owner, agent = [login(user, password(user))["access_token"] for user in ["ada", "agent"]]
 
+    with subtest("an agent gets its chat with the owner, also after an attempt that went wrong"):
+        home.succeed("echo null > /var/lib/otium/matrix/agent.room.tmp", f"{ACCOUNT} chat agent ada")
+        assert home.succeed("cat /var/lib/otium/matrix/agent.room").startswith("!")
+
     with subtest("two people chat"):
         room = call("POST", "createRoom", {"invite": ["@ada:example.org"], "preset": "private_chat"}, agent)["room_id"]
         call("POST", f"join/{quote(room)}", {}, owner)
