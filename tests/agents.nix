@@ -15,14 +15,16 @@ in
     # The phone also plays the model
     phone = {
       imports = [ lan.nodes.phone ];
-      networking.firewall.allowedTCPPorts = [ 9000 ];
+      networking.firewall.allowedTCPPorts = [ 9000 9002 ];
       systemd.services.provider = {
         serviceConfig.ExecStart = "${pkgs.nodejs}/bin/node ${./fake-provider.mjs}"; # started below
       };
+      systemd.services.shop = { wantedBy = [ "multi-user.target" ]; serviceConfig.ExecStart = "${pkgs.nodejs}/bin/node ${./shop.mjs}"; };
     };
     home = { nodes, ... }: {
       imports = [ lan.nodes.home ../server/agents.nix ../server/sign-out.nix ];
       otium.workspaces = lib.mkDefault words.now;
+      otium.openclaw.settings.browser.ssrfPolicy.allowedHostnames = [ nodes.phone.networking.primaryIPAddress ]; # the only website there is
       otium.offers = [ "intro-backup" "intro-tea" ];
       otium.model = { url = "http://${nodes.phone.networking.primaryIPAddress}:9000/v1"; name = "test-model"; contextTokens = 131072; };
       # An update, and a home that gets its own model
@@ -30,7 +32,7 @@ in
       # Reason: this small drive would get a warning, one message more than the test counts on
       systemd.timers.backup-watch.enable = false;
       system.switch.enable = true;
-      virtualisation = { memorySize = 9216; cores = 8; diskSize = 30720; };
+      virtualisation = { memorySize = 9216; cores = 8; diskSize = 40960; };
       # The containers must trust the test's certificates, as they trust Let's Encrypt's in a real home
       virtualisation.oci-containers.containers = {
         synapse = { volumes = [ "/var/lib/test-ca.pem:/test-ca.pem:ro" ]; environment.SSL_CERT_FILE = "/test-ca.pem"; };
@@ -59,6 +61,9 @@ in
     INTRO = [job for job in json.load(open("${words.now}/bootstrap/intro.json"))["jobs"] if job["name"] in ["intro-backup", "intro-tea"]]
     INTERVIEW = ["The owner speaks Spanish", "You've already sent the owner this", "Tu casa está lista. Me encargo de tu día", "- Language: Spanish"]
     WGER = "http://127.0.0.1:${toString cfg.wger.port}/api/v2"
+    SHOP_HOST = "${nodes.phone.networking.primaryIPAddress}"
+    SHOP = f"http://{SHOP_HOST}:9002/"
+    INSIDE = ["http://172.17.0.1:${toString cfg.modelRouter.port}/healthz", "http://127.0.0.1:${toString cfg.openclaw.port}/"]
     failed: list[str] = []
 
     ${builtins.readFile ./agents-chat.py}
@@ -167,11 +172,12 @@ in
             answer = use("mercury", "web_fetch", url=url).lower()
             assert "block" in answer, answer
 
+    ${builtins.readFile ./agents-browser.py}
     ${builtins.readFile ./agents-reminder.py}
     with part("every agent has the tools we picked, and no other"):
         everyone = {"apply_patch", "automations", "edit", "memory_get", "memory_search", "read", "session_status", "skills_read",
                     "web_fetch", "web_search", "write"}
-        picked = {"assistant": everyone | {"sessions_spawn", "sessions_yield", "subagents"}, "mind": everyone, "body": everyone | {f"wger__{tool}" for tool in json.loads('${builtins.toJSON (import ../server/wger-tools.nix)}')},
+        picked = {"assistant": everyone | {"browser", "sessions_spawn", "sessions_yield", "subagents"}, "mind": everyone, "body": everyone | {f"wger__{tool}" for tool in json.loads('${builtins.toJSON (import ../server/wger-tools.nix)}')},
                   "engineer": everyone | {"home_backup"}}
         got: dict[str, set[str]] = {agent: set() for agent in picked}
         for r in requests():

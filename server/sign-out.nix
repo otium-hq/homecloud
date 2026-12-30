@@ -1,6 +1,6 @@
 # Signs the old phone out of every service: a new password for each, before a new phone gets any. Sign-up asks for it
 # with a file (signup/store.py), because it runs as root and sign-up doesn't. `otium-phone` does the same over SSH.
-{ config, pkgs, ... }:
+{ config, lib, pkgs, ... }:
 let
   request = "/var/lib/signup/sign-out";
   phone = pkgs.writeShellApplication {
@@ -53,8 +53,9 @@ in
     description = "Sign the old phone out of every service";
     requires = [ "home-values.service" ];
     after = [ "home-values.service" "docker-ntfy.service" "owner-accounts.service" "signup.service" "update-check.service" ];
-    path = map (file: pkgs.callPackage file { }) [ ./matrix-account.nix ./paperless-account.nix ./radicale-account.nix ./wger-account.nix ] ++ [ pkgs.diceware pkgs.jq pkgs.util-linux ];
+    path = map (file: pkgs.callPackage file { }) [ ./matrix-account.nix ./paperless-account.nix ./radicale-account.nix ./wger-account.nix ] ++ [ pkgs.diceware pkgs.docker pkgs.jq pkgs.sqlite pkgs.util-linux ];
     startLimitIntervalSec = 0; # never give up
+    unitConfig.ConditionPathExists = request; # Reason: another try after it's done would make new passwords again
     serviceConfig = { Type = "oneshot"; EnvironmentFile = "/run/otium/home.env"; Restart = "on-failure"; RestartSec = 10; };
     script = ''
       # Reason: the updater holds this while it copies, so no copy has a sign-out that's halfway
@@ -94,7 +95,30 @@ in
         systemctl try-restart --no-block docker-wger-mcp.service || true
       }
 
+      # Every browser has to ask for the password again, and OpenClaw cuts its open connection. The laptop's own node and
+      # Chromium extension have other names, and stay
+      forget_browsers() {
+        systemctl stop owner-pages.service || return
+        # Reason: while OpenClaw is off nobody gets in there, and one that never runs again must not keep the new phone waiting
+        if [[ -z $(docker ps -q --filter 'name=^openclaw$') ]]; then
+          local db=/var/lib/openclaw/state/state/openclaw.sqlite result=0
+          systemctl stop docker-openclaw.service || return # it may be about to start
+          [[ ! -e $db ]] || sqlite3 $db "DELETE FROM device_bootstrap_tokens; DELETE FROM device_pairing_paired WHERE client_id = 'openclaw-control-ui'" || result=$?
+          systemctl start --no-block docker-openclaw.service # whatever came of it: once it runs, the next try goes the way below
+          return $result
+        fi
+        # Reason: a one-time token that nobody used yet would still pair a phone for ten minutes
+        timeout 60 docker exec openclaw node --input-type=module -e \
+          'await (await import("openclaw/plugin-sdk/device-bootstrap")).clearDeviceBootstrapTokens(); process.exit()' || return
+        local list ids id
+        # Reason: in two steps, or a list that never came looks like an empty one
+        list=$(timeout 60 docker exec openclaw node dist/index.js devices list --json) || return
+        ids=$(jq -er '[.paired[] | select(.clientId == "openclaw-control-ui").deviceId] | join(" ")' <<< "$list") || return
+        for id in $ids; do timeout 60 docker exec openclaw node dist/index.js devices remove "$id" || return; done
+      }
+
       # Reason: one broken app must not leave the lost phone in the others
+      ${lib.optionalString (config.systemd.services ? owner-pages) "sign_out \"Mercury's browser\" forget_browsers"}
       sign_out notifications new_ntfy_password
       sign_out chat new_password matrix
       sign_out documents new_password paperless
@@ -119,6 +143,7 @@ in
       mv $changed $changed.done
       rm -r $changed.done
       rm ${request}
+      ${lib.optionalString (config.systemd.services ? owner-pages) "systemctl start --no-block owner-pages.service || true"} # with the new password
     '';
   };
 }

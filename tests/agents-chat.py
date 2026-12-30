@@ -68,7 +68,8 @@ def use(agent: str, tool: str, **args: object) -> str:
     return ask(agent, f"call {tool} {json.dumps(args)}")
 
 def requests() -> list[dict]:
-    return [json.loads(line) for line in phone.succeed("cat /var/log/provider").splitlines()]
+    whole = phone.succeed("cat /var/log/provider").rpartition("\n")[0]  # the last line may still be on its way
+    return [json.loads(line) for line in whole.splitlines()]
 
 def jobs() -> list[dict]:
     """What the home planned for the first days, by name."""

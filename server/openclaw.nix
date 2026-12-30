@@ -7,6 +7,12 @@ let
   image = import ./load-image.nix { inherit pkgs; image = cfg.image; };
   dir = "/var/lib/openclaw";
   secrets = { gateway = "${dir}/token"; } // config.otium.openclaw.secrets;
+  # Reason: Chromium locks every website in a sandbox made of these calls, and Docker's own list forbids them. The rest of the
+  # list is from the Docker we run, so it's renewed with it
+  syscalls = pkgs.runCommand "openclaw-syscalls.json" { nativeBuildInputs = [ pkgs.jq ]; } ''
+    jq '.syscalls += [{ names: ["clone", "setns", "unshare"], action: "SCMP_ACT_ALLOW" }]' \
+      ${config.virtualisation.docker.package.moby.src}/vendor/github.com/moby/profiles/seccomp/default.json > $out
+  '';
   gatewayConfig = pkgs.writeText "openclaw.json" (builtins.toJSON (lib.recursiveUpdate ({
     # Reason: every command an agent runs inherits the gateway's environment, so no secret goes in it
     secrets.providers.home = { source = "file"; path = "~/.openclaw/secrets.json"; mode = "json"; };
@@ -19,6 +25,12 @@ let
       controlUi.allowedOrigins = [ "https://openclaw.{DOMAIN}" ];
     };
     plugins.load.paths = config.otium.openclaw.plugins;
+    browser = {
+      evaluateEnabled = false; # no code of an agent's own in a page: the owner is signed in there, and pages can trick an agent
+      # Reason: private addresses are blocked by themselves; the home's public name isn't
+      ssrfPolicy.blockedHostnames = [ "{DOMAIN}" "*.{DOMAIN}" ];
+      extraArgs = [ "--disk-cache-dir=/tmp/browser-cache" ]; # else every hourly backup carries it
+    };
   } // lib.optionalAttrs (model != null) {
     models.catalogRefresh.enabled = false; # a list of every model and its price, from catalog.openclaw.ai. A home has one model
     models.providers.home = {
@@ -50,6 +62,8 @@ let
         mv ${dir}/token.tmp ${dir}/token
       fi
 
+      # Reason: after a power cut Chrome's lock still names the old container, and OpenClaw wouldn't start the browser again
+      rm -f ${dir}/state/browser/*/user-data/Singleton*
       ${config.otium.openclaw.prepare}
       # Reason: one missing password would keep the whole gateway off, so it gets a wrong one
       { ${lib.concatStrings (lib.mapAttrsToList (name: file: ''
@@ -121,7 +135,7 @@ in
     };
     capabilities = { NET_RAW = false; NET_ADMIN = false; };
     # Reason: TZ comes from home.env, so a repeating job without a zone runs on the home's clock. home-time-plugin does it for a one-time one
-    extraOptions = [ "--security-opt=no-new-privileges:true" "--env=TZ" ];
+    extraOptions = [ "--security-opt=no-new-privileges:true" "--security-opt=seccomp=${syscalls}" "--env=TZ" ];
   };
   config.systemd.services.docker-openclaw = {
     requires = [ "home-values.service" ];
@@ -134,5 +148,9 @@ in
     };
   };
 
-  config.services.caddy.virtualHosts."openclaw.{$DOMAIN}".extraConfig = "reverse_proxy 127.0.0.1:${toString cfg.port}";
+  config.services.caddy.virtualHosts."openclaw.{$DOMAIN}".extraConfig = ''
+    handle {
+      reverse_proxy 127.0.0.1:${toString cfg.port}
+    }
+  '';
 }

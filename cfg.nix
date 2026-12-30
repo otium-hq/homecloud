@@ -11,11 +11,12 @@
   };
   openclaw = {
     port = 18789; # loopback; Caddy fronts it as openclaw.<domain>
+    pagePort = 8789; # loopback too, for /take-control there
     image = {
       imageName = "openclaw/openclaw";
-      finalImageTag = "2026.12.10";
-      imageDigest = "sha256:83932ec7d86b351263a7670bc2bb15614afbbefcfde7d77dc8189e481ab73e22";
-      hash = "sha256-ZGtKVhCf8ACyRdiXvT+MZoc4uQ8t2F9VaEYsvyF4xnk=";
+      finalImageTag = "2026.12.10-browser"; # with Chromium inside
+      imageDigest = "sha256:ef5b9c7f7fd52d93f7f72718cde5e51fb20b4c13cf8f2430380c6e367b30183d";
+      hash = "sha256-ZK8YYYlOVOPqJPXMhDu/TZymyAAA+/vgrWXdWkJ8fxk=";
     };
   };
   modelRouter = {

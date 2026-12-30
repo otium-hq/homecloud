@@ -25,7 +25,8 @@ let
   server = release: { nodes, ... }: {
     imports = [ "${release}/server/backup.nix" "${release}/server/sign-out.nix" ];
     otium.openclaw.model = { baseUrl = "http://${nodes.storage.networking.primaryIPAddress}:9000/v1"; name = "test-model"; contextTokens = 32000; };
-    virtualisation = { memorySize = 6144; cores = 4; diskSize = 20480; };
+    otium.openclaw.settings.browser.ssrfPolicy.allowedHostnames = [ nodes.storage.networking.primaryIPAddress ]; # the only website there is
+    virtualisation = { memorySize = 6144; cores = 4; diskSize = 30720; };
   };
   # A picture of text, as a scanner makes, so finding it proves the text was read
   scan = pkgs.runCommand "scan.pdf" { nativeBuildInputs = [ pkgs.imagemagick ]; } ''
@@ -59,12 +60,13 @@ in
     new = { imports = [ (server ../.) ]; services.restic.backups.home.package = diesOnce; };
     # A storage service that isn't ours. It also plays model-router
     storage = {
-      networking.firewall.allowedTCPPorts = [ 9000 9001 ];
+      networking.firewall.allowedTCPPorts = [ 9000 9001 9002 ];
       environment.systemPackages = [ pkgs.restic ];
       systemd.services.fake-model = {
         wantedBy = [ "multi-user.target" ];
         serviceConfig.ExecStart = "${pkgs.nodejs}/bin/node ${./fake-model.mjs}";
       };
+      systemd.services.shop = { wantedBy = [ "multi-user.target" ]; serviceConfig.ExecStart = "${pkgs.nodejs}/bin/node ${./shop.mjs}"; };
       systemd.services.s3 = {
         wantedBy = [ "multi-user.target" ];
         serviceConfig = { StateDirectory = "s3/homes"; ExecStart = "${lib.getExe pkgs.rclone} serve s3 --addr :9001 --auth-key key-id,key-secret /var/lib/s3"; };
@@ -72,13 +74,16 @@ in
     };
   };
 
-  testScript = ''
+  testScript = { nodes, ... }: ''
     import json
 
     MATRIX = "http://127.0.0.1:${toString cfg.synapse.port}/_matrix/client/v3"
     PAPERLESS = "http://127.0.0.1:${toString cfg.paperless.port}/api"
     WEIGHTS = "http://127.0.0.1:${toString cfg.wger.port}/api/v2/weightentry/"
     EVENT = "http://127.0.0.1:${toString cfg.radicale.port}/ada/calendar/dentist.ics"
+
+    BROWSER = "docker exec openclaw node dist/index.js browser"
+    SHOP_HOST = "${nodes.storage.networking.primaryIPAddress}"
 
     def password(file: str) -> str:
         return old.succeed(f"cat /var/lib/otium/{file}").strip()
@@ -107,6 +112,8 @@ in
             "docker exec openclaw node dist/index.js agent --agent main --session-id s1 --message 'my dog is called Quark' --json",
             "docker exec openclaw sh -c 'mkdir -p ~/.openclaw/workspace && echo likes tea > ~/.openclaw/workspace/note.md'",
         )
+        old.succeed(f"{BROWSER} open 'http://{SHOP_HOST}:9002/?name=ada'")
+        old.wait_until_succeeds(f"grep -aq '{SHOP_HOST}' /var/lib/openclaw/state/browser/openclaw/user-data/Default/Cookies", timeout=60)
         old.succeed(f"curl -sS --fail {calendar} -T ${event} -H 'Content-Type: text/calendar' {EVENT}")
         weighs = f"-H 'Authorization: Token {password('wger/ada.token')}'"
         old.succeed(f"curl -sS --fail {weighs} --json '{{\"date\": \"2026-12-24T09:00:00Z\", \"weight\": \"81.4\"}}' {WEIGHTS}")
@@ -154,6 +161,8 @@ in
         assert "see you at noon" in new.succeed(f"curl -sS --fail {phone} '{MATRIX}/rooms/{room}/messages?dir=b'")
         new.succeed("grep -aq 'my dog is called Quark' /var/lib/openclaw/state/agents/main/agent/openclaw-agent.sqlite*")
         assert "likes tea" in new.succeed("docker exec openclaw sh -c 'cat ~/.openclaw/workspace/note.md'")
+        new.succeed(f"{BROWSER} open http://{SHOP_HOST}:9002/")
+        assert "Welcome back, ada" in new.succeed(f"{BROWSER} snapshot")
         assert "81.40" in new.succeed(f"curl -sS --fail {weighs} {WEIGHTS}")
         assert "Dentist" in new.succeed(f"curl -sS --fail {calendar} {EVENT}")
         new.fail("test -e /var/lib/paperless/media/documents/thumbnails/0000001.webp")

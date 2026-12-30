@@ -16,6 +16,7 @@ from pathlib import Path
 
 CODE_SECONDS = 600
 SPANISH_APPS = {
+    "Mercury's browser": "el navegador de Mercury",
     "notifications": "notificaciones",
     "chat": "chat",
     "documents": "documentos",

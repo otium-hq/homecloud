@@ -4,7 +4,7 @@ notice() { otium-matrix-account notice "$(jq -r .owner_login /var/lib/otium/home
 lost_phone() { # tell the owner what a phone that's being signed out may still get into
   local app in=()
   [[ -e /var/lib/signup/sign-out ]] || return 0
-  for app in notifications chat documents calendar health; do [[ -e /var/lib/otium/sign-out/$app ]] || in+=("$app"); done
+  for app in "Mercury's browser" notifications chat documents calendar health; do [[ -e /var/lib/otium/sign-out/$app ]] || in+=("$app"); done
   notice "lost-phone-$RELEASE" "Your old phone may still get into: $(join "${in[@]}"). Your home keeps trying to sign it out." \
     "Tu teléfono anterior quizá todavía tenga acceso a: $(in_spanish "$(join "${in[@]}")"). Tu casa sigue intentando desconectarlo."
 }

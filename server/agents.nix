@@ -20,13 +20,13 @@ let
   # Reason: OpenClaw lets Vulcan keep home_backup in work from Mercury only when Mercury has a deny list and no allow list. So
   # these are all its other tools. A new release can bring more: tests/agents.nix fails when anyone gets a tool we didn't pick
   notMercury = [
-    "group:github" "group:media" "group:messaging" "group:nodes" "group:runtime" "group:ui"
-    "agents_list" "agents_wait" "ask_user" "conversations_list" "conversations_send" "conversations_turn" "create_goal"
-    "deep_research" "dir_fetch" "dir_list" "dismiss_task" "file_fetch" "file_write" "gateway" "get_goal" "github_read"
+    "group:github" "group:media" "group:messaging" "group:nodes" "group:runtime"
+    "agents_list" "agents_wait" "ask_user" "canvas" "conversations_list" "conversations_send" "conversations_turn" "create_goal"
+    "dashboard" "deep_research" "dir_fetch" "dir_list" "dismiss_task" "file_fetch" "file_write" "gateway" "get_goal" "github_read"
     "github_search" "home_backup" "intent"
-    "ls" "node_inference" "openclaw" "plugins" "presence" "progress_card" "session_project" "sessions" "sessions_create"
-    "sessions_history" "sessions_list" "sessions_search" "sessions_send" "skill_library" "skill_workshop" "skills_search"
-    "suggest_task" "talk_voice" "transcripts" "update_goal"
+    "ls" "node_inference" "openclaw" "plugins" "portal" "presence" "progress_card" "screen" "session_project" "sessions" "sessions_create"
+    "sessions_history" "sessions_list" "sessions_search" "sessions_send" "show_widget" "skill_library" "skill_workshop" "skills_search"
+    "suggest_task" "talk_voice" "terminal" "theme" "transcripts" "update_goal"
     "wger__*" # Atlas's
   ];
   chatting = lib.filterAttrs (_: agent: agent.tools != [ ]) agents;
@@ -53,7 +53,7 @@ let
   intro = pkgs.callPackage ./intro.nix { inherit words; inherit (config.otium) offers; };
 in
 {
-  imports = [ ./agent-door.nix ./mercury-hello.nix ./model-router.nix ./owner-accounts.nix ./wger-mcp.nix ];
+  imports = [ ./agent-door.nix ./mercury-hello.nix ./model-router.nix ./owner-accounts.nix ./owner-pages.nix ./wger-mcp.nix ];
 
   options.otium.workspaces = lib.mkOption { type = lib.types.path; description = "The agents repo."; };
   options.otium.offers = lib.mkOption {
