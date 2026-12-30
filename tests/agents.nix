@@ -64,6 +64,8 @@ in
     SHOP_HOST = "${nodes.phone.networking.primaryIPAddress}"
     SHOP = f"http://{SHOP_HOST}:9002/"
     INSIDE = ["http://172.17.0.1:${toString cfg.modelRouter.port}/healthz", "http://127.0.0.1:${toString cfg.openclaw.port}/"]
+    CALENDAR = "http://127.0.0.1:${toString cfg.radicale.port}/ada/calendar/"
+    CONNECTOR = "http://172.17.0.1:${toString cfg.calendarMcp.port}"
     failed: list[str] = []
 
     ${builtins.readFile ./agents-chat.py}
@@ -110,18 +112,7 @@ in
         assert "Henryk Wisniewski is a name in our own words." in seen
 
     ${builtins.readFile ./agents-waiting.py}
-    with part("a stranger gets nothing"):
-        home.succeed(f"{ACCOUNT} create eve Eve")
-        eve = login("eve")
-        room = call(eve, "POST", "createRoom", {"invite": ["@mercury:example.org"], "preset": "private_chat", "is_direct": True})["room_id"]
-        say(eve, room, "words-from-eve")
-        time.sleep(20)
-        say(eve, room, "words-from-eve")
-        ask("mercury", "still there", "still there")
-        assert "words-from-eve" not in provider()
-        senders = {m["sender"] for m in call(eve, "GET", f"rooms/{quote(room)}/messages?dir=b&limit=50")["chunk"] if m["type"] == "m.room.message"}
-        assert senders == {"@eve:example.org"}, senders
-
+    ${builtins.readFile ./agents-stranger.py}
     with part("Vulcan can ask about the backup, and nobody else"):
         assert "no backup is set up" in use("vulcan", "home_backup", action="status")
         for agent in ["minerva", "atlas"]:
@@ -161,6 +152,7 @@ in
         assert home.succeed("cat ${agents}/workspaces/assistant/AGENTS.md").strip() in told(requests()[-1]), told(requests()[-1])
 
     ${builtins.readFile ./agents-wger.py}
+    ${builtins.readFile ./agents-calendar.py}
     with part("no agent can read the home's secrets"):
         token = home.succeed("cat /var/lib/openclaw/token").strip()
         for path in ["/home/node/.openclaw/secrets.json", "../secrets.json"]:
@@ -178,7 +170,8 @@ in
     ${builtins.readFile ./agents-reminder.py}
     with part("every agent has the tools we picked, and no other"):
         everyone = set("apply_patch automations edit memory_get memory_search read session_status skills_read web_fetch web_search write".split())
-        picked = {"assistant": everyone | {"browser", "sessions_spawn", "sessions_yield", "subagents"} | {f"mail__{tool}" for tool in ["list_available_accounts", "list_mailboxes", "list_emails_metadata", "get_emails_content", "save_draft"]}, "mind": everyone, "body": everyone | {f"wger__{tool}" for tool in json.loads('${builtins.toJSON (import ../server/wger-tools.nix)}')},
+        picked = {"assistant": everyone | {"browser", "sessions_spawn", "sessions_yield", "subagents"} | {f"calendar__{tool}" for tool in ["list_calendars", "list_events", "create_event", "update_event", "delete_event"]}
+                  | {f"mail__{tool}" for tool in ["list_available_accounts", "list_mailboxes", "list_emails_metadata", "get_emails_content", "save_draft"]}, "mind": everyone, "body": everyone | {f"wger__{tool}" for tool in json.loads('${builtins.toJSON (import ../server/wger-tools.nix)}')},
                   "engineer": everyone | {"home_backup"}}
         got: dict[str, set[str]] = {agent: set() for agent in picked}
         for r in requests():

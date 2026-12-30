@@ -1,7 +1,7 @@
 {
   "id": "otium-home-time",
   "name": "Home time",
-  "description": "Reads a reminder's time on the home's clock",
+  "description": "Reads a reminder's or an appointment's time on the home's clock",
   "categories": ["other"],
   "contracts": { "agentToolResultMiddleware": ["openclaw"] },
   "activation": { "onStartup": true },

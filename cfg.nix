@@ -73,6 +73,15 @@
       hash = "sha256-YMxycY3wOgUHXEGJij+BhZhgKFCXidg506OkVqreahI=";
     };
   };
+  calendarMcp = {
+    port = 8766; # docker's own network only, for OpenClaw
+    image = {
+      imageName = "ghcr.io/langmail/caldav-mcp";
+      finalImageTag = "3.1.1";
+      imageDigest = "sha256:7d7f93196c8a5979d61ddad1cec3594aed55d925946c92e86760ea443f04f1f1";
+      hash = "sha256-NUnH2cmPm2hXqsJvBX7PGaAcIwwxQcGx9VHfZppA/Lw=";
+    };
+  };
   immich = {
     port = 2283; # loopback; Caddy fronts it as immich.<domain>
     image = {

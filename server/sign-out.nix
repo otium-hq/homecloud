@@ -92,10 +92,12 @@ in
       # Its start makes a new password when there's none, and drops the old phone's open connection
       new_ntfy_password() { rm -f /var/lib/otium/ntfy-phone-password && timeout 60 systemctl restart docker-ntfy.service; }
 
+      # Reason: the agents' connectors read the new sign-in when they start. A failure doesn't count: the phone is out, whatever this does
+      restart() { systemctl try-restart --no-block "docker-$1.service" || true; }
+      new_calendar_password() { new_password radicale || return; restart calendar-mcp; }
       new_health_password() {
         timeout 60 otium-wger-account new-password "$login" < $changed/password || return
-        # Atlas's way into wger reads the new token when it starts. Reason for true: the phone is out, whatever this does
-        systemctl try-restart --no-block docker-wger-mcp.service || true
+        restart wger-mcp
       }
 
       # Every browser has to ask for the password again, and OpenClaw cuts its open connection. The laptop's own node and
@@ -138,7 +140,7 @@ in
       sign_out notifications new_ntfy_password
       sign_out chat new_chat_password
       sign_out documents new_password paperless
-      sign_out calendar new_password radicale
+      sign_out calendar new_calendar_password
       sign_out health new_health_password
       sign_out photos new_photos_password
 
