@@ -129,6 +129,12 @@ in
         assert [beans[0][value] for value in values] == [beans[1][value] for value in values], beans
         print("FOODS", home.succeed("journalctl -u wger-foods -o short-monotonic --no-pager | tail -n 6"))
 
+    with subtest("an exercise has its picture, with the author's name"):
+        home.wait_until_succeeds("test -s /var/lib/wger/pictures", timeout=300)
+        pictures = call("GET", "exerciseimage/?limit=1", token)
+        assert pictures["count"] > 250 and pictures["results"][0]["license_author"], pictures
+        phone.succeed(f"{CURL} --fail -o /dev/null {pictures['results'][0]['image']}")
+
     with subtest("everything is still there after a reboot, and the phone is still signed in"):
         home.shutdown()
         home.start()

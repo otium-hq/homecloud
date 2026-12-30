@@ -80,6 +80,8 @@ in
       GUNICORN_CMD_ARGS = "--threads 4"; # threads, not workers: they share the cache that counts wrong passwords
       ALLOW_REGISTRATION = "False";
       ALLOW_GUEST_USERS = "False";
+      WGER_OWN_HOME = "True";
+      WGER_SOURCE_URL = "https://github.com/otium-hq/wger"; # it's a changed wger, and its licence wants our code offered
       X_FORWARDED_PROTO_HEADER_SET = "True";
       # Reason: ten wrong passwords lock an address out, and without this everybody has Caddy's, the owner too. Caddy puts
       # exactly one address here, so wger's own proxy count of 0 is right
@@ -97,6 +99,20 @@ in
       StateDirectoryMode = "0711";
       ExecStartPre = [ image.load (lib.getExe prepare) ];
     };
+  };
+
+  systemd.services.wger-pictures = {
+    wantedBy = [ "multi-user.target" ];
+    requires = [ "docker-wger.service" ];
+    after = [ "docker-wger.service" ];
+    path = [ pkgs.docker ];
+    script = ''
+      done=${dir}/pictures
+      if [[ -e $done && $(< $done) == "${image.ref}" ]]; then exit 0; fi
+      docker exec wger python3 manage.py shell -v 0 -c "$(< ${./exercise-pictures.py})"
+      echo "${image.ref}" > $done
+    '';
+    serviceConfig = { Type = "oneshot"; Restart = "on-failure"; RestartSec = 30; };
   };
 
   # Reason: wger leaves its pictures and styles to the web server in front of it
