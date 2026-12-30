@@ -113,12 +113,20 @@ in
         assert "access_token" in app_signs_in(FIRST).get("meta", {})
 
     with subtest("a new home without internet knows an apple, and says plainly that it doesn't know a barcode"):
-        home.wait_until_succeeds("test -s /var/lib/wger/foods", timeout=900)
+        home.wait_until_succeeds("test -s /var/lib/wger/foods-es", timeout=900)
         found = call("GET", "ingredientinfo/?name__search=apple&limit=20", token)["results"]
         assert any(food["name"].startswith("Apples, Raw") for food in found), found
         assert call("GET", "ingredientinfo/?code=5449000000996", token)["count"] == 0
-        count = home.succeed("runuser -u postgres -- psql wger -Atc 'select count(*) from nutrition_ingredient'").strip()
-        assert count == "7792", count  # of 7,793: wger's importer can't read the file's last line, a goat meat
+        count = home.succeed("runuser -u postgres -- psql wger -Atc 'select language_id, count(*) from nutrition_ingredient group by 1 order by 2'").split()
+        # Of 7,793 English ones, wger's importer can't read the file's last line, a goat meat
+        assert [row.split("|")[1] for row in count] == ["650", "7792"], count
+
+    with subtest("a Spanish owner finds beans by their Spanish name, with the same values as the English ones"):
+        beans = [call("GET", f"ingredientinfo/?name__search={name}&language__code={code}&limit=20", token)["results"][0] for code, name in
+                 (("es", "frijoles%20negros%20cocidos"), ("en", "beans,%20black,%20mature%20seeds,%20cooked,%20boiled,%20without%20salt"))]
+        assert beans[0]["name"] == "Frijoles negros cocidos", beans[0]
+        values = ["energy", "protein", "carbohydrates", "fat", "fiber", "sodium"]
+        assert [beans[0][value] for value in values] == [beans[1][value] for value in values], beans
         print("FOODS", home.succeed("journalctl -u wger-foods -o short-monotonic --no-pager | tail -n 6"))
 
     with subtest("everything is still there after a reboot, and the phone is still signed in"):
