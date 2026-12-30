@@ -36,6 +36,15 @@ let
     "BEGIN:VCALENDAR" "VERSION:2.0" "PRODID:-//otium//test" "BEGIN:VEVENT" "UID:dentist" "DTSTAMP:20261201T090010Z"
     "DTSTART:20261224T090010Z" "SUMMARY:Dentist" "END:VEVENT" "END:VCALENDAR" ""
   ]);
+  DOCUMENT = "/var/lib/paperless/media/documents/originals/0000001.pdf";
+  # The first restore dies halfway: a document isn't there yet, and restic never says how many errors there were
+  diesOnce = pkgs.writeShellScriptBin "restic" ''
+    [[ $1 == restore && ! -e /run/died ]] || exec ${lib.getExe pkgs.restic} "$@"
+    touch /run/died
+    ${lib.getExe pkgs.restic} "$@" 2>&1 | grep -v "^Fatal: There were"
+    rm /var/lib/otium-restore${DOCUMENT}
+    exit 137
+  '';
 in
 {
   name = "backup";
@@ -47,7 +56,7 @@ in
       virtualisation.oci-containers.containers.paperless.environment.PAPERLESS_ALLOWED_HOSTS = "*";
       systemd.tmpfiles.rules = [ "C /boot/otium-home.json 0600 - - - ${pkgs.callPackage ./home.nix { }}" ];
     };
-    new = server ../.;
+    new = { imports = [ (server ../.) ]; services.restic.backups.home.package = diesOnce; };
     # A storage service that isn't ours. It also plays model-router
     storage = {
       networking.firewall.allowedTCPPorts = [ 9000 9001 ];
@@ -148,6 +157,7 @@ in
         assert "81.40" in new.succeed(f"curl -sS --fail {weighs} {WEIGHTS}")
         assert "Dentist" in new.succeed(f"curl -sS --fail {calendar} {EVENT}")
         new.fail("test -e /var/lib/paperless/media/documents/thumbnails/0000001.webp")
+        new.succeed("test -e /run/died && test -s ${DOCUMENT}")  # the restore that died didn't count
         new.succeed("systemctl start backup-watch.service")
         new.wait_until_succeeds(f"curl -sS --fail {phone} {MATRIX}/sync | grep 'are missing: paperless/media/documents/thumbnails/0000001.webp'", timeout=60)
 
