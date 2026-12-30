@@ -1,6 +1,7 @@
-# The owner takes over Mercury's browser from any phone or laptop, with the home's password: openclaw.<domain>/take-control
-# (signup/browser_page.py). The page answers the internet, and docker is as good as root, so it only gets a door: a socket
-# that takes no input and answers with the tab to show and a token that works once.
+# The owner's own pages at openclaw.<domain>, behind the home's password: /take-control opens Mercury's browser
+# (signup/browser_page.py), /mail connects a mailbox (signup/mail_page.py, mail-mcp.nix). They answer the internet, and docker
+# is as good as root, so the browser's page only gets a door: a socket that takes no input and answers with the tab to show
+# and a token that works once.
 { lib, pkgs, ... }:
 let
   cfg = (import ../cfg.nix).openclaw;
@@ -21,6 +22,7 @@ in
     wantedBy = [ "multi-user.target" ];
     requires = [ "home-values.service" ];
     after = [ "home-values.service" "owner-accounts.service" ]; # those make the password
+    path = [ (pkgs.callPackage ./pim-discovery.nix { }) ];
     # Reason: while a lost phone is being signed out the old password still stands, and its cookie with it
     unitConfig.ConditionPathExists = "!/var/lib/signup/sign-out";
     serviceConfig = {
@@ -34,7 +36,7 @@ in
       ProtectHome = true;
       PrivateDevices = true;
       CapabilityBoundingSet = "";
-      RestrictAddressFamilies = [ "AF_INET" "AF_UNIX" ];
+      RestrictAddressFamilies = [ "AF_INET" "AF_INET6" "AF_UNIX" ];
       MemoryMax = "256M";
     };
   };
@@ -47,7 +49,8 @@ in
   systemd.services."browser-door@".serviceConfig = { ExecStart = lib.getExe door; StandardInput = "socket"; StandardOutput = "socket"; StandardError = "journal"; RuntimeMaxSec = 65; };
 
   services.caddy.virtualHosts."openclaw.{$DOMAIN}".extraConfig = ''
-    handle /take-control* {
+    @owner path /take-control* /mail /mail/*
+    handle @owner {
       request_body {
         max_size 4KB
       }

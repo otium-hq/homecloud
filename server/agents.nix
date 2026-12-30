@@ -53,7 +53,7 @@ let
   intro = pkgs.callPackage ./intro.nix { inherit words; inherit (config.otium) offers; };
 in
 {
-  imports = [ ./agent-door.nix ./mercury-hello.nix ./model-router.nix ./owner-accounts.nix ./owner-pages.nix ./wger-mcp.nix ];
+  imports = [ ./agent-door.nix ./mail-mcp.nix ./mercury-hello.nix ./model-router.nix ./owner-accounts.nix ./owner-pages.nix ./wger-mcp.nix ];
 
   options.otium.workspaces = lib.mkOption { type = lib.types.path; description = "The agents repo."; };
   options.otium.offers = lib.mkOption {

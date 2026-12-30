@@ -131,6 +131,14 @@ sequenceDiagram
 
 Signing out a lost phone ends its sign-in here too, and any token nobody used. The websites Mercury is signed in to are in the backup, the browser's cache isn't.
 
+### The owner's mail
+
+At `https://openclaw.DOMAIN/mail`, behind the same password, the owner connects a mailbox: the address, then its password. Mercury then reads mail and leaves drafts; it can't send, delete or move anything.
+
+- The home finds the mail server itself. For that it asks its DNS, the address's own domain and Mozilla's list (`autoconfig.thunderbird.net`), always with the domain and never with the name before the @.
+- Google and iCloud want a password made for one app, so the page shows their steps. Microsoft doesn't take passwords any more, and the page says so before one is typed.
+- The mailbox's password is in the backup. After a lost phone the owner has to change it with their provider: the phone's own mail app knows it too, and the home can't sign that out.
+
 ### New phone
 
 ```mermaid

@@ -14,7 +14,7 @@ in
   nodes = lan.nodes // {
     # The phone also plays the model
     phone = {
-      imports = [ lan.nodes.phone ];
+      imports = [ lan.nodes.phone ./mailbox.nix ];
       networking.firewall.allowedTCPPorts = [ 9000 9002 ];
       systemd.services.provider = {
         serviceConfig.ExecStart = "${pkgs.nodejs}/bin/node ${./fake-provider.mjs}"; # started below
@@ -22,7 +22,7 @@ in
       systemd.services.shop = { wantedBy = [ "multi-user.target" ]; serviceConfig.ExecStart = "${pkgs.nodejs}/bin/node ${./shop.mjs}"; };
     };
     home = { nodes, ... }: {
-      imports = [ lan.nodes.home ../server/agents.nix ../server/sign-out.nix ];
+      imports = [ lan.nodes.home ../server/agents.nix ../server/sign-out.nix ./mailbox-known.nix ];
       otium.workspaces = lib.mkDefault words.now;
       otium.openclaw.settings.browser.ssrfPolicy.allowedHostnames = [ nodes.phone.networking.primaryIPAddress ]; # the only website there is
       otium.offers = [ "intro-backup" "intro-tea" ];
@@ -173,11 +173,11 @@ in
             assert "block" in answer, answer
 
     ${builtins.readFile ./agents-browser.py}
+    ${builtins.replaceStrings [ "MAIL_SEND" ] [ "${./mail-send.py}" ] (builtins.readFile ./agents-mail.py)}
     ${builtins.readFile ./agents-reminder.py}
     with part("every agent has the tools we picked, and no other"):
-        everyone = {"apply_patch", "automations", "edit", "memory_get", "memory_search", "read", "session_status", "skills_read",
-                    "web_fetch", "web_search", "write"}
-        picked = {"assistant": everyone | {"browser", "sessions_spawn", "sessions_yield", "subagents"}, "mind": everyone, "body": everyone | {f"wger__{tool}" for tool in json.loads('${builtins.toJSON (import ../server/wger-tools.nix)}')},
+        everyone = set("apply_patch automations edit memory_get memory_search read session_status skills_read web_fetch web_search write".split())
+        picked = {"assistant": everyone | {"browser", "sessions_spawn", "sessions_yield", "subagents"} | {f"mail__{tool}" for tool in ["list_available_accounts", "list_mailboxes", "list_emails_metadata", "get_emails_content", "save_draft"]}, "mind": everyone, "body": everyone | {f"wger__{tool}" for tool in json.loads('${builtins.toJSON (import ../server/wger-tools.nix)}')},
                   "engineer": everyone | {"home_backup"}}
         got: dict[str, set[str]] = {agent: set() for agent in picked}
         for r in requests():

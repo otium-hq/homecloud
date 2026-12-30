@@ -3,6 +3,7 @@
   "name": "Home time",
   "description": "Reads a reminder's time on the home's clock",
   "categories": ["other"],
+  "contracts": { "agentToolResultMiddleware": ["openclaw"] },
   "activation": { "onStartup": true },
   "configSchema": { "type": "object", "additionalProperties": false }
 }

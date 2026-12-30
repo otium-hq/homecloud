@@ -82,6 +82,15 @@
       hash = "sha256-o/qwFkRDfgdVwLwQtqvO7KvAGdpFVYT1BntzWGi3XXs=";
     };
   };
+  mailMcp = {
+    port = 8767; # inside OpenClaw's container only
+    image = {
+      imageName = "ghcr.io/wh1isper/mcp-email-server";
+      finalImageTag = "1.24.0";
+      imageDigest = "sha256:fca192a403f09751b60f45e3aceffe47df74fa1b86eda7f2a6e3392170ebf723";
+      hash = "sha256-mi/auiF4OU0yrzaerwrZkp0DXmzJkCUrxv0yW0QTRhI=";
+    };
+  };
   signup = {
     port = 8787; # loopback; Caddy fronts it as signup.<domain>
     codePort = 8788; # the home's own network only; routers must never forward it
