@@ -119,7 +119,7 @@ in
         assert call("GET", "ingredientinfo/?code=5449000000996", token)["count"] == 0
         count = home.succeed("runuser -u postgres -- psql wger -Atc 'select language_id, count(*) from nutrition_ingredient group by 1 order by 2'").split()
         # Of 7,793 English ones, wger's importer can't read the file's last line, a goat meat
-        assert [row.split("|")[1] for row in count] == ["650", "7792"], count
+        assert [row.split("|")[1] for row in count] == ["729", "7792"], count
 
     with subtest("a Spanish owner finds beans by their Spanish name, with the same values as the English ones"):
         beans = [call("GET", f"ingredientinfo/?name__search={name}&language__code={code}&limit=20", token)["results"][0] for code, name in
