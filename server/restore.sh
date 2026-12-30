@@ -19,6 +19,7 @@ if ! restic restore latest --no-lock --path /var/lib/otium-copy --target $new 2>
   # Reason: a file that's all gone gets a second error, about the owner it can't be given
   others=$(grep '^ignoring error for ' "$log" | grep -vFf <(sed -nE 's/^(ignoring error for .+: )decrypting blob .*/\1/p' "$log") || true)
   [[ -n $lost && -z $others && -s $copy/otium/home.json ]]
+  grep -qE '^Fatal: There were [0-9]+ errors$' "$log" # Reason: it says so only after trying every file, not when it died halfway
   if grep -qE '^/var/lib/otium-copy/(otium/|signup/|[^/]+$)' <<< "$lost"; then exit 1; fi
   sort -u <<< "$lost" > $dir/lost # for the owner (backup-watch.sh)
   while read -r file; do rm -f "$new$file"; done < $dir/lost # Reason: half a file is worse for an app than none
