@@ -111,3 +111,16 @@ def test_a_spanish_browser_gets_the_page_and_the_answer_in_spanish() -> None:
     assert root.asked[-1] == ("spanish", "the storage service refused the key")
     assert "El servicio de almacenamiento rechazó la clave" in page.text
     assert "Hoja de recuperación" in page.text
+
+
+def test_a_browser_does_not_translate_the_sheet() -> None:
+    """A translated line would be printed, and years later the backup wouldn't open."""
+    # Arrange
+    root = Root(SHEET)
+
+    # Act
+    page = _client(root).post("/backup/sheet", data={"code": "the-code"}, headers={"accept-language": "es"}).text
+
+    # Assert
+    assert '<html lang="es">' in page
+    assert '<p translate="no"><code>RESTIC_REPOSITORY=' in page

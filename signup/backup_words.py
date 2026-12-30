@@ -17,7 +17,7 @@ class Words(NamedTuple):
 
 
 ENGLISH = Words(
-    head="""<!doctype html><meta name="viewport" content="width=device-width"><title>Backup</title>
+    head="""<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><title>Backup</title>
 <style>label{display:block;margin:.5em 0}input,textarea{width:100%;max-width:30em}code{word-break:break-word}
 @media print{.screen{display:none}}</style>""",
     setup="""<h1>Backup</h1><p><strong>{message}</strong></p>
@@ -44,7 +44,7 @@ it is.</p>""",
 <p>Print this and keep it somewhere else than your home. Anyone who has it can read your backup.</p>
 <p>Lost this sheet? Print it again from your home server while it still works. If the server and the sheet are both gone,
 nobody can open the backup, not even us.</p>
-{qr}<p>{lines}</p>
+{qr}<p translate="no">{lines}</p>
 <p>To bring your home back: plug in a new server, press its power button, and open http://otium.local:8788. Type the text
 above, or scan the picture and paste what it says. Spaces don't matter.</p>
 <button class="screen" onclick="print()">Print</button>""",
@@ -59,7 +59,7 @@ If your backup is on a USB drive, plug it in first.</p>
 )
 
 SPANISH = Words(
-    head="""<!doctype html><meta name="viewport" content="width=device-width"><title>Copia de seguridad</title>
+    head="""<!doctype html><html lang="es"><meta name="viewport" content="width=device-width"><title>Copia de seguridad</title>
 <style>label{display:block;margin:.5em 0}input,textarea{width:100%;max-width:30em}code{word-break:break-word}
 @media print{.screen{display:none}}</style>""",
     setup="""<h1>Copia de seguridad</h1><p><strong>{message}</strong></p>
@@ -80,17 +80,17 @@ SPANISH = Words(
 <p>Sirve para recuperar tu casa si este servidor deja de funcionar.</p>
 <form method="post" action="/backup/sheet">{token}<button>Mostrarla</button></form>""",
     now="""<p>Ahora se guarda en <code>{}</code>. Si eliges otro sitio, allí empieza una copia nueva y la anterior se queda donde está.</p>""",
-    proposed="""<p>Uno de tus asistentes propone <code>https://{}/{}</code>. ¿Es tu propia cuenta? Entonces escribe su clave.</p>""",
+    proposed="""<p>Uno de tus asistentes propone <code>https://{}/{}</code>. ¿Es una cuenta tuya? Entonces escribe su clave.</p>""",
     sheet="""<h1>Hoja de recuperación</h1><p class="screen"><strong>{message}</strong></p>
 <p>Imprime esta hoja y guárdala fuera de casa. Quien la tenga puede leer tu copia de seguridad.</p>
 <p>¿Has perdido la hoja? Imprímela otra vez desde el servidor de tu casa mientras funcione. Si pierdes el servidor y la hoja,
-nadie puede abrir la copia, ni siquiera nosotros.</p>
-{qr}<p>{lines}</p>
+nadie podrá abrir la copia, ni siquiera nosotros.</p>
+{qr}<p translate="no">{lines}</p>
 <p>Para recuperar tu casa: conecta un servidor nuevo, pulsa su botón de encendido y abre http://otium.local:8788. Escribe el
-texto de arriba, o escanea la imagen y pega lo que dice. Los espacios no importan.</p>
+texto de arriba, o escanea la imagen y pega el texto que aparece. Los espacios no importan.</p>
 <button class="screen" onclick="print()">Imprimir</button>""",
     restore="""<h1>Recuperar una casa</h1><p><strong>{message}</strong></p>
-<p>Este servidor todavía no tiene una casa. Escanea la imagen de tu hoja de recuperación y pega lo que dice, o escribe el texto.
+<p>Este servidor todavía no tiene una casa. Escanea la imagen de tu hoja de recuperación y pega el texto que aparece, o escribe el texto.
 Si tu copia está en un disco USB, conéctalo primero.</p>
 <p>A partir de ahora, deja apagado el servidor anterior.</p>
 <form method="post" action="/backup/restore">{token}

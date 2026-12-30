@@ -22,18 +22,18 @@ from backup_page import restore_routes, setup_routes
 from store import connect, new_code, phone_signed_in, sign_out_now, sign_out_status, speaks_spanish
 
 NAME = "otium.local"
-PAGE = """<!doctype html><meta name="viewport" content="width=device-width"><title>New phone</title>
+PAGE = """<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><title>New phone</title>
 <h1>Set up a new phone</h1>
 <p><strong>{status}</strong></p>
-<details><summary>Show the code</summary><p><code>{code}</code></p></details>
+<details><summary>Show the code</summary><p><code translate="no">{code}</code></p></details>
 <details><summary>My phone is lost</summary>
 <p>It loses access to everything in your home. You can set up a new phone any time.</p>
 <form method="post" action="/sign-out?code={code}"><button>Sign it out now</button></form></details>
 <p><a href="/backup">Backup and recovery sheet</a></p>"""
-PAGE_SPANISH = """<!doctype html><meta name="viewport" content="width=device-width"><title>Teléfono nuevo</title>
+PAGE_SPANISH = """<!doctype html><html lang="es"><meta name="viewport" content="width=device-width"><title>Teléfono nuevo</title>
 <h1>Configurar un teléfono nuevo</h1>
 <p><strong>{status}</strong></p>
-<details><summary>Mostrar el código</summary><p><code>{code}</code></p></details>
+<details><summary>Mostrar el código</summary><p><code translate="no">{code}</code></p></details>
 <details><summary>He perdido mi teléfono</summary>
 <p>Dejará de tener acceso a todo lo de tu casa. Puedes configurar un teléfono nuevo cuando quieras.</p>
 <form method="post" action="/sign-out?code={code}"><button>Desconectarlo ahora</button></form></details>
