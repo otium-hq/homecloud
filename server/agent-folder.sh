@@ -6,10 +6,12 @@ agent_folder() {
   rm -rf "$folder.new"
   mkdir -p "$folder.new/skills" # docker would make it root's, and the agent couldn't add its own
   if [[ -e $2/workspaces/$1/IDENTITY.md ]]; then cat "$2/workspaces/$1/IDENTITY.md" > "$folder.new/IDENTITY.md"; fi
-  if [[ -e $2/bootstrap/$1.md ]]; then cat "$2/bootstrap/$1.md" > "$folder.new/BOOTSTRAP.md"; fi
   if [[ $1 == assistant ]]; then
+    first_words "$2" en say > "$folder.new/BOOTSTRAP.md" # mercury-hello writes it again once a phone brings the language
     name=$(jq -r .owner_name /var/lib/otium/home.json)
     printf '# USER.md\n\n- Name: %s\n%s\n' "$name" "$(jq -r .still_to_come "$3")" > "$folder.new/USER.md"
+  elif [[ -e $2/bootstrap/$1.md ]]; then
+    cat "$2/bootstrap/$1.md" > "$folder.new/BOOTSTRAP.md"
   fi
   chown -R 1000:1000 "$folder.new" # the image runs as node
   sync

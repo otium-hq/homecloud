@@ -57,7 +57,7 @@ in
     READY = "curl -sf http://127.0.0.1:${toString cfg.openclaw.port}/readyz"
     MERCURY = "/var/lib/openclaw/state/workspace-assistant"
     INTRO = [job for job in json.load(open("${words.now}/bootstrap/intro.json"))["jobs"] if job["name"] in ["intro-backup", "intro-tea"]]
-    INTERVIEW = "Esta es tu primera conversación"
+    INTERVIEW = ["The owner speaks Spanish", "You've already sent the owner this", "- Language: Spanish"]
     WGER = "http://127.0.0.1:${toString cfg.wger.port}/api/v2"
     failed: list[str] = []
 
@@ -79,22 +79,17 @@ in
         home.succeed("echo old > /tmp/old.png", f"{ACCOUNT} picture minerva /tmp/old.png", "systemctl restart agent-accounts.service")
         assert pictures()["minerva"] != faces["minerva"]  # a later release's picture replaces the one that's there
 
-    with part("Mercury speaks first, once, in the owner's language, and only when the model works, also when model-router stops the answer"):
-        home.wait_until_succeeds("docker logs openclaw 2>&1 | grep -F 'Model request failed'", timeout=300)
-        time.sleep(200)
-        assert since(chats["mercury"], "") == []
+    with part("Mercury speaks first, once, in the owner's language, and before the model works"):
+        hears(chats["mercury"], "", "¿te llamo Ada?", 600)
+        home.wait_until_succeeds("test -e /var/lib/otium/matrix/mercury.hello", timeout=300)
+        assert len(since(chats["mercury"], "")) == 1, since(chats["mercury"], "")
         planned = jobs()
         phone.succeed("systemctl start provider")
-        hears(chats["mercury"], "", "Hola, soy Mercury", 600)
-        home.wait_until_succeeds("test -e /var/lib/otium/matrix/mercury.hello", timeout=120)
-        assert INTERVIEW in told(requests()[-1]), told(requests()[-1])
-        assert "- Language: Spanish" in told(requests()[-1]), told(requests()[-1])
-        hello, stopped = since(chats["mercury"], "")
-        assert "I stopped here" in stopped, (hello, stopped)
 
     ${builtins.readFile ./agents-intro.py}
     with part("Mercury answers"):
         ask("mercury", "hello there", "hello there")
+        assert all(words in told(requests()[-1]) for words in INTERVIEW), told(requests()[-1])
         assert home.succeed(f"cat {MERCURY}/USER.md").count("Ada Lovelace") == 1
 
     with part("the model sees no real name or number, and the owner reads them as they are"):

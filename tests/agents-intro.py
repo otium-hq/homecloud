@@ -1,5 +1,5 @@
-# The part of tests/agents.nix about what Mercury offers in the first days, before the owner has written a word. planned is what jobs() said before Mercury spoke.
-with part("the offers of the first days are planned before Mercury speaks, and only once"):
+# The part of tests/agents.nix about what Mercury offers in the first days, before the owner has written a word. planned is what jobs() said right after the greeting.
+with part("the offers of the first days are planned with the greeting, and only once"):
     days = [home.succeed(f"TZ=America/Chicago date -d '{job['day'] - 1} days {job['time']}' +%s").strip() + "000" for job in INTRO]
     assert [(job["name"], str(job["state"]["nextRunAtMs"])) for job in planned] == [(job["name"], day) for job, day in zip(INTRO, days)], planned
     assert "- Still to come: intro-backup, intro-tea." in home.succeed(f"cat {MERCURY}/USER.md")

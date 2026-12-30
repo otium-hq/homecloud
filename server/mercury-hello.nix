@@ -1,10 +1,11 @@
-# Mercury speaks first, once per home: as soon as the owner's chat account is signed in somewhere. The words are Mercury's
-# own (BOOTSTRAP.md). What Mercury offers in the days after is planned first, so the owner doesn't wait while Mercury does it.
+# Mercury speaks first, once per home: as soon as the owner's chat account is signed in somewhere, the home sends the greeting,
+# in the owner's language and without the model, so it's there at once. Then it plans what Mercury offers in the days after.
 { config, lib, pkgs, ... }:
 let
   done = "/var/lib/otium/matrix/mercury.hello";
   folder = "/var/lib/openclaw/state/workspace-assistant";
-  intro = pkgs.callPackage ./intro.nix { words = config.otium.workspaces; inherit (config.otium) offers; };
+  words = config.otium.workspaces;
+  intro = pkgs.callPackage ./intro.nix { inherit words; inherit (config.otium) offers; };
 in
 {
   config = lib.mkIf (config.otium.model != null) {
@@ -15,19 +16,32 @@ in
       unitConfig.ConditionPathExists = "!${done}";
       path = [ (pkgs.callPackage ./matrix-account.nix { }) config.virtualisation.docker.package pkgs.jq ];
       serviceConfig = { EnvironmentFile = "/run/otium/home.env"; Restart = "on-failure"; RestartSec = 60; };
-      script = ''
+      script = builtins.readFile ./first-words.sh + ''
         owner=$(jq -r .owner_login /var/lib/otium/home.json)
         # Reason: each answer gets its own line, so when Synapse gives none the script stops and starts over
-        while devices=$(otium-matrix-account devices "$owner") || exit 1; [[ $devices == 0 ]]; do sleep 60; done
-        spanish=
-        if [[ $(cat /var/lib/signup/language 2> /dev/null) == es ]]; then spanish=1; fi
-        # Reason: Mercury's folder is older than the first phone, and only that phone brings the language. An owner who wrote
-        # first has started in English, and a conversation doesn't change its words halfway
-        messages=$(otium-matrix-account messages mercury)
-        if [[ $spanish && $messages == 0 && -e ${folder}/BOOTSTRAP.md ]]; then
-          install -o 1000 -g 1000 -m 644 ${config.otium.workspaces}/bootstrap/assistant.es.md ${folder}/BOOTSTRAP.md
-          grep -qx -- "- Language: Spanish" ${folder}/USER.md || echo "- Language: Spanish" >> ${folder}/USER.md
-        fi
+        while devices=$(otium-matrix-account devices "$owner") || exit 1; [[ $devices == 0 ]]; do sleep 5; done
+        # Reason: Mercury's folder is older than the first phone, and only that phone brings the language
+        language=en
+        if [[ $(cat /var/lib/signup/language 2> /dev/null) == es ]]; then language=es; fi
+        first_conversation() { # say|said
+          [[ -e ${folder}/BOOTSTRAP.md ]] || return 0 # Mercury deletes it when that conversation is over
+          words=$(first_words ${words} $language "$1")
+          install -o 1000 -g 1000 -m 644 /dev/stdin ${folder}/BOOTSTRAP.md <<< "$words"
+        }
+        hello=$(first_words ${words} $language hello)
+        tried=
+        # Reason: the chat says whether it's done, not the command: it can fail after the message went out. An owner who
+        # wrote first has started the conversation too, and then Mercury says the greeting itself
+        while messages=$(otium-matrix-account messages mercury) || exit 1; [[ $messages == 0 ]]; do
+          if [[ ! $tried ]]; then
+            first_conversation say
+            if [[ $language == es ]] && ! grep -qx -- "- Language: Spanish" ${folder}/USER.md; then echo "- Language: Spanish" >> ${folder}/USER.md; fi
+          fi
+          tried=1
+          docker exec openclaw node dist/index.js message send --channel matrix --account mercury \
+            --target "room:$(cat /var/lib/otium/matrix/mercury.room)" --message "$hello" || sleep 5
+        done
+        if [[ $tried ]]; then first_conversation said; fi
         jq -c '.jobs[]' ${intro} | while read -r job; do
           # home.env brings the home's TZ
           at=$(date -Iseconds -d "$(jq -r '"\(.day - 1) days \(.time)"' <<< "$job")")
@@ -40,24 +54,6 @@ in
             delivery: { mode: "announce" }
           }' <<< "$job")" < /dev/null
         done
-        room="room:$(cat /var/lib/otium/matrix/mercury.room)"
-        said=
-        # Reason: the chat says whether it's done, not the command: it can fail after the message went out. An owner who
-        # wrote first has started the conversation too
-        while messages=$(otium-matrix-account messages mercury) || exit 1; [[ $messages == 0 ]]; do
-          said=$(docker exec openclaw node dist/index.js agent --agent assistant --deliver --reply-channel matrix --reply-account mercury \
-            --reply-to "$room" \
-            --message "The owner just signed in to this chat for the first time. Start your first conversation with them.") || sleep 60
-          echo "$said"
-        done
-        # Reason: model-router can put this in place of an answer, and that's no hello. These words need no model, and Mercury
-        # starts the conversation when the owner answers
-        if [[ $said == *"[I stopped here"* ]]; then
-          hello="Hello, I'm Mercury, your assistant. Write me a few words, and we'll get started."
-          if [[ $spanish ]]; then hello="Hola, soy Mercury, tu asistente. Escríbeme unas palabras y empezamos."; fi
-          until docker exec openclaw node dist/index.js message send --channel matrix --account mercury --target "$room" \
-            --message "$hello"; do sleep 60; done
-        fi
         touch ${done}
       '';
     };

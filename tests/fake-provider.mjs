@@ -24,7 +24,6 @@ http.createServer((req, res) => {
   req.on("data", (part) => (body += part));
   req.on("end", () => {
     const request = JSON.parse(body || "{}");
-    const first = !fs.existsSync("/var/log/provider");
     fs.appendFileSync("/var/log/provider", JSON.stringify({ agent: req.headers["user-agent"], request }) + "\n");
     const { model, stream, messages = [], tools = [] } = request;
     // OpenClaw's own notes (the redactor may rename it) can come after what the owner wrote (a helper's result is one too), and it cuts an answer at the time it put before their words
@@ -33,8 +32,7 @@ http.createServer((req, res) => {
     const last = said.at(-1);
     const start = said.findLastIndex((message) => message.role === "user");
     const call = asked(text(said[start]?.content), tools.map((tool) => tool.function.name))[said.length - 1 - start];
-    // Reason: a made-up value with no real one behind it makes model-router stop the answer, as it can by chance
-    const says = first ? { role: "assistant", content: "SECRET_99" } : call
+    const says = call
       ? { role: "assistant", content: text(said[start].content).match(/but first say (.*)/)?.[1] ?? null, tool_calls: [{ index: 0, id: `call_${messages.length}`, type: "function", function: call }] }
       : { role: "assistant", content: `heard: ${text(last?.content).match(/^(?:\[[^\]]*\] )?\[cron:[^]*?(.*)\nCurrent time: /)?.[1] ?? text(last?.content).replace(/^\[[^\]]*\] (Conversation info:[^]*?\n```\n\n)?/, "").slice(-1500)}` };
     const finish_reason = says.tool_calls ? "tool_calls" : "stop";

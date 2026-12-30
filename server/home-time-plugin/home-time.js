@@ -13,13 +13,12 @@ export function withHomeZone(params, tz) {
   return job === params ? changed : { ...params, job: changed };
 }
 
-/** The automations call without the fields the model made up beside "sessionTarget" and "delivery", or undefined if it made up none. */
-export function withoutMadeUp(params) {
-  if (!isObject(params.job)) return; // OpenClaw puts back what a hook takes out one level up
-  // Reason: only these two. OpenClaw has the right default for both, and a made-up field about the time must still be
-  // refused, or the reminder comes at the wrong one. It repairs "sessionTargetName" and "delivery.to" itself
-  const madeUp = (key) => key !== "sessionTargetName" && /^(sessionTarget|delivery)\w+$/.test(key);
-  const fields = Object.entries(params.job);
-  const kept = fields.filter(([key]) => !madeUp(key));
-  return kept.length === fields.length ? undefined : { ...params, job: Object.fromEntries(kept) };
+/** The names of the fields the model made up beside "sessionTarget" and "delivery" that only say what OpenClaw does anyway. */
+export function madeUp(params) {
+  if (!isObject(params.job)) return []; // OpenClaw puts back what a hook takes out one level up
+  // Reason: anything else must still be refused. A made-up field about the time would bring the reminder at the wrong one,
+  // and one with another chat's key would have sent it there. OpenClaw repairs "sessionTargetName" itself
+  return Object.entries(params.job)
+    .filter(([key, value]) => key !== "sessionTargetName" && /^(sessionTarget|delivery)\w+$/.test(key) && ["current", "announce", true].includes(value))
+    .map(([key]) => key);
 }

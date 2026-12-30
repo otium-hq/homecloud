@@ -115,6 +115,7 @@ in
       # Reason: a home's public name may not loop back through its router, so chat is mapped straight to Caddy
       printf '%s\n' "127.0.0.1 localhost" "172.17.0.1 matrix.$DOMAIN" > /run/otium-openclaw/hosts
       chmod 644 /run/otium-openclaw/hosts
+      ${builtins.readFile ./first-words.sh}
       ${builtins.readFile ./agent-folder.sh}
       ${lib.concatMapStrings (id: "agent_folder ${id} ${words} ${intro}\n") (lib.attrNames agents)}
     '';
