@@ -18,6 +18,7 @@ in
       serviceConfig = { EnvironmentFile = "/run/otium/home.env"; Restart = "on-failure"; RestartSec = 60; };
       script = builtins.readFile ./first-words.sh + ''
         owner=$(jq -r .owner_login /var/lib/otium/home.json)
+        name=$(jq -r .owner_name /var/lib/otium/home.json)
         # Reason: each answer gets its own line, so when Synapse gives none the script stops and starts over
         while devices=$(otium-matrix-account devices "$owner") || exit 1; [[ $devices == 0 ]]; do sleep 5; done
         # Reason: Mercury's folder is older than the first phone, and only that phone brings the language
@@ -25,10 +26,10 @@ in
         if [[ $(cat /var/lib/signup/language 2> /dev/null) == es ]]; then language=es; fi
         first_conversation() { # say|said
           [[ -e ${folder}/BOOTSTRAP.md ]] || return 0 # Mercury deletes it when that conversation is over
-          words=$(first_words ${words} $language "$1")
+          words=$(first_words ${words} $language "$name" "$1")
           install -o 1000 -g 1000 -m 644 /dev/stdin ${folder}/BOOTSTRAP.md <<< "$words"
         }
-        hello=$(first_words ${words} $language hello)
+        hello=$(first_words ${words} $language "$name" hello)
         tried=
         # Reason: the chat says whether it's done, not the command: it can fail after the message went out. An owner who
         # wrote first has started the conversation too, and then Mercury says the greeting itself
