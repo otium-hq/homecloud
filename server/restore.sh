@@ -16,7 +16,9 @@ trap 'rm -f "$log"' EXIT
 if ! restic restore latest --no-lock --path /var/lib/otium-copy --target $new 2>&1 | tee "$log"; then
   # Reason: a home without one scan beats no home. But only if damage is all that's wrong, and not in what makes it a home
   lost=$(sed -nE 's/^ignoring error for (.+): decrypting blob .* ciphertext verification failed$/\1/p' "$log")
-  [[ -n $lost && $(wc -l <<< "$lost") == $(grep -c '^ignoring error for ' "$log") && -s $copy/otium/home.json ]]
+  # Reason: a file that's all gone gets a second error, about the owner it can't be given
+  others=$(grep '^ignoring error for ' "$log" | grep -vFf <(sed -nE 's/^(ignoring error for .+: )decrypting blob .*/\1/p' "$log") || true)
+  [[ -n $lost && -z $others && -s $copy/otium/home.json ]]
   if grep -qE '^/var/lib/otium-copy/(otium/|signup/|[^/]+$)' <<< "$lost"; then exit 1; fi
   sort -u <<< "$lost" > $dir/lost # for the owner (backup-watch.sh)
   while read -r file; do rm -f "$new$file"; done < $dir/lost # Reason: half a file is worse for an app than none
