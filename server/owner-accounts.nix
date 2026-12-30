@@ -3,17 +3,17 @@
 { pkgs, ... }:
 let
   cfg = import ../cfg.nix;
-  accounts = map (file: pkgs.callPackage file { }) [ ./matrix-account.nix ./paperless-account.nix ./radicale-account.nix ./wger-account.nix ];
+  accounts = map (file: pkgs.callPackage file { }) [ ./immich-account.nix ./matrix-account.nix ./paperless-account.nix ./radicale-account.nix ./wger-account.nix ];
 in
 {
-  imports = [ ./paperless.nix ./radicale.nix ./synapse.nix ./values.nix ./wger.nix ];
+  imports = [ ./immich.nix ./paperless.nix ./radicale.nix ./synapse.nix ./values.nix ./wger.nix ];
 
   systemd.services.owner-accounts = {
     description = "Make the owner's account in every app";
     wantedBy = [ "multi-user.target" ];
     requires = [ "home-values.service" ];
-    wants = [ "docker-paperless.service" "docker-radicale.service" "docker-synapse.service" "docker-wger.service" ];
-    after = [ "home-values.service" "docker-paperless.service" "docker-radicale.service" "docker-synapse.service" "docker-wger.service" ];
+    wants = [ "docker-immich.service" "docker-paperless.service" "docker-radicale.service" "docker-synapse.service" "docker-wger.service" ];
+    after = [ "home-values.service" "docker-immich.service" "docker-paperless.service" "docker-radicale.service" "docker-synapse.service" "docker-wger.service" ];
     path = accounts ++ [ pkgs.curl pkgs.diceware pkgs.jq ];
     serviceConfig = {
       Type = "oneshot";
@@ -49,6 +49,7 @@ in
       { ready ${toString cfg.paperless.port}/accounts/login/ && timeout 120 otium-paperless-account create "$login" "$name"; } || failed=1
       { ready ${toString cfg.radicale.port}/.web/ && timeout 120 otium-radicale-account create "$login"; } || failed=1
       { ready ${toString cfg.wger.port}/api/v2/version/ && timeout 120 otium-wger-account create "$login" "$name" < password; } || failed=1
+      { ready ${toString cfg.immich.port}/api/server/ping && timeout 120 otium-immich-account create "$login" "$name" < password; } || failed=1
       # Reason: sign-up reads these only when it starts, and an app that was slow to answer comes late
       [[ $(sign_ins) == "$before" ]] || systemctl try-restart --no-block signup.service || true
       exit $failed

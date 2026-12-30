@@ -10,7 +10,10 @@ database() { # name, more createdb options
   [[ -e $copy/$1.dump ]] || return 0
   runuser -u postgres -- dropdb --if-exists --force "$1"
   runuser -u postgres -- createdb --owner="$1" "${@:2}" "$1"
-  runuser -u postgres -- pg_restore --exit-on-error --no-owner --role="$1" --dbname="$1" < "$copy/$1.dump"
+  # Reason: only a superuser may make Immich's extensions, so Postgres's own user does, and the copy's CREATE EXTENSION IF
+  # NOT EXISTS passes them by. Their comments are only the extension owner's to write, and a comment is never data
+  if [[ $1 == immich ]]; then runuser -u postgres -- psql -q -v ON_ERROR_STOP=1 -d immich -f "$IMMICH_SQL"; fi
+  runuser -u postgres -- pg_restore --exit-on-error --no-owner --no-comments --role="$1" --dbname="$1" < "$copy/$1.dump"
 }
 
 put() { # from, to
@@ -26,15 +29,18 @@ own() { # user, its folder
 database synapse --template=template0 --encoding=UTF8 --locale=C
 database paperless
 database wger
+database immich
 # Reason: by name, because another release may have given these users other numbers
 own synapse "$new/var/lib/synapse/data"
 for folder in data media consume export; do own paperless "$new/var/lib/paperless/$folder"; done
 own wger "$new/var/lib/wger/media"
+own immich "$new/var/lib/immich/data"
 own signup "$copy/signup"
 own 1000 "$copy/openclaw/state" # the image runs as node, uid 1000
 put "$new/var/lib/synapse" /var/lib/synapse
 put "$new/var/lib/paperless" /var/lib/paperless
 put "$new/var/lib/wger" /var/lib/wger
+put "$new/var/lib/immich" /var/lib/immich
 put "$copy/openclaw" /var/lib/openclaw
 put "$copy/radicale" /var/lib/radicale
 put "$copy/signup" /var/lib/signup

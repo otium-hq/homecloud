@@ -3,5 +3,6 @@
 writeShellApplication {
   name = "otium-put-back";
   runtimeInputs = [ coreutils postgresql util-linux ];
+  runtimeEnv.IMMICH_SQL = ./immich.sql;
   text = builtins.readFile ./put-back.sh;
 }

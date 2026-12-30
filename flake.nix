@@ -10,7 +10,7 @@
     in
     {
       # Every service, without disks, users or sshd: the tower imports this too
-      nixosModules.server.imports = [ { otium.workspaces = agents; } ./server/agents.nix ./server/backup-door.nix ./server/caddy.nix ./server/code-page.nix ./server/ntfy.nix ./server/openclaw.nix ./server/owner-accounts.nix ./server/paperless.nix ./server/radicale.nix ./server/sign-out.nix ./server/signup.nix ./server/start-page.nix ./server/synapse.nix ./server/values.nix ./server/wger-food.nix ./server/wger.nix ];
+      nixosModules.server.imports = [ { otium.workspaces = agents; } ./server/agents.nix ./server/backup-door.nix ./server/caddy.nix ./server/code-page.nix ./server/immich.nix ./server/ntfy.nix ./server/openclaw.nix ./server/owner-accounts.nix ./server/paperless.nix ./server/radicale.nix ./server/sign-out.nix ./server/signup.nix ./server/start-page.nix ./server/synapse.nix ./server/values.nix ./server/wger-food.nix ./server/wger.nix ];
 
       # What a home gets: every service, on its own disk, with the wired port (whatever slot it sits in) as its network
       nixosModules.home = {

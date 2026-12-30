@@ -1,6 +1,6 @@
 # otium-copy [stop-agents]    copy everything a home would miss into /var/lib/otium-copy, while its apps run. For the backup
-#                             and the updater. Paperless's, Synapse's and wger's files are only listed in copy.nix: they never
-#                             change once written. With stop-agents, agents that give no copy are stopped, and stay off
+#                             and the updater. Immich's, Paperless's, Synapse's and wger's files are only listed in copy.nix:
+#                             they never change once written. With stop-agents, agents that give no copy are stopped, and stay off
 # Exit 1: some app gave no copy. Its last good one stays, and /var/lib/otium-copy/failed names it.
 umask 077
 copy=/var/lib/otium-copy
@@ -66,6 +66,7 @@ for _ in 1 2 3; do
   part chat database synapse --exclude-table-data=e2e_one_time_keys_json # Synapse's docs: never restore this one
   part documents database paperless
   part health database wger
+  part photos database immich
   part calendar calendar
   part agents agents_somehow
   part sign-up signup
