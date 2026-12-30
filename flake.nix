@@ -36,6 +36,7 @@
       checks.x86_64-linux.openclaw = pkgs.testers.runNixOSTest ./tests/openclaw.nix;
       checks.x86_64-linux.load-image = pkgs.testers.runNixOSTest ./tests/load-image.nix;
       checks.x86_64-linux.signup = pkgs.testers.runNixOSTest ./tests/signup.nix;
+      checks.x86_64-linux.wger-page = pkgs.testers.runNixOSTest ./tests/wger-page.nix;
       checks.x86_64-linux.update = pkgs.testers.runNixOSTest ./tests/update.nix;
       checks.x86_64-linux.update-broken = pkgs.testers.runNixOSTest ./tests/update-broken.nix;
       checks.x86_64-linux.update-lost-phone = pkgs.testers.runNixOSTest ./tests/update-lost-phone.nix;
