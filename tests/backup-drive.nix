@@ -40,7 +40,8 @@ in
 
     def notices() -> list[str]:
         """Every message in the owner's chats, oldest first."""
-        home.succeed("systemctl start backup-watch.service")
+        # Reason: systemd refuses a sixth start within ten seconds, and this asks faster than any home
+        home.succeed("systemctl reset-failed backup-watch.service", "systemctl start backup-watch.service")
         def ask(path: str) -> dict:
             return json.loads(home.succeed(f"curl -sS --fail -H 'Authorization: Bearer {token}' '{MATRIX}/{path}'"))
         events = [e for room in ask("joined_rooms")["joined_rooms"] for e in ask(f"rooms/{room}/messages?dir=f&limit=100")["chunk"]]
