@@ -51,6 +51,11 @@ with sync_playwright() as playwright:
     try:
         page.goto(HOME)
         look(page, "first" if rest else "back")
+        for _ in range(0 if rest else 5):  # each picture makes the page jump in size, which must not blank the dashboard
+            page.screenshot(full_page=True)
+            page.wait_for_timeout(200)
+        if not rest:
+            expect(page.locator(".react-grid-item").first).to_be_visible()
         if rest:
             page.locator("input[name=login]").fill("ada")
             page.locator("input[name=password]").fill(rest[0])

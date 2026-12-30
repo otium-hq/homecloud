@@ -58,9 +58,9 @@
     port = 8011; # loopback; Caddy fronts it as wger.<domain>
     image = {
       imageName = "registry.gitlab.com/otium-hq/wger";
-      finalImageTag = "2.7.0-13-f174218b";
-      imageDigest = "sha256:07763d1295200d4826368d89b376fa511dc00becc7d16c3fa805eac2f0f00261";
-      hash = "sha256-u1ZKsmR2tVdB+eNRYZLb7xOIF4QKxhGQXtI+xwJ5q84=";
+      finalImageTag = "2.7.0-14-a39fab6b";
+      imageDigest = "sha256:e2a8bafeafd5fbe9d118e4c20e07bedc56ed899a0fccada030cd260d23f3e831";
+      hash = "sha256-KLirQH4qETjrjhchXdlxkcQzczTuI8Y6CvMbRVP5d6Q=";
     };
   };
   wgerMcp = {
