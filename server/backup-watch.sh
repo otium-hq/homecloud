@@ -14,7 +14,7 @@ age() { echo $((now - $(stat -c %Y "$1"))); }
 free=$(($(df --output=avail -B 1G /var/lib | tail -n 1)))
 if [[ $free -lt 20 && ! -e $dir/full-told ]]; then
   tell "full-$now" "Your home's drive is almost full: $free GB is left. When it's full, your chats, documents and calendar stop working. To make room, delete documents you don't need in Paperless, then empty its trash." \
-    "El disco de tu casa está casi lleno: quedan $free GB. Cuando se llene, tus chats, documentos y calendario dejarán de funcionar. Para hacer sitio, elimina en Paperless los documentos que no necesites y vacía después su papelera."
+    "El disco de tu casa está casi lleno: quedan $free GB. Cuando se llene, tus chats, documentos y calendario dejarán de funcionar. Para liberar espacio, elimina en Paperless los documentos que no necesites y vacía después su papelera."
   touch $dir/full-told
 elif [[ $free -ge 30 ]]; then # Reason: well above 20, or a drive that hovers there would warn again and again
   rm -f $dir/full-told
@@ -39,11 +39,11 @@ good=$dir/last-good
 if [[ $(age $good) -gt $((limit * day)) ]]; then
   if [[ ! -e $dir/warned ]]; then
     tell "stopped-$(stat -c %Y $good)" "Your home hasn't been backed up since $(date -r $good '+%A, %B %-d'). Reason: $reason. I'll tell you when it works again." \
-      "La última copia de seguridad de tu casa es del $(date -r $good +%-d/%-m/%Y). Motivo: $(in_spanish "$reason"). Te avisaré cuando vuelva a funcionar."
+      "Tu casa no se ha podido copiar desde el $(spanish_day $good). Motivo: $(in_spanish "$reason"). Te avisaré cuando vuelva a funcionar."
     touch $dir/warned
   fi
 elif [[ -e $dir/warned ]]; then
-  tell "again-$(stat -c %Y $dir/warned)" "Your home is being backed up again." "Tu casa vuelve a tener copias de seguridad."
+  tell "again-$(stat -c %Y $dir/warned)" "Your home is being backed up again." "Las copias de seguridad de tu casa vuelven a funcionar."
   rm $dir/warned
 fi
 
