@@ -23,9 +23,9 @@
     port = 8786; # docker's own network only, for OpenClaw
     image = {
       imageName = "registry.gitlab.com/otium-hq/model-router";
-      finalImageTag = "f4e741e8";
-      imageDigest = "sha256:02b016d3157724577db5b8896b35297fcff7526997a5768c566b5eafd9a9878e";
-      hash = "sha256-nI8+cytfH1Hj5sQqBpYLZ2acQfJiuYjIs/7WKQMe5xo=";
+      finalImageTag = "9a11a5f3";
+      imageDigest = "sha256:a155afa2bd59a8ac63431eda5dbe501aa71d1599afa546eafda5a128bc6c6f05";
+      hash = "sha256-nsNDaLQ+lHCXtPGYtxKAPj+TgBOEEO1kBgltJiAEKvo=";
     };
   };
   synapse = {

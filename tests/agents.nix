@@ -59,7 +59,7 @@ in
     READY = "curl -sf http://127.0.0.1:${toString cfg.openclaw.port}/readyz"
     MERCURY = "/var/lib/openclaw/state/workspace-assistant"
     INTRO = [job for job in json.load(open("${words.now}/bootstrap/intro.json"))["jobs"] if job["name"] in ["intro-backup", "intro-tea"]]
-    INTERVIEW = ["The owner speaks Spanish", "You've already sent the owner this", "Tu casa está lista. Me encargo de tu día", "- Language: Spanish"]
+    INTERVIEW = ["The owner speaks Spanish", "You've already sent the owner this", "soy Mercury. Tu casa está lista", "- Language: Spanish"]
     WGER = "http://127.0.0.1:${toString cfg.wger.port}/api/v2"
     SHOP_HOST = "${nodes.phone.networking.primaryIPAddress}"
     SHOP = f"http://{SHOP_HOST}:9002/"
@@ -102,10 +102,10 @@ in
         assert home.succeed(f"cat {MERCURY}/USER.md").count("Ada Lovelace") == 1
 
     with part("the model sees no real name or number, and the owner reads them as they are"):
-        real = ask("mercury", "My neighbour Beatrice Kowalczyk is on +1 312 555 0147, call her Bea.", "neighbour")
-        assert "Kowalczyk" in real and "312 555 0147" in real, real
+        real = ask("mercury", "My neighbour Beatrice Kowalczyk is on +1 312 555 0147, call her Bea. Her letter is scan_lovelace_2027.pdf.", "neighbour")
+        assert "Kowalczyk" in real and "312 555 0147" in real and "scan_lovelace_2027" in real, real
         seen = phone.succeed("cat /var/log/provider")
-        assert "Kowalczyk" not in seen and "555 0147" not in seen
+        assert not [word for word in ["kowalczyk", "555 0147", "lovelace"] if word in seen.lower()]  # Lovelace: the owner, in a file's name too
         assert "Henryk Wisniewski is a name in our own words." in seen
 
     ${builtins.readFile ./agents-waiting.py}

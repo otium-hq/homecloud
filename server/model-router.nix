@@ -18,12 +18,18 @@ let
     people_model = "models/privacy-filter";
     people_model_threads = 4;
     max_message_tokens = 5000;
+    family_names = "/run/secrets/family_names";
     public_prompts = [ "/prompts/workspaces" "/prompts/bootstrap" ]; # names in our own words are nobody's
   };
   prepare = pkgs.writeShellScript "model-router-prepare" ''
     # Reason: it refuses every chat without a key file, and a model at home has no key. It runs as uid 10001
     key=/var/lib/otium/provider_key
     if [[ -s $key ]]; then install -m 400 -o 10001 $key ${dir}/provider_key; else install -m 400 -o 10001 /dev/null ${dir}/provider_key; fi
+    # The owner's surnames, which are always hidden. Reason: the router drops single letters and refuses to start without a
+    # name, so "Malcolm X" and a name that's only one word go in whole
+    name=$(${lib.getExe pkgs.jq} -r .owner_name /var/lib/otium/home.json) surnames=''${name#* }
+    [[ $surnames =~ [[:alpha:]]{2} ]] || surnames=$name
+    install -m 400 -o 10001 /dev/stdin ${dir}/family_names <<< "$surnames"
   '';
 in
 {
@@ -54,6 +60,7 @@ in
       volumes = [
         "${pkgs.writeText "cfg.yml" (builtins.toJSON { local = settings; beta = settings; })}:/app/cfg.yml:ro"
         "${dir}/provider_key:/run/secrets/provider_key:ro"
+        "${dir}/family_names:/run/secrets/family_names:ro"
         # Reason: ours as we wrote them, never OpenClaw's folders. The agents write there, and a line in here isn't checked for names
         "${config.otium.workspaces}/workspaces:/prompts/workspaces:ro"
         "${config.otium.workspaces}/bootstrap:/prompts/bootstrap:ro"
