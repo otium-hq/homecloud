@@ -1,5 +1,6 @@
 # The scale, the cuff and the watch send the owner's readings to wger, only the owner sees them, they're still there after
-# a reboot, and a new password signs a lost phone out. Nobody gets in with the password every new wger has.
+# a reboot, and a new password signs a lost phone out. Nobody gets in with the password every new wger has. It knows the basic foods
+# without internet.
 { pkgs, lib, ... }:
 let
   lan = import ./lan.nix { inherit pkgs; sites = [ "wger" ]; };
@@ -8,7 +9,7 @@ in
   name = "wger";
   nodes = lan.nodes // {
     home = {
-      imports = [ lan.nodes.home ../server/wger.nix ];
+      imports = [ lan.nodes.home ../server/wger-food.nix ];
       virtualisation = { memorySize = 3072; diskSize = 10240; cores = 3; };
     };
   };
@@ -74,6 +75,15 @@ in
             phone.succeed(f"rm -f /tmp/jar; {CURL} -L -c /tmp/jar -o /dev/null https://wger.example.org/{path}")
             assert "sessionid" not in phone.succeed("cat /tmp/jar")
         assert "detail" in call("GET", "weightentry/", "0" * 40)
+
+    with subtest("a new home without internet knows an apple, and says plainly that it doesn't know a barcode"):
+        home.wait_until_succeeds("test -s /var/lib/wger/foods", timeout=900)
+        found = call("GET", "ingredientinfo/?name__search=apple&limit=20", token)["results"]
+        assert any(food["name"].startswith("Apples, Raw") for food in found), found
+        assert call("GET", "ingredientinfo/?code=5449000000996", token)["count"] == 0
+        count = home.succeed("runuser -u postgres -- psql wger -Atc 'select count(*) from nutrition_ingredient'").strip()
+        assert count == "7793", count
+        print("FOODS", home.succeed("journalctl -u wger-foods -o short-monotonic --no-pager | tail -n 6"))
 
     with subtest("everything is still there after a reboot, and the phone is still signed in"):
         home.shutdown()
