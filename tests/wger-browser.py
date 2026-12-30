@@ -52,9 +52,6 @@ with sync_playwright() as playwright:
         page.goto(HOME)
         look(page, "first" if rest else "back")
         if rest:
-            if not page.locator("input[name=login]").count():
-                page.goto(f"{HOME}/{language}/user/login")
-                look(page, "login")
             page.locator("input[name=login]").fill("ada")
             page.locator("input[name=password]").fill(rest[0])
             page.keyboard.press("Enter")
@@ -72,13 +69,24 @@ with sync_playwright() as playwright:
             context.storage_state(path=SESSION)
             page.goto(f"{HOME}/{language}/weight/overview")
             page.wait_for_load_state("networkidle")
+            page.locator(".MuiFab-root").click()
+            form = page.get_by_role("dialog")
+            form.locator("input").first.fill("181")
+            page.screenshot(path=f"/tmp/wger-{language}-form.png")
             context.set_offline(True)
-            page.locator("button:visible, a.btn:visible").last.click()
-            page.wait_for_timeout(1500)
+            form.locator("button[type=submit]").click()
+            page.wait_for_timeout(5000)
             page.screenshot(path=f"/tmp/wger-{language}-offline.png")
+            words["offline"] = page.inner_text("body")[-1500:]
             context.set_offline(False)
+            if form.is_visible():
+                page.wait_for_timeout(5000)  # it may send it by itself
+            if form.is_visible():
+                form.locator("button[type=submit]").click()
+            expect(form).to_be_hidden()
             page.reload()
             look(page, "online-again")
+            expect(page.get_by_text("181 lb").first).to_be_visible()
     finally:
         page.screenshot(path=f"/tmp/wger-{language}-last.png")
         print(json.dumps({"hosts": sorted(hosts), "broken": sorted(broken), "errors": errors[:40], "url": page.url, "words": words}))

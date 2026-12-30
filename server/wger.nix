@@ -106,6 +106,9 @@ in
       root ${dir}
       file_server
     }
+    # wger advertises itself to whoever isn't signed in. The owner gets the sign-in instead, in the same language
+    @ad path_regexp ad ^/([\w-]+)/software/features$
+    redir @ad /{re.ad.1}/dashboard
     handle {
       reverse_proxy 127.0.0.1:${toString cfg.port}
     }

@@ -55,6 +55,8 @@ in
     for name, found in seen.items():
         print("SEEN", name, json.dumps(found, ensure_ascii=False))
 
+    weights = json.loads(phone.succeed(f"{CURL} -H 'Authorization: Token {token}' https://wger.example.org/api/v2/weightentry/"))["results"]
+    assert [row["weight"] for row in weights].count("181.00") == 2, weights  # one from each browser, none twice or lost
     for name, found in seen.items():
         assert found["hosts"] == ["wger.example.org"], (name, found["hosts"])
         assert not found["broken"] and not found["errors"], (name, found["broken"], found["errors"])
