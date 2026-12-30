@@ -13,5 +13,6 @@ with part("Atlas sees what the cuff and the scale sent, and what he writes down 
     assert "122" in pressure, pressure
     categories = use("atlas", "wger__list_measurement_categories")
     assert "Visceral fat" in categories, categories
-    use("atlas", "wger__log_body_weight", weight=81.4)
-    assert "81.40" in home.succeed(f"{wger}/weightentry/")
+    use("atlas", "wger__log_body_weight", weight=180)  # the home is in Chicago
+    stored = home.succeed("runuser -u postgres -- psql wger -Atc \"select value::int, extra_data->>'unit' from measurements_measurement where extra_data->>'unit' in ('kg', 'lb') order by 1\"")
+    assert stored.split() == ["82|kg", "180|lb"], stored

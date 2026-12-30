@@ -39,8 +39,11 @@ in
         phone.succeed(f"{CURL} {form} {fields} -L -o /dev/null https://wger.example.org/en/user/login")
         return "sessionid" in phone.succeed("cat /tmp/jar")
 
-    def account(command: str, secret: str) -> None:
-        home.succeed(f"echo '{secret}' | {ACCOUNT} {command}")
+    def account(command: str, secret: str, zone: str = "America/Chicago") -> None:
+        home.succeed(f"echo '{secret}' | TZ={zone} {ACCOUNT} {command}")
+
+    def weights(token: str) -> list[str]:
+        return [row["weight"] for row in call("GET", "weightentry/", token)["results"]]
 
     start_all()
     ${lan.ca}
@@ -59,7 +62,16 @@ in
                 "metrics": [{"key": key, "value": value, "unit": unit} for key, value, unit in metrics],
             })
             assert [row["status"] for row in rows] == ["created"] * len(metrics), rows
-        assert [row["weight"] for row in call("GET", "weightentry/", token)["results"]] == ["81.40"]
+        assert weights(token)[0].startswith("179.4"), weights(token)  # the same weight, in an American's pounds
+
+    with subtest("a home in Spain counts in kilos, and a scale's kilos stay kilos in both"):
+        account("create eva 'Eva Luna'", SECOND, "Europe/Madrid")
+        spanish = home.succeed("cat /var/lib/otium/wger/eva.token").strip()
+        call("POST", "measurement/ingest/", spanish, {"device_id": "renpho-scale", "source": "ble",
+            "recorded_at": "2026-12-16T12:00:00Z", "metrics": [{"key": "body_weight", "value": 81.4, "unit": "kg"}]})
+        assert weights(spanish) == ["81.40"], weights(spanish)
+        stored = home.succeed("runuser -u postgres -- psql wger -Atc \"select value::numeric(6,2), extra_data->>'unit' from measurements_measurement where extra_data->>'unit' in ('kg', 'lb')\"")
+        assert stored.split() == ["81.40|kg"] * 2, stored
 
     with subtest("the owner signs in, and sees a page with its pictures and styles"):
         assert signs_in("ada", FIRST)

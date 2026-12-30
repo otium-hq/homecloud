@@ -1,4 +1,4 @@
-# otium-wger-account create LOGIN NAME      make the account if it isn't there, with the password on stdin
+# otium-wger-account create LOGIN NAME      make the account if it isn't there, with the password on stdin. TZ is the home's time zone
 # otium-wger-account new-password LOGIN     give it the password on stdin, which signs every device out
 # The token its devices and Atlas sign in with goes in /var/lib/otium/wger/LOGIN.token. Needs wger running.
 umask 077
@@ -26,9 +26,17 @@ print(Token.objects.get_or_create(user=User.objects.get(username=login))[0].key)
 
 case $command in
   create)
+    # Reason: a new account counts in kg, so "I weigh 180" from an owner in the US would be 180 kg. Only here, so their own choice stays
+    unit=kg
+    if [[ ${TZ:-} == US/* ]] || awk -v zone="${TZ:-}" '$1 == "US" && $3 == zone { found = 1 } END { exit !found }' "$ZONES"; then unit=lb; fi
     wger "
+from wger.measurements.models import Category
 if not User.objects.filter(username=login).exists():
-    User.objects.create_user(login, password=password, first_name=name)
+    with transaction.atomic():
+        user = User.objects.create_user(login, password=password, first_name=name)
+        user.userprofile.weight_unit = '$unit'
+        user.userprofile.save()
+        Category.objects.filter(user=user, metric_type='body_weight').update(unit='$unit')
 # The account every new wger starts with. Nobody can be called admin here (check-home.nix)
 User.objects.filter(username='admin').delete()"
     ;;
