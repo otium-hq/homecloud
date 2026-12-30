@@ -21,6 +21,7 @@ with part("Atlas still reaches the readings after a lost phone was signed out"):
     home.succeed("otium-phone sign-out")
     owner = login("ada")
     home.wait_for_unit("docker-wger-mcp.service")
+    home.wait_until_succeeds("curl -s -o /dev/null http://172.17.0.1:8765/mcp", timeout=60)  # started, but it needs a moment to listen
     use("atlas", "wger__log_body_weight", weight=181)
     stored = home.succeed("runuser -u postgres -- psql wger -Atc \"select value::int from measurements_measurement where extra_data->>'unit' = 'lb'\"")
     assert "181" in stored, stored
