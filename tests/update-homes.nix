@@ -27,7 +27,7 @@ in
     boot.loader.efi.canTouchEfiVariables = true;
     nix.enable = true; # tests leave these two out
     system.switch.enable = true;
-    virtualisation = { memorySize = 6144; cores = 4; diskSize = 40960; useBootLoader = true; useEFIBoot = true; fileSystems."/".autoResize = true; };
+    virtualisation = { memorySize = 6144; cores = 4; diskSize = 61440; useBootLoader = true; useEFIBoot = true; fileSystems."/".autoResize = true; };
     boot.growPartition = true; # the test's disk starts as small as its files
   };
 
