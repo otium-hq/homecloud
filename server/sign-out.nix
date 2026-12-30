@@ -88,7 +88,11 @@ in
       # Its start makes a new password when there's none, and drops the old phone's open connection
       new_ntfy_password() { rm -f /var/lib/otium/ntfy-phone-password && timeout 60 systemctl restart docker-ntfy.service; }
 
-      new_health_password() { timeout 60 otium-wger-account new-password "$login" < $changed/password && systemctl try-restart --no-block docker-wger-mcp.service; }
+      new_health_password() {
+        timeout 60 otium-wger-account new-password "$login" < $changed/password || return
+        # Atlas's way into wger reads the new token when it starts. Reason for true: the phone is out, whatever this does
+        systemctl try-restart --no-block docker-wger-mcp.service || true
+      }
 
       # Reason: one broken app must not leave the lost phone in the others
       sign_out notifications new_ntfy_password
