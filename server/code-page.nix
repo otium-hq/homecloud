@@ -60,10 +60,11 @@ in
     # otium.local, whatever the server's own hostname is
     services.avahi = {
       enable = true;
-      hostName = "otium";
-      ipv6 = false;
       openFirewall = false;
-      publish = { enable = true; addresses = true; };
+      settings = {
+        server = { host-name = "otium"; use-ipv6 = false; };
+        publish = { disable-publishing = false; publish-addresses = true; };
+      };
     };
   };
 }
