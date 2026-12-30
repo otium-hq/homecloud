@@ -7,9 +7,13 @@
     openFirewall = true;
     # Reason: the image is generic, so Caddy learns the home's domain when it starts, not from Nix
     environmentFile = "/run/otium/home.env";
+    # Reason: by default any user on the server may give Caddy a new setup, and so send the home's visitors elsewhere.
+    # Only Caddy's own user can open this one; a reload still goes through it
+    globalConfig = "admin unix//run/caddy/admin.sock";
   };
   systemd.services.caddy = {
     requires = [ "home-values.service" ];
     after = [ "home-values.service" ];
+    serviceConfig.RuntimeDirectory = "caddy"; # for the socket above
   };
 }
