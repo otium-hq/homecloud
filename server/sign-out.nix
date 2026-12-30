@@ -82,7 +82,7 @@ in
         local service=$1
         shift
         [[ -e $changed/$service ]] && return
-        if "$@"; then touch "$changed/$service"; else failed+="''${failed:+, }$service"; fi
+        if "$@"; then touch "$changed/$service" && sync "$changed/$service"; else failed+="''${failed:+, }$service"; fi
       }
       # Every command gets a minute: an app that hangs must not keep the lost phone in the others, or hold up an update
       # Its start makes a new password when there's none, and drops the old phone's open connection
