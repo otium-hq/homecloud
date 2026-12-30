@@ -13,7 +13,7 @@ age() { echo $((now - $(stat -c %Y "$1"))); }
 # First, because a home without a backup stops below
 free=$(($(df --output=avail -B 1G /var/lib | tail -n 1)))
 if [[ $free -lt 20 && ! -e $dir/full-told ]]; then
-  tell "full-$now" "Your home's drive is almost full: $free GB is left. When it's full, your chats, documents and calendar stop working. Ask Mercury how to make room."
+  tell "full-$now" "Your home's drive is almost full: $free GB is left. When it's full, your chats, documents and calendar stop working. To make room, delete documents you don't need in Paperless, then empty its trash."
   touch $dir/full-told
 elif [[ $free -ge 30 ]]; then # Reason: well above 20, or a drive that hovers there would warn again and again
   rm -f $dir/full-told
