@@ -21,10 +21,11 @@ calendar() {
 }
 
 agents() {
-  local new=$copy/openclaw.new archive=/tmp/otium-copy.tar.gz
+  # Reason: OpenClaw goes on with its archive when a copy is stopped halfway, so the next one needs a name of its own
+  local new=$copy/openclaw.new archive=/tmp/otium-copy-$$.tar.gz
   rm -rf $new && mkdir -p $new/state &&
     # Reason: a broken app can also hang, and then the others would never be copied
-    timeout 600 docker exec openclaw sh -c "rm -f $archive && openclaw backup create --output $archive" > /dev/null &&
+    timeout 600 docker exec openclaw sh -c "rm -f /tmp/otium-copy-* && openclaw backup create --output $archive" > /dev/null &&
     # Reason: unpacked, because its archive is compressed as one piece and restic would send all of it every hour.
     # Its state is six folders down: NAME/payload/posix/home/node/.openclaw
     docker exec openclaw cat $archive | tar -xz --strip-components=6 -C $new/state &&
