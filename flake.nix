@@ -60,6 +60,7 @@
       checks.x86_64-linux.home = pkgs.testers.runNixOSTest (import ./tests/home-boot.nix self.nixosModules.home);
       checks.x86_64-linux.paperless = pkgs.testers.runNixOSTest ./tests/paperless.nix;
       checks.x86_64-linux.wger = pkgs.testers.runNixOSTest ./tests/wger.nix;
+      checks.x86_64-linux.immich = pkgs.testers.runNixOSTest ./tests/immich.nix;
       checks.x86_64-linux.radicale = pkgs.testers.runNixOSTest ./tests/radicale.nix;
       checks.x86_64-linux.sign-out = pkgs.testers.runNixOSTest ./tests/sign-out.nix;
       checks.x86_64-linux.image = pkgs.testers.runNixOSTest ./tests/image.nix;

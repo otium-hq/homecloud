@@ -73,6 +73,15 @@
       hash = "sha256-YMxycY3wOgUHXEGJij+BhZhgKFCXidg506OkVqreahI=";
     };
   };
+  immich = {
+    port = 2283; # loopback; Caddy fronts it as immich.<domain>
+    image = {
+      imageName = "ghcr.io/immich-app/immich-server";
+      finalImageTag = "v4.0.1";
+      imageDigest = "sha256:f77527b0defb6cb2a031913d654664096258383d80888cae77c15661b9593907";
+      hash = "sha256-o/qwFkRDfgdVwLwQtqvO7KvAGdpFVYT1BntzWGi3XXs=";
+    };
+  };
   signup = {
     port = 8787; # loopback; Caddy fronts it as signup.<domain>
     codePort = 8788; # the home's own network only; routers must never forward it
