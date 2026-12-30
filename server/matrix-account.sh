@@ -3,6 +3,7 @@
 # otium-matrix-account new-password LOGIN    a new password, which signs out every device; safe to repeat after a failure
 # otium-matrix-account notice LOGIN ID ENGLISH SPANISH  a message from the server itself, once per ID, in the owner's language
 # otium-matrix-account chat LOGIN OWNER      an open chat between the two, once; the owner has nothing to accept
+# otium-matrix-account say LOGIN             writes stdin in that open chat
 # otium-matrix-account devices LOGIN         how many apps this account is signed in on
 # otium-matrix-account messages LOGIN        0 while that open chat is empty, 1 when somebody has written there
 # The password is in /var/lib/otium/matrix/LOGIN. Needs DOMAIN, and Synapse running.
@@ -41,6 +42,13 @@ if ! curl -sS --fail -o /dev/null -H @"$auth" $api/_matrix/client/v3/account/who
   mv "$auth.tmp" "$auth"
 fi
 
+# Acts as someone, for five minutes and without a new device on their list
+as() { # user, method, path; the body on stdin
+  local token
+  token=$(jq -n '{ valid_until_ms: ((now + 300) * 1000 | floor) }' | call POST "/_synapse/admin/v1/users/$1/login" | jq -r .access_token)
+  curl -sS --fail-with-body -X "$2" -H @<(echo "Authorization: Bearer $token") --json @- "$api/_matrix/client/v3/$3"
+}
+
 case $command in
   create)
     save_password "$passwords/$login"
@@ -75,12 +83,6 @@ case $command in
   chat)
     room=$passwords/$login.room owner="@$3:$DOMAIN"
     [[ -e $room ]] && exit
-    # Acts as someone, for five minutes and without a new device on their list
-    as() { # user, method, path; the body on stdin
-      local token
-      token=$(jq -n '{ valid_until_ms: ((now + 300) * 1000 | floor) }' | call POST "/_synapse/admin/v1/users/$1/login" | jq -r .access_token)
-      curl -sS --fail-with-body -X "$2" -H @<(echo "Authorization: Bearer $token") --json @- "$api/_matrix/client/v3/$3"
-    }
     # Reason: a power cut halfway must not leave the owner with two chats
     id=$(cat "$room.tmp" 2> /dev/null) || true
     if [[ $id != '!'* ]]; then
@@ -99,6 +101,10 @@ case $command in
     direct "$owner" "$user"
     direct "$user" "$owner"
     mv "$room.tmp" "$room"
+    ;;
+  say)
+    jq -Rs '{ msgtype: "m.text", body: . }' \
+      | as "$user" PUT "rooms/$(cat "$passwords/$login.room")/send/m.room.message/$(date +%s%N)" > /dev/null
     ;;
   devices) echo | call GET "/_synapse/admin/v2/users/$user/devices" | jq .total ;;
   messages)

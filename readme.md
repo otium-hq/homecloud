@@ -94,7 +94,7 @@ sequenceDiagram
 
     home_server ->> synapse: accounts for Mercury, Fiscus, Minerva, Atlas and Vulcan, each with a chat with the owner
     owner ->> synapse: signs in to chat for the first time
-    openclaw ->> synapse: Mercury speaks first, once per home
+    home_server ->> synapse: Mercury speaks first, once per home
     owner ->> synapse: a message
     synapse ->> openclaw: to that agent, nobody but the owner gets an answer
     openclaw ->> model_router: the chat

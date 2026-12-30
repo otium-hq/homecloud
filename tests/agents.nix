@@ -57,7 +57,7 @@ in
     READY = "curl -sf http://127.0.0.1:${toString cfg.openclaw.port}/readyz"
     MERCURY = "/var/lib/openclaw/state/workspace-assistant"
     INTRO = [job for job in json.load(open("${words.now}/bootstrap/intro.json"))["jobs"] if job["name"] in ["intro-backup", "intro-tea"]]
-    INTERVIEW = ["The owner speaks Spanish", "You've already sent the owner this", "- Language: Spanish"]
+    INTERVIEW = ["The owner speaks Spanish", "You've already sent the owner this", "Tu casa está lista. Me encargo de tu día", "- Language: Spanish"]
     WGER = "http://127.0.0.1:${toString cfg.wger.port}/api/v2"
     failed: list[str] = []
 
@@ -69,18 +69,22 @@ in
 
     with subtest("a chat with each agent that can do its job waits for the owner, with nothing to accept"):
         home.succeed("mkdir -p /var/lib/signup && echo es > /var/lib/signup/language")  # as after a Spanish phone's sign-up
+        # Reason: a command that opens Mercury's chat connection leaves it no right to use its tools, so the greeting must do without OpenClaw
+        home.succeed("systemctl stop docker-openclaw.service")
         owner = login("ada")
         direct = call(owner, "GET", "user/@ada:example.org/account_data/m.direct")
         chats = {agent: direct[f"@{agent}:example.org"][0] for agent in ["mercury", "minerva", "atlas", "vulcan"]}
         assert sorted(chats.values()) == sorted(call(owner, "GET", "joined_rooms")["joined_rooms"]), chats
         faces = pictures()  # before Mercury's hello: Element keeps the picture a message was sent with
         home.succeed("systemctl restart agent-accounts.service")
+        home.fail("systemctl is-active docker-openclaw.service")
         assert pictures() == faces
         home.succeed("echo old > /tmp/old.png", f"{ACCOUNT} picture minerva /tmp/old.png", "systemctl restart agent-accounts.service")
         assert pictures()["minerva"] != faces["minerva"]  # a later release's picture replaces the one that's there
 
     with part("Mercury speaks first, once, in the owner's language, and before the model works"):
-        hears(chats["mercury"], "", "¿te llamo Ada?", 600)
+        hears(chats["mercury"], "", "¿te llamo Ada?", 120)
+        home.succeed("systemctl start docker-openclaw.service")
         home.wait_until_succeeds("test -e /var/lib/otium/matrix/mercury.hello", timeout=300)
         assert len(since(chats["mercury"], "")) == 1, since(chats["mercury"], "")
         planned = jobs()

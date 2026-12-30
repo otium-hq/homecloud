@@ -2,6 +2,7 @@
 # in the owner's language and without the model, so it's there at once. Then it plans what Mercury offers in the days after.
 { config, lib, pkgs, ... }:
 let
+  openclaw = "http://127.0.0.1:${toString (import ../cfg.nix).openclaw.port}";
   done = "/var/lib/otium/matrix/mercury.hello";
   folder = "/var/lib/openclaw/state/workspace-assistant";
   words = config.otium.workspaces;
@@ -14,35 +15,31 @@ in
       wants = [ "agent-accounts.service" ];
       after = [ "agent-accounts.service" "docker-openclaw.service" ];
       unitConfig.ConditionPathExists = "!${done}";
-      path = [ (pkgs.callPackage ./matrix-account.nix { }) config.virtualisation.docker.package pkgs.jq ];
+      path = [ (pkgs.callPackage ./matrix-account.nix { }) config.virtualisation.docker.package pkgs.curl pkgs.jq ];
       serviceConfig = { EnvironmentFile = "/run/otium/home.env"; Restart = "on-failure"; RestartSec = 60; };
       script = builtins.readFile ./first-words.sh + ''
         owner=$(jq -r .owner_login /var/lib/otium/home.json)
         name=$(jq -r .owner_name /var/lib/otium/home.json)
         # Reason: each answer gets its own line, so when Synapse gives none the script stops and starts over
         while devices=$(otium-matrix-account devices "$owner") || exit 1; [[ $devices == 0 ]]; do sleep 5; done
-        # Reason: Mercury's folder is older than the first phone, and only that phone brings the language
+        until [[ -e ${folder} ]]; do sleep 5; done # OpenClaw's first start makes it
+        # Reason: that folder is older than the first phone, and only that phone brings the language
         language=en
         if [[ $(cat /var/lib/signup/language 2> /dev/null) == es ]]; then language=es; fi
-        first_conversation() { # say|said
-          [[ -e ${folder}/BOOTSTRAP.md ]] || return 0 # Mercury deletes it when that conversation is over
-          words=$(first_words ${words} $language "$name" "$1")
+        # Reason: the chat says whether it's done. An owner who wrote first has started the conversation, and then Mercury
+        # says the greeting itself
+        messages=$(otium-matrix-account messages mercury)
+        if [[ $messages == 0 ]]; then
+          if [[ $language == es ]] && ! grep -qx -- "- Language: Spanish" ${folder}/USER.md; then echo "- Language: Spanish" >> ${folder}/USER.md; fi
+          hello=$(first_words ${words} $language "$name" hello)
+          words=$(first_words ${words} $language "$name" said)
           install -o 1000 -g 1000 -m 644 /dev/stdin ${folder}/BOOTSTRAP.md <<< "$words"
-        }
-        hello=$(first_words ${words} $language "$name" hello)
-        tried=
-        # Reason: the chat says whether it's done, not the command: it can fail after the message went out. An owner who
-        # wrote first has started the conversation too, and then Mercury says the greeting itself
-        while messages=$(otium-matrix-account messages mercury) || exit 1; [[ $messages == 0 ]]; do
-          if [[ ! $tried ]]; then
-            first_conversation say
-            if [[ $language == es ]] && ! grep -qx -- "- Language: Spanish" ${folder}/USER.md; then echo "- Language: Spanish" >> ${folder}/USER.md; fi
-          fi
-          tried=1
-          docker exec openclaw node dist/index.js message send --channel matrix --account mercury \
-            --target "room:$(cat /var/lib/otium/matrix/mercury.room)" --message "$hello" || sleep 5
-        done
-        if [[ $tried ]]; then first_conversation said; fi
+          # Reason: not through OpenClaw. If its command is the first to need Mercury's chat connection, OpenClaw refuses
+          # Mercury's tools in every chat until it restarts
+          printf %s "$hello" | otium-matrix-account say mercury
+        fi
+        # Reason: a command while OpenClaw starts can take its database, and then it can't start
+        until curl -sf -m 10 -o /dev/null ${openclaw}/readyz; do sleep 5; done
         jq -c '.jobs[]' ${intro} | while read -r job; do
           # home.env brings the home's TZ
           at=$(date -Iseconds -d "$(jq -r '"\(.day - 1) days \(.time)"' <<< "$job")")
