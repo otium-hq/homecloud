@@ -10,14 +10,23 @@ let
     umask 077
     login=$(${pkgs.jq}/bin/jq -r .owner_login /var/lib/otium/home.json)
     password() { if [[ -e /var/lib/otium/$1 ]]; then cat "/var/lib/otium/$1"; fi; }
-    ${pkgs.jq}/bin/jq --rawfile ntfy <(password ntfy-phone-password) --rawfile matrix <(password "matrix/$login") \
-      --rawfile paperless <(password "paperless/$login.token") --rawfile radicale <(password "radicale/$login") '{
+    # An app that isn't ready yet has no file, and gets the one password when it is
+    differ=false
+    for app in matrix paperless radicale wger; do
+      file=/var/lib/otium/$app/$login
+      [[ ! -e $file ]] || ${pkgs.diffutils}/bin/cmp -s "$file" /var/lib/otium/password || differ=true
+    done
+    ${pkgs.jq}/bin/jq --argjson differ $differ --rawfile ntfy <(password ntfy-phone-password) --rawfile matrix <(password "matrix/$login") \
+      --rawfile paperless <(password "paperless/$login.token") --rawfile radicale <(password "radicale/$login") \
+      --rawfile wger <(password "wger/$login.token") '{
       token: .enrol_token,
+      passwords_differ: $differ,
       sign_ins: ({
         ntfy: { ntfy_url: "https://ntfy.\(.domain)", ntfy_user: "phone", ntfy_password: $ntfy },
         matrix: { matrix_url: "https://matrix.\(.domain)", matrix_user: .owner_login, matrix_password: $matrix },
         paperless: { paperless_url: "https://paperless.\(.domain)", paperless_token: $paperless },
-        radicale: { radicale_url: "https://radicale.\(.domain)", radicale_user: .owner_login, radicale_password: $radicale }
+        radicale: { radicale_url: "https://radicale.\(.domain)", radicale_user: .owner_login, radicale_password: $radicale },
+        wger: { wger_url: "https://wger.\(.domain)", wger_token: $wger }
       } | map_values(map_values(rtrimstr("\n"))) | with_entries(select(.value | all(. != ""))))
     }' /var/lib/otium/home.json > /run/signup/settings.json
     chown signup /run/signup/settings.json

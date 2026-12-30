@@ -12,6 +12,12 @@ in
       imports = [ lan.nodes.home ../server/code-page.nix ../server/sign-out.nix ];
       virtualisation = { memorySize = 6144; cores = 3; diskSize = 12288; };
       otium.lanInterface = "eth1";
+      # Stands in for Atlas's way into wger, which reads the token when it starts
+      systemd.services.docker-wger-mcp = {
+        wantedBy = [ "multi-user.target" ];
+        after = [ "owner-accounts.service" ];
+        serviceConfig = { Type = "oneshot"; RemainAfterExit = true; ExecStart = "${pkgs.coreutils}/bin/cp /var/lib/otium/wger/ada.token /run/atlas"; };
+      };
     };
   };
 
@@ -23,7 +29,7 @@ in
     PAGE = "http://${nodes.home.networking.primaryIPAddress}:${toString ports.signup.codePort}"
     TOKEN = json.load(open("${pkgs.callPackage ./home.nix { }}"))["enrol_token"]
     MATRIX = "https://matrix.example.org/_matrix/client/v3"
-    FIRST, SECOND, THIRD = "1" * 32, "2" * 32, "3" * 32
+    FIRST, SECOND, THIRD, FOURTH = "1" * 32, "2" * 32, "3" * 32, "4" * 32
 
     def enrol(token: str, phone_key: str) -> tuple[int, dict[str, str]]:
         body = json.dumps({"token": token, "phone_key": phone_key})
@@ -70,8 +76,8 @@ in
 
     def one_password() -> str:
         """The password that opens every app on a laptop."""
-        password = passwords()["matrix"]
-        assert re.fullmatch("[a-z]+(-[a-z]+){4}", password), password
+        password = home.succeed("cat /var/lib/otium/password").strip()
+        assert re.fullmatch("[a-z]+(-[a-z]+){4,}", password), password  # a few of the words have a hyphen themselves
         assert {passwords()[app] for app in ["matrix", "paperless", "radicale"]} == {password}, passwords()
         same = "from django.contrib.auth import authenticate; import sys; print(authenticate(None, username='ada', password=sys.stdin.read().strip()))"
         assert "ada" in home.succeed(f'echo {password} | docker exec -i wger python3 manage.py shell -v 0 -c "{same}"')
@@ -96,6 +102,7 @@ in
         "matrix_url": "https://matrix.example.org", "matrix_user": "ada", "matrix_password": first["matrix"],
         "paperless_url": "https://paperless.example.org", "paperless_token": first["paperless_token"],
         "radicale_url": "https://radicale.example.org", "radicale_user": "ada", "radicale_password": first["radicale"],
+        "wger_url": "https://wger.example.org", "wger_token": first["wger_token"],
     }, sign_ins.keys()
     first_token = tokens(first)
     assert opens(first, first_token) == IN
@@ -120,7 +127,7 @@ in
         home.start()
         sign_ins = enrol_until(200, code, SECOND)
         second = passwords()
-        assert sign_ins["ntfy_password"] == second["ntfy"]
+        assert (sign_ins["ntfy_password"], sign_ins["wger_token"]) == (second["ntfy"], second["wger_token"])
         # The ones done before the power cut weren't changed again
         assert second | DOCUMENTS == halfway | DOCUMENTS
         assert not set(second.values()) & set(first.values())
@@ -130,6 +137,7 @@ in
         assert opens(first, first_token) == OUT
         assert opens(second, second_token) == IN
         assert one_password() != first_password
+        home.wait_until_succeeds("cmp /run/atlas /var/lib/otium/wger/ada.token", timeout=60)
 
     with subtest("a lost phone is out of everything at once, before there's a new one"):
         print(home.succeed("otium-phone sign-out"))
@@ -157,6 +165,14 @@ in
         enrol_until(409, found["code"], THIRD)
         assert "No phone is signed in" in phone.succeed(f"curl -sS --fail {PAGE}/")
         assert home.succeed("systemctl list-units --failed --plain --no-legend") == ""
+
+    with subtest("a home whose apps have different passwords gives its next phone one for all"):
+        # An older release made them, and had begun a sign-out; an undone update left wger with one that nobody has
+        home.succeed("rm /var/lib/otium/password /var/lib/otium/wger/ada", "mkdir /var/lib/otium/sign-out", "touch /var/lib/otium/sign-out/chat")
+        home.succeed("systemctl restart owner-accounts.service", "systemctl restart signup.service")
+        assert home.succeed("cat /var/lib/otium/password").strip() != passwords()["matrix"]
+        fourth = enrol_until(200, home.succeed("otium-phone new-code").splitlines()[0], FOURTH)
+        assert fourth["matrix_password"] == fourth["radicale_password"] == one_password()
 
     with subtest("links that a broken-in sign-up leaves in its folder never lead root out of it"):
         def as_sign_up(command: str) -> None:

@@ -30,6 +30,7 @@ class Settings(BaseModel):
 
     token: Secret
     sign_ins: dict[str, dict[str, str]]  # per service, the fields its reply carries
+    passwords_differ: bool = False  # the apps don't all have the home's one password yet
 
 
 class EnrolRequest(BaseModel):
@@ -45,8 +46,9 @@ class DoneRequest(BaseModel):
     phone_key: Secret
 
 
-def _claim(db: sqlite3.Connection, db_path: Path, home_token: str, token: str, phone: str) -> None:
+def _claim(db: sqlite3.Connection, db_path: Path, settings: Settings, token: str, phone: str) -> None:
     """Let a new phone in on a token nobody has used, and sign the old one out."""
+    home_token = hash_secret(settings.token)
     if db.execute("SELECT 1 FROM phones WHERE token = ?", (token,)).fetchone():
         raise HTTPException(409, "This code has already been used to set up a phone.")
     good = [code for (code,) in db.execute("SELECT code FROM codes WHERE made_at > ?", (time.time() - CODE_SECONDS,))]
@@ -55,7 +57,8 @@ def _claim(db: sqlite3.Connection, db_path: Path, home_token: str, token: str, p
         good.append(home_token)
     if not any(hmac.compare_digest(token, one) for one in good):
         raise HTTPException(403, "That code isn't right, or it's too old. Get a new one and try again.")
-    if phone_signed_in(db):
+    # Reason: signing out gives every app the same new password, so no new phone ever holds a mix
+    if phone_signed_in(db) or settings.passwords_differ:
         sign_out_phones(db, db_path)
     db.execute("INSERT INTO phones (phone, token) VALUES (?, ?)", (phone, token))
 
@@ -73,10 +76,10 @@ def create_app(settings_path: Path, db_path: Path) -> FastAPI:
             known = db.execute("SELECT signed_out FROM phones WHERE phone = ?", (phone,)).fetchone()
             # Reason: a phone that signed up stays in on its key alone, whatever happens to tokens later
             if known is None:
-                _claim(db, db_path, hash_secret(settings.token), hash_secret(request.token), phone)
+                _claim(db, db_path, settings, hash_secret(request.token), phone)
             elif known == (1,):
                 raise HTTPException(409, "This phone was signed out. Get a new code to set it up again.")
-            signing_out = sign_out_status(db_path)
+            signing_out = sign_out_status(db_path, "Getting your sign-ins ready. This can take a minute.")
             closed = {
                 service
                 for (service,) in db.execute("SELECT service FROM deliveries WHERE phone = ? AND closed", (phone,))

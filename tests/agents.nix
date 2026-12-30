@@ -21,7 +21,7 @@ in
       };
     };
     home = { nodes, ... }: {
-      imports = [ lan.nodes.home ../server/agents.nix ];
+      imports = [ lan.nodes.home ../server/agents.nix ../server/sign-out.nix ];
       otium.workspaces = lib.mkDefault words.now;
       otium.offers = [ "intro-backup" "intro-tea" ];
       otium.model = { url = "http://${nodes.phone.networking.primaryIPAddress}:9000/v1"; name = "test-model"; contextTokens = 131072; };

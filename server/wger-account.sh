@@ -1,12 +1,20 @@
 # otium-wger-account create LOGIN NAME      make the account if it isn't there, with the password on stdin. TZ is the home's time zone
 # otium-wger-account new-password LOGIN     give it the password on stdin, which signs every device out
-# The token its devices and Atlas sign in with goes in /var/lib/otium/wger/LOGIN.token. Needs wger running.
+# The password it has goes in /var/lib/otium/wger/LOGIN, and the token its devices and Atlas sign in with in LOGIN.token.
+# Needs wger running.
 umask 077
 command=$1 login=$2 name=${3:-}
+password=$(cat)
 tokens=/var/lib/otium/wger
 mkdir -p $tokens
 
-# Runs Python inside wger, which reads the password from stdin, then keeps the account's token
+save() { # what, file
+  echo "$1" > "$2.tmp"
+  sync "$2.tmp"
+  mv "$2.tmp" "$2"
+}
+
+# Runs Python inside wger, with the password on stdin, then keeps the password and the account's token
 wger() {
   local token
   token=$(docker exec -i -e LOGIN="$login" -e NAME="$name" wger python3 manage.py shell -v 0 -c "
@@ -17,11 +25,10 @@ from rest_framework.authtoken.models import Token
 login, name, password = os.environ['LOGIN'], os.environ['NAME'], sys.stdin.read().rstrip('\n')
 assert password, 'no password on stdin'
 $1
-print(Token.objects.get_or_create(user=User.objects.get(username=login))[0].key)")
+print(Token.objects.get_or_create(user=User.objects.get(username=login))[0].key)" <<< "$password")
   [[ $token =~ ^[0-9a-f]{40}$ ]] || { echo "wger gave no token" >&2; return 1; }
-  echo "$token" > "$tokens/$login.token.tmp"
-  sync "$tokens/$login.token.tmp"
-  mv "$tokens/$login.token.tmp" "$tokens/$login.token"
+  save "$token" "$tokens/$login.token"
+  save "$password" "$tokens/$login"
 }
 
 case $command in
@@ -29,9 +36,16 @@ case $command in
     # Reason: a new account counts in kg, so "I weigh 180" from an owner in the US would be 180 kg. Only here, so their own choice stays
     unit=kg
     if [[ ${TZ:-} == US/* ]] || awk -v zone="${TZ:-}" '$1 == "US" && $3 == zone { found = 1 } END { exit !found }' "$ZONES"; then unit=lb; fi
+    # Reason: an undone update takes this file back and leaves wger as it is, with a password that nobody has
+    known=False
+    if [[ -s $tokens/$login ]]; then known=True password=$(cat "$tokens/$login"); fi
     wger "
 from wger.measurements.models import Category
-if not User.objects.filter(username=login).exists():
+user = User.objects.filter(username=login).first()
+if user and not $known:
+    user.set_password(password)
+    user.save()
+if not user:
     with transaction.atomic():
         user = User.objects.create_user(login, password=password, first_name=name)
         user.userprofile.weight_unit = '$unit'

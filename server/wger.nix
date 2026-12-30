@@ -8,7 +8,7 @@ let
   uid = 8011;
   prepare = pkgs.writeShellApplication {
     name = "wger-prepare";
-    runtimeInputs = [ pkgs.coreutils pkgs.openssl ];
+    runtimeInputs = [ pkgs.coreutils pkgs.docker pkgs.gnugrep pkgs.openssl ];
     text = ''
       umask 077
       if [[ ! -s ${dir}/secret-key ]]; then
@@ -16,10 +16,18 @@ let
         sync ${dir}/secret-key.tmp
         mv ${dir}/secret-key.tmp ${dir}/secret-key
       fi
+      # wger's own phone app stays signed in with these. The two settings are only there because wger's command won't run without
+      if [[ ! -s ${dir}/jwt-keys ]]; then
+        docker run --rm --network none -e DJANGO_DB_ENGINE=django.db.backends.postgresql -e DJANGO_DB_DATABASE=none ${image.ref} \
+          python3 manage.py generate-jwt-keys | grep -E '^JWT_(PRIVATE|PUBLIC)_KEY=' > ${dir}/jwt-keys.tmp
+        sync ${dir}/jwt-keys.tmp
+        mv ${dir}/jwt-keys.tmp ${dir}/jwt-keys
+      fi
       # Reason: wger writes these and Caddy serves them; the 2 hands every new file to Caddy's group
       for folder in media static; do install -d -m 2750 -o wger -g caddy ${dir}/$folder; done
       printf '%s\n' "SITE_URL=https://wger.$DOMAIN" "CSRF_TRUSTED_ORIGINS=https://wger.$DOMAIN" "TIME_ZONE=$TZ" \
         "SECRET_KEY=$(cat ${dir}/secret-key)" > ${env}
+      cat ${dir}/jwt-keys >> ${env}
     '';
   };
   # Reason: a new wger has an admin whose password is in its docs, so that goes before the first page is served.
@@ -73,8 +81,8 @@ in
       ALLOW_REGISTRATION = "False";
       ALLOW_GUEST_USERS = "False";
       X_FORWARDED_PROTO_HEADER_SET = "True";
-      # Reason: behind Caddy everyone has one address, and ten wrong passwords from anybody would lock the owner out
-      AXES_IPWARE_PROXY_COUNT = "1";
+      # Reason: ten wrong passwords lock an address out, and without this everybody has Caddy's, the owner too. Caddy puts
+      # exactly one address here, so wger's own proxy count of 0 is right
       AXES_IPWARE_META_PRECEDENCE_ORDER = "HTTP_X_FORWARDED_FOR";
     };
   };

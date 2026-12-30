@@ -67,6 +67,8 @@ in
       umask 077
       # Reason: kept from the first try to the last, so every app ends up with the same one
       if [[ ! -s $changed/password ]]; then
+        # Reason: a sign-out that an older release began gave these their own passwords
+        rm -f $changed/{chat,documents,calendar,health}
         diceware -n 5 -d - --no-caps > $changed.password
         sync $changed.password
         mv $changed.password $changed/password
@@ -103,11 +105,11 @@ in
         mv -T $changed.failed ${request}
         exit 1
       fi
-      systemctl restart signup.service # it reads the new passwords at start
-      # Reason: the request goes last, because sign-up hands out nothing while it's there
       install -m 600 $changed/password $changed.password
       sync $changed.password
       mv $changed.password /var/lib/otium/password
+      systemctl restart signup.service # it reads the new passwords at start
+      # Reason: the request goes last, because sign-up hands out nothing while it's there
       # Reason: in one step, or a power cut halfway would have the next try change only some of the apps
       rm -rf $changed.done
       mv $changed $changed.done

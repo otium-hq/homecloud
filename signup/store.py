@@ -80,15 +80,15 @@ def sign_out_now(db_path: Path) -> None:
         db.execute("INSERT OR IGNORE INTO phones VALUES ('nobody', 'nothing', 1)")
 
 
-def sign_out_status(db_path: Path) -> str | None:
-    """What to tell a person while the old phone is being signed out; None when it's done."""
+def sign_out_status(db_path: Path, working: str) -> str | None:
+    """What to tell a person while a sign-out runs: working, or what still fails. None when it's done."""
     try:
         failed = sign_out_file(db_path).read_text()
     except FileNotFoundError:
         return None
     if failed:
         return f"Your old phone is still signed in to {failed}. We keep trying to sign it out."
-    return "Signing out your old phone. This can take a minute."
+    return working
 
 
 if __name__ == "__main__":

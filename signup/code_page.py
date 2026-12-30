@@ -49,7 +49,7 @@ def create_app(db_path: Path, domain: str) -> FastAPI:
         _check_host(request)
         with closing(connect(db_path)) as db:
             idle = "This signs out your current phone." if phone_signed_in(db) else "No phone is signed in."
-        return PAGE.format(status=escape(sign_out_status(db_path) or idle), code=code)
+        return PAGE.format(status=escape(sign_out_status(db_path, "Signing out your old phone. This can take a minute.") or idle), code=code)
 
     @app.get("/code")
     def for_setup(request: Request) -> dict[str, str | bool]:

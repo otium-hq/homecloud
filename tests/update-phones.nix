@@ -54,10 +54,11 @@ in
             "chat": f"-H 'Authorization: Bearer {phone['matrix_token']}' {MATRIX}/account/whoami",
             "documents": f"-H 'Authorization: Token {phone['paperless_token']}' {PAPERLESS}/tags/",
             "calendar": f"-u ada:{phone['radicale_password']} -X PROPFIND http://127.0.0.1:${toString cfg.radicale.port}/ada/",
+            "health": f"-H 'Authorization: Token {phone['wger_token']}' http://127.0.0.1:${toString cfg.wger.port}/api/v2/weightentry/",
         }
         return {app for app, what in tries.items() if home.execute(f"curl -sS --fail --max-time 20 -o /dev/null {what}")[0] == 0}
 
-    EVERYTHING = {"notifications", "chat", "documents", "calendar"}
+    EVERYTHING = {"notifications", "chat", "documents", "calendar", "health"}
 
     agents_answer()
     phone = phone_signs_up(TOKEN, "1")

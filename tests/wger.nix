@@ -39,6 +39,17 @@ in
         phone.succeed(f"{CURL} {form} {fields} -L -o /dev/null https://wger.example.org/en/user/login")
         return "sessionid" in phone.succeed("cat /tmp/jar")
 
+    def app_signs_in(secret: str, more: str = "") -> dict:
+        """Like wger's own phone app. {} when wger takes no more tries."""
+        body = json.dumps({"username": "ada", "password": secret})
+        reply = phone.succeed(f"{CURL} {more} -w '\n%{{http_code}}' --json '{body}' https://wger.example.org/allauth/app/v1/auth/login")
+        said, code = reply.rsplit("\n", 1)
+        return {} if code == "429" else json.loads(said)
+
+    def app_stays_in(app: dict) -> dict:
+        body = json.dumps({"refresh_token": app["meta"]["refresh_token"]})
+        return json.loads(phone.succeed(f"{CURL} --json '{body}' https://wger.example.org/allauth/app/v1/tokens/refresh"))
+
     def account(command: str, secret: str, zone: str = "America/Chicago") -> None:
         home.succeed(f"echo '{secret}' | TZ={zone} {ACCOUNT} {command}")
 
@@ -88,6 +99,19 @@ in
             assert "sessionid" not in phone.succeed("cat /tmp/jar")
         assert "detail" in call("GET", "weightentry/", "0" * 40)
 
+    with subtest("the owner signs in to wger's own phone app"):
+        app = app_signs_in(FIRST)
+        assert "access_token" in app["meta"], app
+        rows = json.loads(phone.succeed(f"{CURL} -H 'Authorization: Bearer {app['meta']['access_token']}' {API}/weightentry/"))
+        assert rows["count"] == 1, rows
+
+    with subtest("wrong passwords from somebody else don't lock the owner out"):
+        phone.succeed("ip address add 192.168.1.77/24 dev eth1")
+        for _ in range(11):
+            app_signs_in("wrong", "--interface 192.168.1.77")
+        assert app_signs_in(FIRST, "--interface 192.168.1.77") == {}
+        assert "access_token" in app_signs_in(FIRST).get("meta", {})
+
     with subtest("a new home without internet knows an apple, and says plainly that it doesn't know a barcode"):
         home.wait_until_succeeds("test -s /var/lib/wger/foods", timeout=900)
         found = call("GET", "ingredientinfo/?name__search=apple&limit=20", token)["results"]
@@ -104,10 +128,14 @@ in
         account("create ada 'Ada Lovelace'", "another one entirely")  # as every boot does
         assert app_token() == token
         assert call("GET", "weightentry/", token)["count"] == 1
+        assert "access_token" in app_stays_in(app)["data"]
 
     with subtest("a new password signs the lost phone out, and the new phone has the readings"):
         account("new-password ada", SECOND)
         assert "detail" in call("GET", "weightentry/", token)
+        refused = app_stays_in(app)
+        assert refused["status"] >= 400, refused
+        assert "access_token" not in app_signs_in(FIRST).get("meta", {})
         assert not signs_in("ada", FIRST)
         assert signs_in("ada", SECOND)
         assert call("GET", "weightentry/", app_token())["count"] == 1

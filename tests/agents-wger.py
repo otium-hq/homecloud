@@ -16,3 +16,11 @@ with part("Atlas sees what the cuff and the scale sent, and what he writes down 
     use("atlas", "wger__log_body_weight", weight=180)  # the home is in Chicago
     stored = home.succeed("runuser -u postgres -- psql wger -Atc \"select value::int, extra_data->>'unit' from measurements_measurement where extra_data->>'unit' in ('kg', 'lb') order by 1\"")
     assert stored.split() == ["82|kg", "180|lb"], stored
+
+with part("Atlas still reaches the readings after a lost phone was signed out"):
+    home.succeed("otium-phone sign-out")
+    owner = login("ada")
+    home.wait_for_unit("docker-wger-mcp.service")
+    use("atlas", "wger__log_body_weight", weight=181)
+    stored = home.succeed("runuser -u postgres -- psql wger -Atc \"select value::int from measurements_measurement where extra_data->>'unit' = 'lb'\"")
+    assert "181" in stored, stored

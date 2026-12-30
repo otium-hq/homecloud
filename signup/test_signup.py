@@ -18,10 +18,10 @@ NTFY = {"ntfy_url": "https://ntfy.example.org", "ntfy_password": "secret"}
 CHAT = {"chat_password": "secret"}
 
 
-def home(folder: Path, sign_ins: dict[str, dict[str, str]]) -> TestClient:
+def home(folder: Path, sign_ins: dict[str, dict[str, str]], passwords_differ: bool = False) -> TestClient:
     """Start sign-up on a home with these services; the same folder is the same home."""
     settings = folder / "settings.json"
-    settings.write_text(json.dumps({"token": TOKEN, "sign_ins": sign_ins}))
+    settings.write_text(json.dumps({"token": TOKEN, "sign_ins": sign_ins, "passwords_differ": passwords_differ}))
     return TestClient(create_app(settings, folder / "signup.db"))
 
 
@@ -139,6 +139,21 @@ def test_a_new_phone_gets_nothing_until_the_old_one_is_signed_out(tmp_path: Path
     assert "documents" in failing[1]["detail"]
     assert joined == (200, NTFY)
     assert enrol(client, TOKEN, PHONE)[0] == 409
+
+
+def test_a_home_with_different_passwords_makes_one_before_its_first_phone_gets_any(tmp_path: Path) -> None:
+    """Nobody is signed in, but the owner must end up with one password for everything."""
+    # Arrange
+    client = home(tmp_path, {"chat": CHAT}, passwords_differ=True)
+
+    # Act
+    waiting = enrol(client, TOKEN, PHONE)
+    sign_out_file(tmp_path / "signup.db").unlink()  # server/sign-out.nix is done
+    joined = enrol(home(tmp_path, {"chat": CHAT}), TOKEN, PHONE)
+
+    # Assert
+    assert waiting == (503, {"detail": "Getting your sign-ins ready. This can take a minute."})  # no word of an old phone
+    assert joined == (200, CHAT)
 
 
 def test_a_code_works_once_and_not_for_long(tmp_path: Path) -> None:
