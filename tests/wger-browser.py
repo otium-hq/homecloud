@@ -69,6 +69,8 @@ with sync_playwright() as playwright:
             context.storage_state(path=SESSION)
             page.goto(f"{HOME}/{language}/exercise/overview")
             page.locator("a[href*='/exercise/'][href*='/view']").first.click()
+            expect(page.get_by_text("scaled to 800 px").first).to_be_visible()  # the picture's title, beside its author
+            expect(page.get_by_role("link", name="CC").first).to_be_visible()
             look(page, "an-exercise")
             page.goto(f"{HOME}/{language}/nutrition/ingredient/overview/")
             said, food = {"en": ("beans, black", "Beans, Black"), "es": ("frijoles negros", "Frijoles negros cocidos")}[language]
