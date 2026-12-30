@@ -73,6 +73,8 @@ in
         faces = pictures()  # before Mercury's hello: Element keeps the picture a message was sent with
         home.succeed("systemctl restart agent-accounts.service")
         assert pictures() == faces
+        home.succeed("echo old > /tmp/old.png", f"{ACCOUNT} picture minerva /tmp/old.png", "systemctl restart agent-accounts.service")
+        assert pictures()["minerva"] != faces["minerva"]  # a later release's picture replaces the one that's there
 
     with part("Mercury speaks first, once, and only when the model works, also when model-router stops the answer"):
         home.wait_until_succeeds("docker logs openclaw 2>&1 | grep -F 'Model request failed'", timeout=300)
@@ -161,17 +163,7 @@ in
             answer = use("mercury", "web_fetch", url=url).lower()
             assert "block" in answer, answer
 
-    with part("a reminder comes at that time at home, also when the model names no time zone"):
-        plan = {"action": "plan", "names": ["bins"]}  # OpenClaw saves nothing without it, in the same turn
-        soon = home.succeed("TZ=America/Chicago date -d '+2 minutes' +%Y-%m-%dT%H:%M").strip()
-        job = {"name": "bins", "schedule": {"kind": "at", "at": soon}, "payload": {"kind": "agentTurn", "message": "put the bins out"}}
-        event = say(owner, chats["mercury"], f"call automations {json.dumps(plan)} call automations {json.dumps({'action': 'add', 'job': job})}")
-        hears(chats["mercury"], event, "bins")
-        event = say(owner, chats["mercury"], "thank you")
-        hears(chats["mercury"], event, "put the bins out")
-        time.sleep(10)
-        assert str(since(chats["mercury"], event)).count("put the bins out") == 1, since(chats["mercury"], event)
-
+    ${builtins.readFile ./agents-reminder.py}
     with part("every agent has the tools we picked, and no other"):
         everyone = {"apply_patch", "automations", "edit", "memory_get", "memory_search", "read", "session_status", "skills_read",
                     "web_fetch", "web_search", "write"}
