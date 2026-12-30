@@ -107,6 +107,28 @@ sequenceDiagram
 
 A web search goes to DuckDuckGo with the real words, names included, as if the owner had typed it.
 
+### Mercury's browser
+
+Mercury has a browser of its own, in OpenClaw's container. When a website wants a person, the owner opens `https://openclaw.DOMAIN/take-control` and takes over from their phone.
+
+```mermaid
+sequenceDiagram
+    participant owner
+    participant caddy
+    participant page as page (owner-pages)
+    participant door as door (root)
+    participant openclaw
+
+    owner ->> caddy: /take-control
+    caddy ->> page: no cookie yet? The home's password, once per phone
+    page ->> door: a socket that takes no input
+    door ->> openclaw: which tab did Mercury use last, and a token for one sign-in
+    door -->> page: both
+    page -->> owner: on to OpenClaw's own browser view, signed in with the token
+```
+
+Signing out a lost phone ends its sign-in here too, and any token nobody used. The websites Mercury is signed in to are in the backup, the browser's cache isn't.
+
 ### New phone
 
 ```mermaid
@@ -126,7 +148,7 @@ sequenceDiagram
     home_server -->> new_phone: each app's sign-in
 ```
 
-A lost phone can be signed out before there's a new one: the button on the same page, or `otium-phone sign-out` over SSH. `otium-phone new-code` prints a code without the page, for the tower.
+A lost phone can be signed out before there's a new one: the button on the same page, or `otium-phone sign-out` over SSH. `otium-phone new-code` prints a code without the page, for the tower. A new phone waits until every app has signed the old one out. One that runs but never answers keeps it waiting. An OpenClaw that's off doesn't, unless its database is broken: then it can't start, and the new phone waits until that's fixed.
 
 The home speaks the language of its newest phone, Spanish or English: the phone sends it as `Accept-Language` when it enrols, and the server's own chat messages and sign-up's answers use it. Before the first phone it's English. The pages beside the power button follow the browser that opens them. A phone goes by the status code alone, never by the words.
 
@@ -156,7 +178,7 @@ sequenceDiagram
 The recovery sheet is the env file restic runs on: where the backup is, its keys and its password. Without the sheet nobody can open the backup, us included; with it, anyone can, even with plain restic.
 
 - The same hourly check sends one chat message when less than 20 GB is free on the server's drive, also in a home without a backup. It warns again only after 30 GB was free.
-- Not in a backup: notifications of the last hours, Paperless's queue and search index (it makes the index again).
+- Not in a backup: notifications of the last hours, Paperless's queue and search index (it makes the index again), and what websites cache in Mercury's browser. Its logins are in it.
 - A restore marks the backup as the new server's. The old one, switched on again, stops backing up; it should still stay off, because both would answer to the home's address.
 - A restore onto an older release is refused. Onto a newer one, each app upgrades its data at its first start. That has a limit: Paperless 3 only takes data from 2.20.15 or later. Before a release raises such a limit, homes that skipped updates need a way through the version in between.
 - When part of a backup is damaged, a restore goes on without the files it can't read, and one chat message names them. The passwords, databases and sign-up's data must be whole; without them it stops, and the page says why and takes another sheet. The home then calls its backup damaged until the owner chooses a new place.
@@ -241,7 +263,7 @@ The home server is a Framework Desktop (Ryzen AI Max 300), and no VM can stand i
 | `server/` | one file per service, plus the disk image, first boot, phone sign-up and updates |
 | `server/backup-plugin/` | the OpenClaw plugin behind Vulcan's backup tool |
 | `server/start-page/` | the page at `https://<domain>`, in English and Spanish, with its fonts and icons |
-| `signup/` | phone sign-up's own code (Python, FastAPI) and its unit tests |
+| `signup/` | the code (Python, FastAPI) of phone sign-up and the owner's pages, and its unit tests |
 | `tests/` | a NixOS test per service, and one that boots the image |
 | `release/` | what we and the owner need to sign releases |
 | `router/` | one OpenWrt image per model, built with Image Builder, and the script that applies a home's values |
