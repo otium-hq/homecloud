@@ -67,9 +67,13 @@ def ask(agent: str, words: str, answer: str = "heard:") -> str:
 def use(agent: str, tool: str, **args: object) -> str:
     return ask(agent, f"call {tool} {json.dumps(args)}")
 
+def provider() -> str:
+    """All that the model got, a request per line."""
+    phone.copy_from_machine("/var/log/provider")  # Reason: the console loses a piece of something this long now and then
+    return (phone.out_dir / "provider").read_text()
+
 def requests() -> list[dict]:
-    whole = phone.succeed("cat /var/log/provider").rpartition("\n")[0]  # the last line may still be on its way
-    return [json.loads(line) for line in whole.splitlines()]
+    return [json.loads(line) for line in provider().rpartition("\n")[0].split("\n")]  # the last line may still be on its way
 
 def jobs() -> list[dict]:
     """What the home planned for the first days, by name."""

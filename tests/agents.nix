@@ -104,7 +104,7 @@ in
     with part("the model sees no real name or number, and the owner reads them as they are"):
         real = ask("mercury", "My neighbour Beatrice Kowalczyk is on +1 312 555 0147, call her Bea. Her letter is scan_lovelace_2027.pdf.", "neighbour")
         assert "Kowalczyk" in real and "312 555 0147" in real and "scan_lovelace_2027" in real, real
-        seen = phone.succeed("cat /var/log/provider")
+        seen = provider()
         assert not [word for word in ["kowalczyk", "555 0147", "lovelace"] if word in seen.lower()]  # Lovelace: the owner, in a file's name too
         assert "Henryk Wisniewski is a name in our own words." in seen
 
@@ -117,7 +117,7 @@ in
         time.sleep(20)
         say(eve, room, "words-from-eve")
         ask("mercury", "still there", "still there")
-        assert "words-from-eve" not in phone.succeed("cat /var/log/provider")
+        assert "words-from-eve" not in provider()
         senders = {m["sender"] for m in call(eve, "GET", f"rooms/{quote(room)}/messages?dir=b&limit=50")["chunk"] if m["type"] == "m.room.message"}
         assert senders == {"@eve:example.org"}, senders
 
@@ -165,7 +165,7 @@ in
         for path in ["/home/node/.openclaw/secrets.json", "../secrets.json"]:
             answer = use("vulcan", "read", path=path)
             assert token not in answer and "example.org" not in answer, answer
-        assert token not in phone.succeed("cat /var/log/provider")
+        assert token not in provider()
 
     with part("no agent can open the home's own pages"):
         for url in ["https://openclaw.example.org/readyz", "http://172.17.0.1:${toString cfg.modelRouter.port}/healthz", "http://${nodes.home.networking.primaryIPAddress}/"]:
