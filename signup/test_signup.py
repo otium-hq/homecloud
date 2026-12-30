@@ -131,12 +131,17 @@ def test_a_new_phone_gets_nothing_until_the_old_one_is_signed_out(tmp_path: Path
     waiting = enrol(client, code, OTHER_PHONE)
     request.write_text("documents")
     failing = enrol(client, code, OTHER_PHONE)
+    request.write_text("documents, health")
+    in_spanish = client.post(
+        "/enrol", json={"token": code, "phone_key": OTHER_PHONE}, headers={"accept-language": "es-MX,es;q=0.9"}
+    ).json()["detail"]
     request.unlink()  # server/sign-out.nix is done
     joined = enrol(client, code, OTHER_PHONE)
 
     # Assert
     assert (waiting[0], failing[0]) == (503, 503)
     assert "documents" in failing[1]["detail"]
+    assert "documentos, salud" in in_spanish
     assert joined == (200, NTFY)
     assert enrol(client, TOKEN, PHONE)[0] == 409
 
@@ -239,3 +244,27 @@ def test_an_emptied_database_does_not_look_like_a_signed_out_phone(tmp_path: Pat
 
         db.execute("INSERT INTO phones VALUES ('new phone', 'its code', 0)")
         assert not all_signed_out(db)
+
+
+def test_the_home_speaks_the_newest_phones_language(tmp_path: Path) -> None:
+    """Spanish or English, as the phone says; a phone that's refused changes nothing."""
+    # Arrange
+    client = home(tmp_path, {"ntfy": NTFY})
+    language = tmp_path / "language"
+
+    def ask(token: str, phone: str, speaks: str) -> tuple[int, str]:
+        reply = client.post("/enrol", json={"token": token, "phone_key": phone}, headers={"accept-language": speaks})
+        return reply.status_code, reply.json().get("detail", "")
+
+    # Act
+    joined = ask(TOKEN, PHONE, "es-US")
+    refused = ask("wrong" * 8, OTHER_PHONE, "en-US")
+
+    # Assert
+    assert joined == (200, "")
+    assert language.read_text() == "es"
+    assert refused == (403, "That code isn't right, or it's too old. Get a new one and try again.")
+    assert ask("wrong" * 8, OTHER_PHONE, "es-US")[1].startswith("Ese código no es correcto")
+    waiting = ask(new_code(tmp_path / "signup.db"), OTHER_PHONE, "fr-FR")
+    assert waiting == (503, "Getting your sign-ins ready. This can take a minute.")
+    assert language.read_text() == "en"

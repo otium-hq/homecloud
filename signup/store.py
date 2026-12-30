@@ -14,6 +14,13 @@ from contextlib import closing
 from pathlib import Path
 
 CODE_SECONDS = 600
+SPANISH_APPS = {
+    "notifications": "notificaciones",
+    "chat": "chat",
+    "documents": "documentos",
+    "calendar": "calendario",
+    "health": "salud",
+}
 
 
 def connect(db_path: Path) -> sqlite3.Connection:
@@ -80,12 +87,20 @@ def sign_out_now(db_path: Path) -> None:
         db.execute("INSERT OR IGNORE INTO phones VALUES ('nobody', 'nothing', 1)")
 
 
-def sign_out_status(db_path: Path, working: str) -> str | None:
+def language_file(db_path: Path) -> Path:
+    """What the owner's newest phone speaks, "en" or "es". The server's own messages read it too (server/matrix-account.sh)."""
+    return db_path.with_name("language")
+
+
+def sign_out_status(db_path: Path, working: str, spanish: bool = False) -> str | None:
     """What to tell a person while a sign-out runs: working, or what still fails. None when it's done."""
     try:
         failed = sign_out_file(db_path).read_text()
     except FileNotFoundError:
         return None
+    if failed and spanish:
+        apps = ", ".join(SPANISH_APPS.get(app, app) for app in failed.strip().split(", "))
+        return f"Tu teléfono anterior todavía tiene acceso a: {apps}. Seguimos intentando desconectarlo."
     if failed:
         return f"Your old phone is still signed in to {failed}. We keep trying to sign it out."
     return working
