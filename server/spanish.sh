@@ -4,8 +4,33 @@ spanish_day() { # a file, for the day it was last changed. Reason: 3/1 is anothe
   echo "$(date -r "$1" +%-d) de ${months[$(date -r "$1" +%-m) - 1]}"
 }
 
-in_spanish() { # a reason, or a list of apps
+in_spanish() { # a reason, an answer of otium-backup without its "yes:" or "no:", or a list of apps
   case $1 in
+    *". Last backed up: never") echo "$(in_spanish "${1%. Last backed up: never}"). Última copia: nunca" ;;
+    *". Last backed up: "*) echo "$(in_spanish "${1%. Last backed up: *}"). Última copia: ${1##*. Last backed up: }" ;;
+    "last backed up "*) echo "última copia: ${1#last backed up }" ;;
+    "nothing is backed up yet") echo "todavía no hay ninguna copia" ;;
+    "no backup is set up") echo "no hay ninguna copia configurada" ;;
+    "no backup is set up. If"*) echo "no hay ninguna copia configurada. Si este disco falla, se pierde todo." ;;
+    "it can write there and read it back. The first"*) echo "puede escribir ahí y volver a leerlo. La primera copia está en marcha." ;;
+    "it needs a key id and a secret, a line each") echo "necesita un ID de clave y una clave secreta, cada uno en su línea" ;;
+    "that isn't an address of a storage service") echo "esa no es la dirección de un servicio de almacenamiento" ;;
+    "that isn't a public address of a storage service") echo "esa no es la dirección pública de un servicio de almacenamiento" ;;
+    "that isn't a bucket's name") echo "ese no es el nombre de un bucket" ;;
+    "no agent has suggested a place in the last day") echo "ningún asistente ha propuesto un sitio en el último día" ;;
+    "nothing changed") echo "no ha cambiado nada" ;;
+    "proposed. The owner has a day to agree.") echo "propuesto. El dueño tiene un día para aceptarlo." ;;
+    "more than one drive is plugged in") echo "hay más de un disco conectado" ;;
+    "no backup drive is plugged in, or"*) echo "no hay ningún disco de copias conectado, o este servidor no puede leerlo" ;;
+    "first press the power button on the server") echo "pulsa primero el botón de encendido del servidor" ;;
+    *" has a character it can't have") echo "${1%% *} tiene un carácter que no puede tener" ;;
+    "the sheet needs RESTIC_REPOSITORY and RESTIC_PASSWORD") echo "a la hoja le falta RESTIC_REPOSITORY o RESTIC_PASSWORD" ;;
+    "this server already has a home") echo "este servidor ya tiene una casa" ;;
+    "the backup is from a newer release"*) echo "la copia es de una versión más nueva que la de este servidor; actualiza primero el servidor" ;;
+    "the home is coming back; it stopped"*) echo "tu casa se está recuperando; se interrumpió a medias y lo vuelve a intentar sola" ;;
+    "the home is coming back. This"*) echo "tu casa se está recuperando. Puede tardar horas." ;;
+    "the home is coming back; otium-backup"*) echo "tu casa se está recuperando. Puede tardar horas." ;;
+    "your home is back. Its apps are starting.") echo "tu casa ha vuelto. Sus aplicaciones están arrancando." ;;
     "it never ran") echo "la copia no se ha ejecutado" ;;
     "its drive wasn't plugged in") echo "su disco no estaba conectado" ;;
     "its drive was unplugged halfway") echo "su disco se desconectó a medias" ;;

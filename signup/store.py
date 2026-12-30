@@ -87,6 +87,11 @@ def sign_out_now(db_path: Path) -> None:
         db.execute("INSERT OR IGNORE INTO phones VALUES ('nobody', 'nothing', 1)")
 
 
+def speaks_spanish(accept_language: str) -> bool:
+    """What a phone's or browser's Accept-Language header puts first. Anything but Spanish is English."""
+    return accept_language.lower().startswith("es")
+
+
 def language_file(db_path: Path) -> Path:
     """What the owner's newest phone speaks, "en" or "es". The server's own messages read it too (server/matrix-account.sh)."""
     return db_path.with_name("language")

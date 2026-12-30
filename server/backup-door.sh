@@ -20,5 +20,6 @@ case $word in
     otium-backup use s3 "$endpoint" "$bucket" <<< "$keys"
     ;;
   restore) pressed; otium-backup restore <<< "$rest" ;;
+  spanish) in_spanish "$rest" ;; # an answer from here, for a page in Spanish
   *) echo "no: unknown request" ;;
 esac || true # it said why

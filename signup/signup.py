@@ -23,7 +23,16 @@ import uvicorn
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, StringConstraints
 
-from store import CODE_SECONDS, connect, hash_secret, language_file, phone_signed_in, sign_out_phones, sign_out_status
+from store import (
+    CODE_SECONDS,
+    connect,
+    hash_secret,
+    language_file,
+    phone_signed_in,
+    sign_out_phones,
+    sign_out_status,
+    speaks_spanish,
+)
 
 Secret = Annotated[str, StringConstraints(min_length=32, max_length=256)]
 
@@ -83,7 +92,7 @@ def create_app(settings_path: Path, db_path: Path) -> FastAPI:
 
     @app.post("/enrol")
     def enrol(request: EnrolRequest, accept_language: Annotated[str, Header()] = "en") -> dict[str, str]:
-        spanish = accept_language.lower().startswith("es")
+        spanish = speaks_spanish(accept_language)
 
         def say(text: str) -> str:
             return IN_SPANISH[text] if spanish else text

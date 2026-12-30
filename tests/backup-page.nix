@@ -89,6 +89,8 @@ in
         scanned = storage.succeed("rsvg-convert -b white --page-width 900 --page-height 900 /tmp/qr.svg -o /tmp/qr.png && zbarimg -q --raw /tmp/qr.png").strip()
         assert scanned == sheet, scanned
         home.wait_until_succeeds("otium-backup status", timeout=300)
+        spanish = unescape(storage.succeed(f"curl -sS --fail -H 'Accept-Language: es-US,es;q=0.9' {page.url}"))
+        assert "Última copia: 20" in spanish and "Hoja de recuperación" in spanish, spanish
         no_secrets(home)
 
     with subtest("its owner starts the restore while the old server is still deleting copies"):

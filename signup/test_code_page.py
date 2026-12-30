@@ -119,3 +119,17 @@ def test_only_the_page_itself_can_sign_the_phone_out(db_path: Path) -> None:
     assert (website, asked_by_website) == ([422, 403], False)
     assert "Signing out" in page.text
     assert sign_out_file(db_path).exists()
+
+
+def test_a_spanish_browser_gets_the_page_in_spanish(db_path: Path) -> None:
+    """The same code, in the language the person reads."""
+    # Arrange
+    client = TestClient(create_app(db_path, "example.org"), base_url=SERVER, headers={"accept-language": "es-ES,es;q=0.9"})
+
+    # Act
+    page = client.get("/").text
+
+    # Assert
+    assert "Configurar un teléfono nuevo" in page
+    assert "No hay ningún teléfono conectado." in page
+    assert client.get("/code").json()["code"] in page

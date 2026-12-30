@@ -5,7 +5,7 @@ let
   door = pkgs.writeShellApplication {
     name = "backup-door";
     runtimeInputs = [ config.systemd.package pkgs.coreutils ];
-    text = "PATH=$PATH:/run/current-system/sw/bin\n" + builtins.readFile ./backup-door.sh; # otium-backup
+    text = "PATH=$PATH:/run/current-system/sw/bin\n" + builtins.readFile ./spanish.sh + builtins.readFile ./backup-door.sh; # otium-backup
   };
 in
 {

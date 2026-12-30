@@ -1,6 +1,6 @@
 """The code for a new phone, shown on the home's own network for a few minutes after a press of the power button.
 
-GET / -> a page for a person. GET /code -> {"code", "domain", "signs_out_phone"} for setup, which reads it by itself.
+GET / -> a page for a person, in Spanish if their browser asks for it. GET /code -> {"code", "domain", "signs_out_phone"} for setup, which reads it by itself.
 Each start makes a new code and drops the last one. POST /sign-out?code= -> signs a lost phone out now.
 /backup -> backups and the recovery sheet; on a server with no home yet, bringing one back (backup_page.py).
 Runs as its own process, so nothing answers outside that window. The unit limits who can connect.
@@ -15,11 +15,11 @@ from pathlib import Path
 from typing import Annotated
 
 import uvicorn
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from backup_page import restore_routes, setup_routes
-from store import connect, new_code, phone_signed_in, sign_out_now, sign_out_status
+from store import connect, new_code, phone_signed_in, sign_out_now, sign_out_status, speaks_spanish
 
 NAME = "otium.local"
 PAGE = """<!doctype html><meta name="viewport" content="width=device-width"><title>New phone</title>
@@ -30,6 +30,14 @@ PAGE = """<!doctype html><meta name="viewport" content="width=device-width"><tit
 <p>It loses access to everything in your home. You can set up a new phone any time.</p>
 <form method="post" action="/sign-out?code={code}"><button>Sign it out now</button></form></details>
 <p><a href="/backup">Backup and recovery sheet</a></p>"""
+PAGE_SPANISH = """<!doctype html><meta name="viewport" content="width=device-width"><title>Teléfono nuevo</title>
+<h1>Configurar un teléfono nuevo</h1>
+<p><strong>{status}</strong></p>
+<details><summary>Mostrar el código</summary><p><code>{code}</code></p></details>
+<details><summary>He perdido mi teléfono</summary>
+<p>Dejará de tener acceso a todo lo de tu casa. Puedes configurar un teléfono nuevo cuando quieras.</p>
+<form method="post" action="/sign-out?code={code}"><button>Desconectarlo ahora</button></form></details>
+<p><a href="/backup">Copia de seguridad y hoja de recuperación</a></p>"""
 
 
 def _check_host(request: Request) -> None:
@@ -45,11 +53,19 @@ def create_app(db_path: Path, domain: str) -> FastAPI:
     app.include_router(setup_routes(code, _check_host))
 
     @app.get("/", response_class=HTMLResponse)
-    def page(request: Request) -> str:
+    def page(request: Request, accept_language: Annotated[str, Header()] = "en") -> str:
         _check_host(request)
+        spanish = speaks_spanish(accept_language)
         with closing(connect(db_path)) as db:
-            idle = "This signs out your current phone." if phone_signed_in(db) else "No phone is signed in."
-        return PAGE.format(status=escape(sign_out_status(db_path, "Signing out your old phone. This can take a minute.") or idle), code=code)
+            signed_in = phone_signed_in(db)
+        if spanish:
+            idle = "Esto desconecta tu teléfono actual." if signed_in else "No hay ningún teléfono conectado."
+            working = "Desconectando tu teléfono anterior. Puede tardar un minuto."
+        else:
+            idle = "This signs out your current phone." if signed_in else "No phone is signed in."
+            working = "Signing out your old phone. This can take a minute."
+        status = sign_out_status(db_path, working, spanish) or idle
+        return (PAGE_SPANISH if spanish else PAGE).format(status=escape(status), code=code)
 
     @app.get("/code")
     def for_setup(request: Request) -> dict[str, str | bool]:
@@ -81,4 +97,4 @@ if __name__ == "__main__":
     db_file, domain, port = sys.argv[1:]
     page_app = create_app(Path(db_file), domain) if domain else create_restore_app()
     # Reason: IPv4 only; over IPv6 a home device can have a public address, so "from the home" is hard to tell
-    uvicorn.run(page_app, host="0.0.0.0", port=int(port), access_log=False)  # noqa: S104
+    uvicorn.run(page_app, host="0.0.0.0", port=int(port), access_log=False)

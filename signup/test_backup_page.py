@@ -96,3 +96,18 @@ def test_the_printed_sheet_can_be_typed_back() -> None:
     # Assert
     assert "0123 4567 89" in typed
     assert new_server.asked == [("restore", *SHEET.splitlines())]
+
+
+def test_a_spanish_browser_gets_the_page_and_the_answer_in_spanish() -> None:
+    """The server words its answers once; the page asks it for the Spanish."""
+    # Arrange
+    root = Root("no: the storage service refused the key", "", "el servicio de almacenamiento rechazó la clave")
+    form = {"code": "the-code", "endpoint": "s3.example.com", "bucket": "home", "key_id": "id", "secret": "s"}
+
+    # Act
+    page = _client(root).post("/backup/use", data=form, headers={"accept-language": "es-US,es;q=0.9,en;q=0.8"})
+
+    # Assert
+    assert root.asked[-1] == ("spanish", "the storage service refused the key")
+    assert "El servicio de almacenamiento rechazó la clave" in page.text
+    assert "Hoja de recuperación" in page.text
