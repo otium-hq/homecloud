@@ -32,6 +32,7 @@ choose() { # fetch the file and set $next_release and $next; false if there's no
 
 boot_into() { # a system: what the next start uses
   nix-env -p $profile --set "$1"
+  nix-env -p $profile --delete-generations +2 # it and the one before; "done" makes room with that
   "$1/bin/switch-to-configuration" boot
 }
 
@@ -48,12 +49,18 @@ go_back() { # a system: restart into it; "begin" does the rest there
   sleep infinity # Reason: the front door waits for this command, and must stay closed
 }
 
+keep_copy() { # Reason: a broken app gives no new copy, so its last good one must not go with the update's
+  [[ -e /var/lib/otium-copy || ! -e $copied/var/lib/otium-copy ]] || mv $copied/var/lib/otium-copy /var/lib/
+}
+
 give_up() { # no update tonight, because of $why: the home goes on as it was
-  if [[ -e $trying ]]; then
-    back_to "$running"
-    rm $trying
-  fi
+  # Reason: first, because the boot menu can fail once more, and that must not keep the front door shut
   systemctl start --no-block caddy.service restic-backups-home.timer docker-openclaw.service
+  keep_copy
+  if [[ -e $trying ]]; then
+    back_to "$running" || echo "the boot menu couldn't be put back" >&2
+    rm $trying # Reason: otherwise no backup runs, and a later start could undo everything since tonight
+  fi
   echo "no update: $why" | tee -a $dir/blocked >&2 # a line for each night
   if [[ $(wc -l < $dir/blocked) -ge 7 && ! -e $dir/blocked-told ]]; then
     notice "blocked-$RELEASE" \
@@ -70,7 +77,7 @@ case $1 in
   download)
     choose || exit 0
     nix-store --realise "$next" --add-root $dir/next > /dev/null
-    [[ $(cat "$next/etc/otium-release") == "$next_release" ]] || { echo "release $next_release says it's another one" >&2; exit 1; }
+    [[ $(cat "$next/etc/otium-release") == "$next_release" ]] || { echo "release $next_release says it's another one" >&2; rm $dir/next; exit 1; }
     ;;
 
   install)
@@ -133,11 +140,13 @@ case $1 in
       echo front-door > $dir/waiting-for
       go_back "$old"
     fi
+    keep_copy
     rm $trying
     sync
     mapfile -t broken < <(printf '%s\n' "${apps[@]}" | grep -vxFf $dir/worked)
     rm -rf $copied $dir/restarted $dir/next $dir/worked $dir/blocked $dir/blocked-told
     report "$RELEASE" ok
+    nix-store --gc > /dev/null 2>&1 || true # Reason: releases pile up otherwise, until there's no room for another
 
     lost_phone
     # The new release may have repaired these
@@ -172,6 +181,7 @@ case $1 in
       touch $dir/tell
     fi
     back_to "$old"
+    keep_copy
     sync
     rm -f $trying $dir/restarted $dir/signed-out
     rm -rf $copied $dir/next $dir/worked

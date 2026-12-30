@@ -49,6 +49,10 @@ in
         home.succeed("systemctl start update-download.service")
         home.succeed("nix-store --check-validity ${nodes.second.system.build.toplevel}")
         assert release() == "1", release()
+        publish(7, "${nodes.second.system.build.toplevel}")
+        home.fail("systemctl start update-download.service", "test -e /var/lib/otium-update/next")  # it says it's 2
+        publish(2, "${nodes.second.system.build.toplevel}")
+        home.succeed("systemctl start update-download.service")
         home.succeed("systemctl show -P NextElapseUSecRealtime update-install.timer | grep -E ' 0[34]:.* C[SD]T'")  # night in Chicago
 
     with subtest("while the drive is too full nothing changes, and after seven nights the owner hears why, once"):
@@ -62,6 +66,15 @@ in
         assert "7 nights" in told[0] and "20 GB" in told[0], told
         home.wait_for_unit("caddy.service")
         home.succeed("rm /var/full", "sync")  # or the power cut brings it back
+
+    with subtest("when the boot menu can't be written, the home stays open and as it was"):
+        home.succeed("mount -o remount,ro /boot")
+        home.fail("systemctl reset-failed update-install.service; systemctl start update-install.service")
+        assert "couldn't be prepared" in home.succeed("tail -n 1 /var/lib/otium-update/blocked")
+        home.wait_for_unit("caddy.service")
+        home.succeed("test ! -e /var/lib/otium-update/trying", "test -s /var/lib/otium-copy/wger.dump", "mount -o remount,rw /boot")
+        old = home.succeed("echo old > /tmp/old && nix-store --add /tmp/old").strip()  # stands in for a release from long ago
+        home.succeed("sync")
 
     with subtest("at night it starts in the new release, with the owner's data"):
         install()
@@ -78,6 +91,9 @@ in
         home.wait_until_succeeds("grep -x 2 /etc/otium-release && test ! -e /var/lib/otium-update/trying", timeout=1200)
         assert "keep-me" in api("tags/")
         home.succeed("grep scan /var/lib/paperless/media/scan.pdf", "test ! -e /var/lib/otium-update/blocked")
+        home.succeed("test -s /var/lib/otium-copy/wger.dump")  # a broken app's last good copy would be in there too
+        home.wait_until_fails(f"nix-store --check-validity {old}", timeout=120)
+        home.succeed("nix-store --check-validity ${nodes.home.system.build.toplevel}")  # the one before stays
         home.wait_for_unit("caddy.service")
         platform.wait_until_succeeds("grep /result/2/ok /var/log/caddy/reports", timeout=60)
 
