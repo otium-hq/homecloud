@@ -142,6 +142,7 @@ def test_a_spanish_browser_gets_the_page_in_spanish(db_path: Path) -> None:
         ("none", "no internet", "no tiene internet"),
         ("private", "another router", "otro router"),
         ("shared", "shares your address", "comparte tu dirección"),
+        ("not-ours", "set up by another home", "Otra casa configuró"),
     ],
 )
 def test_the_page_says_what_is_wrong_with_the_internet(
