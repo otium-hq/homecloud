@@ -14,7 +14,7 @@
     in
     {
       # Every service, without disks, users or sshd: the tower imports this too
-      nixosModules.server.imports = [ { otium.workspaces = agents; } ./server/agents.nix ./server/backup-door.nix ./server/caddy.nix ./server/code-page.nix ./server/immich.nix ./server/ntfy.nix ./server/openclaw.nix ./server/owner-accounts.nix ./server/paperless.nix ./server/radicale.nix ./server/sign-out.nix ./server/signup.nix ./server/start-page.nix ./server/synapse.nix ./server/values.nix ./server/vault-extension.nix ./server/vaultwarden.nix ./server/wger-food.nix ./server/wger.nix ];
+      nixosModules.server.imports = [ { otium.workspaces = agents; } ./server/agents.nix ./server/backup-door.nix ./server/caddy.nix ./server/code-page.nix ./server/element.nix ./server/immich.nix ./server/ntfy.nix ./server/openclaw.nix ./server/owner-accounts.nix ./server/paperless.nix ./server/radicale.nix ./server/sign-out.nix ./server/signup.nix ./server/start-page.nix ./server/synapse.nix ./server/values.nix ./server/vault-extension.nix ./server/vaultwarden.nix ./server/wger-food.nix ./server/wger.nix ];
 
       # What a home gets: every service, on its own disk, with the wired port (whatever slot it sits in) as its network
       nixosModules.home = {
@@ -72,6 +72,7 @@
       } "cd ${./signup} && pytest -q -p no:cacheprovider && touch $out";
       checks.x86_64-linux.first-words = pkgs.runCommand "first-words" { nativeBuildInputs = [ pkgs.jq ]; } "cd ${self} && bash tests/first-words.sh ${agents} && touch $out";
       checks.x86_64-linux.home-time = pkgs.runCommand "home-time" { nativeBuildInputs = [ pkgs.nodejs ]; } "node --test ${./server/home-time-plugin}/*.test.js && touch $out";
+      checks.x86_64-linux.element = pkgs.testers.runNixOSTest ./tests/element.nix;
       checks.x86_64-linux.synapse = pkgs.testers.runNixOSTest ./tests/synapse.nix;
       checks.x86_64-linux.code-page = pkgs.testers.runNixOSTest ./tests/code-page.nix;
       checks.x86_64-linux.home = pkgs.testers.runNixOSTest (import ./tests/home-boot.nix self.nixosModules.home);
