@@ -44,13 +44,12 @@ let
   '';
 in
 {
-  imports = [ ./caddy.nix ./docker.nix ./values.nix ];
+  imports = [ ./caddy.nix ./docker.nix ./postgres.nix ./values.nix ];
 
   # Reason: Postgres knows wger by its user id. The image's own is 1000, which other containers have too
   users.users.wger = { isSystemUser = true; group = "wger"; inherit uid; };
   users.groups.wger = { };
   services.postgresql = {
-    enable = true;
     ensureDatabases = [ "wger" ];
     ensureUsers = [ { name = "wger"; ensureDBOwnership = true; } ];
   };

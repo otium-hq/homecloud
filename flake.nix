@@ -75,6 +75,7 @@
       checks.x86_64-linux.synapse = pkgs.testers.runNixOSTest ./tests/synapse.nix;
       checks.x86_64-linux.code-page = pkgs.testers.runNixOSTest ./tests/code-page.nix;
       checks.x86_64-linux.home = pkgs.testers.runNixOSTest (import ./tests/home-boot.nix self.nixosModules.home);
+      checks.x86_64-linux.postgres = pkgs.testers.runNixOSTest ./tests/postgres.nix;
       checks.x86_64-linux.paperless = pkgs.testers.runNixOSTest ./tests/paperless.nix;
       checks.x86_64-linux.wger = pkgs.testers.runNixOSTest ./tests/wger.nix;
       checks.x86_64-linux.immich = pkgs.testers.runNixOSTest ./tests/immich.nix;
