@@ -1,21 +1,26 @@
 # A backup drive that comes and goes: plugging it in backs up, pulling it out or cutting the power breaks nothing, and
 # the owner hears once when backups stop, when they work again, and when one is damaged. Also when the server's own drive
-# is nearly full.
+# is nearly full. A new server gets the home back from the drive, photos included.
 { pkgs, ... }:
 let
   cfg = import ../cfg.nix;
+  server = {
+    imports = [ ../server/backup.nix ../server/sign-out.nix ];
+    environment.systemPackages = [ pkgs.exfatprogs pkgs.restic ];
+    virtualisation = { memorySize = 6144; cores = 4; diskSize = 61440; qemu.options = [ "-device qemu-xhci" ]; };
+  };
 in
 {
   name = "backup-drive";
   nodes.home = {
-    imports = [ ../server/backup.nix ../server/sign-out.nix ];
+    imports = [ server ];
     systemd.tmpfiles.rules = [ "C /boot/otium-home.json 0600 - - - ${pkgs.callPackage ./home.nix { }}" ];
-    environment.systemPackages = [ pkgs.exfatprogs pkgs.restic ];
-    virtualisation = { memorySize = 6144; cores = 4; diskSize = 61440; qemu.options = [ "-device qemu-xhci" ]; };
   };
+  nodes.new = server;
 
   testScript = ''
     import json
+    import shutil
 
     MATRIX = "http://127.0.0.1:${toString cfg.synapse.port}/_matrix/client/v3"
     BACKUP = "restic-backups-home.service"
@@ -23,10 +28,10 @@ in
     with open(STICK, "wb") as image:
         image.truncate(4 << 30)
 
-    def plug_in() -> None:
-        home.send_monitor_command(f"drive_add 0 if=none,id=stick,format=raw,file={STICK}")
-        home.send_monitor_command("device_add usb-storage,id=stick,drive=stick")
-        home.wait_until_succeeds("test -b /dev/sda", timeout=30)
+    def plug_in(where=home, stick=STICK) -> None:
+        where.send_monitor_command(f"drive_add 0 if=none,id=stick,format=raw,file={stick}")
+        where.send_monitor_command("device_add usb-storage,id=stick,drive=stick")
+        where.wait_until_succeeds("test -b /dev/sda", timeout=30)
 
     def pull_out() -> None:
         home.send_monitor_command("device_del stick")
@@ -81,7 +86,7 @@ in
     with subtest("it backs up next to what's on the drive, and leaves it ready to unplug"):
         answer = home.succeed("otium-backup use drive 2>&1") # the page reads both, and "yes:" has to come first
         assert answer.startswith("yes:"), answer
-        print(home.succeed("otium-backup now", timeout=600))
+        assert "Photos: all backed up 20" in home.succeed("otium-backup now", timeout=600)
         home.fail("mountpoint /run/otium-drive")
         home.succeed("mount /dev/sda1 /mnt", "grep beach /mnt/photo.jpg", "test -d /mnt/otium-backup", "umount /mnt")
 
@@ -130,7 +135,10 @@ in
                      " restic -r /mnt/otium-backup check --read-data --limit-download 1")
         home.wait_until_succeeds("ls /mnt/otium-backup/locks | grep .", timeout=60)
         home.succeed("systemctl kill -s KILL slow", "sleep 1", "ls /mnt/otium-backup/locks | grep .", "umount -l /mnt")
+        home.succeed("echo beach > /var/lib/immich/data/upload/beach", "chown immich: /var/lib/immich/data/upload/beach")
         print(home.succeed("otium-backup now", timeout=600))
+        sheet = home.succeed("otium-backup sheet")
+        shutil.copy(STICK, home.state_dir / "whole.img")
 
     with subtest("damage is found before the day it's needed"):
         home.succeed("mount /dev/sda1 /mnt")
@@ -138,5 +146,18 @@ in
         home.succeed("umount /mnt", "rm /var/lib/otium-backup/read-back", "otium-backup now || true", timeout=600)
         home.succeed("mkdir -p /var/lib/signup", "echo es > /var/lib/signup/language")  # as after a Spanish phone's sign-up
         assert "está dañada" in notices()[-1] and len(notices()) == 6, notices()
+
+    with subtest("a new server gets the home back from the drive, then its photos, and only then uses the drive for backups"):
+        whole = home.state_dir / "whole.img"
+        home.crash()
+        new.start()
+        new.wait_for_unit("multi-user.target", timeout=600)
+        plug_in(new, whole)
+        new.succeed(f"cat > /tmp/sheet <<'E'\n{sheet}E", "otium-backup restore < /tmp/sheet")
+        new.wait_until_succeeds("test -e /var/lib/otium/home.json", timeout=900)
+        new.succeed("systemctl start restic-backups-home.service", "test ! -e /var/lib/otium-backup/last-good")
+        new.wait_until_succeeds("test -e /run/otium-immich-made", timeout=900)
+        new.succeed("grep beach /var/lib/immich/data/upload/beach")
+        assert "Photos: all backed up 20" in new.succeed("otium-backup now", timeout=600)
   '';
 }

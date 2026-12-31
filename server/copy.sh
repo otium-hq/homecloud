@@ -1,12 +1,12 @@
-# otium-copy [stop-agents]    copy everything a home would miss into /var/lib/otium-copy, while its apps run. For the backup
-#                             and the updater. Immich's, Paperless's, Synapse's and wger's files are only listed in copy.nix:
-#                             they're written once or replaced whole. Only Immich's thumbnails and video copies are rewritten in
-#                             place, when it makes them again, and it can. With stop-agents, agents that give no copy are stopped,
-#                             and stay off
+# otium-copy [for-update]    copy everything a home would miss into /var/lib/otium-copy, while its apps run. For the backup
+#                            and the updater. Immich's, Paperless's, Synapse's and wger's files are only listed in copy.nix:
+#                            they're written once or replaced whole. Only Immich's thumbnails and video copies are rewritten in
+#                            place, when it makes them again, and it can. For an update, agents that give no copy are stopped,
+#                            and stay off. And Immich's database is in it, which has a backup of its own (photo-backup.sh)
 # Exit 1: some app gave no copy. Its last good one stays, and /var/lib/otium-copy/failed names it.
 umask 077
 copy=/var/lib/otium-copy
-stop_agents=${1:-}
+for_update=${1:-}
 mkdir -p $copy
 printf "everything (it stopped halfway)" > $copy/failed # until the end says otherwise
 cd /
@@ -47,7 +47,10 @@ agents_stopped() {
     rm -rf $copy/openclaw && mv $new $copy/openclaw
 }
 
-agents_somehow() { agents || { [[ $stop_agents == stop-agents ]] && agents_stopped; }; }
+agents_somehow() { agents || { [[ $for_update == for-update ]] && agents_stopped; }; }
+
+# Reason: an old one that stayed in here would replace the photos' own at a restore
+photos() { if [[ $for_update == for-update ]]; then database immich; else rm -f "${copy:?}/immich.dump"; fi; }
 
 signup() {
   mkdir -p $copy/signup && rm -f $copy/signup/* &&
@@ -68,7 +71,7 @@ for _ in 1 2 3; do
   part chat database synapse --exclude-table-data=e2e_one_time_keys_json # Synapse's docs: never restore this one
   part documents database paperless
   part health database wger
-  part photos database immich
+  part photos photos
   part calendar calendar
   part agents agents_somehow
   part sign-up signup

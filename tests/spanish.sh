@@ -6,11 +6,28 @@ reasons=$(
   sed -n '/^why() {/,/^}/p' server/backup-why.sh | grep -oE 'echo "[^"$]+"' | cut -d'"' -f2
   grep -ohE '(no|echo) "[^"$]+"( >&2|$)' server/backup.sh server/backup-drive.sh | cut -d'"' -f2 | sed -E 's/^(yes|no): //' | grep -v '^Now \|^One of'
   grep -oE 'echo "[^"$]+" > \$dir/problem' server/backup.sh | cut -d'"' -f2
+  grep -oE '\|\| echo "[^"$]+"' server/backup-watch.sh | cut -d'"' -f2
 )
 [[ $(wc -l <<< "$reasons") -ge 15 ]] # or the scripts changed and this finds nothing
 while read -r reason; do
   [[ $(in_spanish "$reason") != "$reason" ]] || { echo "no Spanish for: $reason"; exit 1; }
 done <<< "$reasons"
+
+# What the status says about the photos, in every state they can be in
+. server/backup-why.sh
+dir=$(mktemp -d)
+percent=$dir/percent
+state() { # its files, and the Spanish for it
+  echo "it never ran" | tee "${@/#/$dir/}" > /dev/null
+  [[ $(in_spanish "x$(photos)") == "x. Fotos: "*"$said"* ]] || { echo "no Spanish for: $(photos)"; exit 1; }
+  rm "${dir:?}"/*
+}
+said="todavía se están recuperando" state photos-coming
+said="recuperando, pero la copia no se ha ejecutado" state photos-coming photos-problem
+said="% copiado; guarda los originales" state photos-behind percent
+said="0 % copiado; guarda los originales" state photos-behind
+said="la copia no se ha ejecutado. Última copia: nunca" state photos-problem
+said="todas copiadas: 20" state photos-good
 
 # A sign-out that fails names its apps: in the chat from server/spanish.sh, on sign-up's pages from signup/store.py
 apps=$(grep -oE 'sign_out (\\"[^"]+\\"|[a-z]+) [a-z]+_' server/sign-out.nix | sed -E 's/^sign_out (.*) [a-z]+_$/\1/; s/\\"//g')

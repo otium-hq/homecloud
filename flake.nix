@@ -41,6 +41,7 @@
       checks.x86_64-linux.update = pkgs.testers.runNixOSTest ./tests/update.nix;
       checks.x86_64-linux.update-broken = pkgs.testers.runNixOSTest ./tests/update-broken.nix;
       checks.x86_64-linux.update-lost-phone = pkgs.testers.runNixOSTest ./tests/update-lost-phone.nix;
+      checks.x86_64-linux.photo-words = pkgs.runCommand "photo-words" { nativeBuildInputs = [ pkgs.jq ]; } "cd ${./.}\nbash tests/photo-words.sh\ntouch $out";
       checks.x86_64-linux.spanish = pkgs.runCommand "spanish" { } "cd ${./.}\nbash tests/spanish.sh\ntouch $out";
       checks.x86_64-linux.update-choice = pkgs.runCommand "update-choice"
         {
@@ -61,6 +62,7 @@
       checks.x86_64-linux.paperless = pkgs.testers.runNixOSTest ./tests/paperless.nix;
       checks.x86_64-linux.wger = pkgs.testers.runNixOSTest ./tests/wger.nix;
       checks.x86_64-linux.immich = pkgs.testers.runNixOSTest ./tests/immich.nix;
+      checks.x86_64-linux.photo-backup = pkgs.testers.runNixOSTest ./tests/photo-backup.nix;
       checks.x86_64-linux.radicale = pkgs.testers.runNixOSTest ./tests/radicale.nix;
       checks.x86_64-linux.sign-out = pkgs.testers.runNixOSTest ./tests/sign-out.nix;
       checks.x86_64-linux.image = pkgs.testers.runNixOSTest ./tests/image.nix;

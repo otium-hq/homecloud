@@ -6,6 +6,11 @@ spanish_day() { # a file, for the day it was last changed. Reason: 3/1 is anothe
 
 in_spanish() { # a reason, an answer of otium-backup without its "yes:" or "no:", or a list of apps
   case $1 in
+    *". Photos: "*) echo "$(in_spanish "${1%%. Photos: *}"). Fotos: $(in_spanish "${1#*. Photos: }")" ;;
+    "still coming back, but "*) echo "todavía se están recuperando, pero $(in_spanish "${1#*, but }")" ;;
+    "still coming back") echo "todavía se están recuperando" ;;
+    *"% copied so far"*) echo "${1%%%*} % copiado; guarda los originales hasta que estén todas" ;;
+    "all backed up "*) echo "todas copiadas: ${1#all backed up }" ;;
     *". Last backed up: never") echo "$(in_spanish "${1%. Last backed up: never}"). Última copia: nunca" ;;
     *". Last backed up: "*) echo "$(in_spanish "${1%. Last backed up: *}"). Última copia: ${1##*. Last backed up: }" ;;
     "last backed up "*) echo "última copia: ${1#last backed up }" ;;
@@ -32,6 +37,7 @@ in_spanish() { # a reason, an answer of otium-backup without its "yes:" or "no:"
     "the home is coming back. This"*) echo "tu casa se está recuperando. Puede tardar horas." ;;
     "the home is coming back; otium-backup"*) echo "tu casa se está recuperando. Puede tardar horas." ;;
     "your home is back. Its apps are starting.") echo "tu casa ha vuelto. Sus aplicaciones están arrancando." ;;
+    "it doesn't get any further") echo "no avanza" ;;
     "it never ran") echo "la copia no se ha ejecutado" ;;
     "its drive wasn't plugged in") echo "su disco no estaba conectado" ;;
     "its drive was unplugged halfway") echo "su disco se desconectó a medias" ;;

@@ -45,7 +45,7 @@ let
       STORE = "${../signup}/store.py";
       TRUSTED = trusted;
     };
-    text = "PATHS=${bash copy.paths}\n" + builtins.readFile ./spanish.sh + builtins.readFile ./update-tell.sh + builtins.readFile ./update.sh;
+    text = "PATHS=${bash (copy.paths ++ copy.photos)}\n" + builtins.readFile ./spanish.sh + builtins.readFile ./update-tell.sh + builtins.readFile ./update.sh;
   };
   run = word: { Type = "oneshot"; ExecStart = "${lib.getExe update} ${word}"; };
   asHome = { EnvironmentFile = "/run/otium/home.env"; }; # for the chat's check, and messages to the owner
@@ -89,6 +89,7 @@ in
       update-install = {
         description = "Restart into the next release";
         startAt = "*-*-* 03:00:00";
+        unitConfig.ConditionPathExists = "!/var/lib/otium-backup/photos-coming"; # Immich is still off then (restore-photos.sh)
         serviceConfig = run "install" // asHome;
       };
 

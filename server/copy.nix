@@ -13,7 +13,8 @@ writeShellApplication {
   text = builtins.readFile ./copy.sh;
   passthru = {
     inherit VERSIONS;
-    paths = [ "/var/lib/otium-copy" "/var/lib/immich" "/var/lib/paperless" "/var/lib/synapse" "/var/lib/wger" ];
+    paths = [ "/var/lib/otium-copy" "/var/lib/paperless" "/var/lib/synapse" "/var/lib/wger" ];
+    photos = [ "/var/lib/immich" ]; # only for the updater; their backup is photo-backup.sh
     # Paperless makes its search index again when it's missing, and wger its static files; the rest are caches of other servers' files.
     # Service Worker is where websites in Mercury's browser keep theirs; logins are elsewhere
     exclude = [ "/var/lib/otium-copy/openclaw/state/browser/*/user-data/*/Service Worker" "/var/lib/paperless/data/index" "/var/lib/paperless/data/log" "/var/lib/synapse/data/media_store/url_cache*" "/var/lib/wger/static" "/var/lib/otium-copy/*.tmp" ];

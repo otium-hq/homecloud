@@ -105,7 +105,7 @@ case $1 in
     # one that hangs can be cut off, because it repeats with the same passwords
     exec 9> /run/otium-sign-out.lock
     flock --timeout 300 9 || { systemctl stop sign-out.service; flock --timeout 60 9; }
-    otium-copy stop-agents || { why="it couldn't copy: $(cat /var/lib/otium-copy/failed)"; exit 1; }
+    otium-copy for-update || { why="it couldn't copy: $(cat /var/lib/otium-copy/failed)"; exit 1; }
     rm -rf $copied
     mkdir -p $copied/var/lib
     # Reason: links, so scans and photos take no time and no space. These files are only ever replaced, never changed, but for

@@ -8,6 +8,23 @@ command=$1 login=$2 name=${3:-}
 saved=/var/lib/otium/immich
 mkdir -p $saved
 
+change_password() { # to the one in $login.new
+  new=$saved/$login.new token=
+  # Reason: the old password signs in, or the new one when a crash came after Immich took it
+  for known in "$saved/$login" "$new"; do
+    if token=$(jq -Rn --arg email "$login@$DOMAIN" '{email: $email, password: input}' < "$known" |
+      curl -sS --fail --json @- "$IMMICH/auth/login" | jq -er .accessToken); then break; fi
+  done
+  [[ -n $token ]]
+  # Reason: printf is the shell's own, so the token is in no process's arguments
+  bearer() { printf 'Authorization: Bearer %s' "$token"; }
+  # Reason: a new password alone leaves the lost phone signed in
+  cat "$known" "$new" | jq -Rn '{password: input, newPassword: input, invalidateSessions: true}' |
+    curl -sS --fail -o /dev/null -H @<(bearer) --json @- "$IMMICH/auth/change-password"
+  curl -sS --fail -o /dev/null -H @<(bearer) -X POST "$IMMICH/auth/logout"
+  mv "$new" "$saved/$login"
+}
+
 case $command in
   create)
     password=$(cat)
@@ -22,26 +39,15 @@ case $command in
       sync "$saved/$login.tmp"
       mv "$saved/$login.tmp" "$saved/$login"
     fi
+    # Reason: a restore can bring back a database that knows an older password than the home's (restore-photos.sh)
+    [[ ! -e $saved/$login.new ]] || change_password
     # Caddy lets visitors through to Immich from now on (immich.nix). Reason: only once the running Immich says it has its
     # admin; it's in /run, so after a restart nothing says so until the running one does again
     [[ $(curl -sS --fail "$IMMICH/server/config" | jq .isInitialized) == true ]]
     install -m 644 /dev/null "$MADE" # Reason: Caddy runs as its own user, and takes a file it can't read for no file
     ;;
   new-password)
-    new=$saved/$login.new token=
-    # Reason: the old password signs in, or the new one when a crash came after Immich took it
-    for known in "$saved/$login" "$new"; do
-      if token=$(jq -Rn --arg email "$login@$DOMAIN" '{email: $email, password: input}' < "$known" |
-        curl -sS --fail --json @- "$IMMICH/auth/login" | jq -er .accessToken); then break; fi
-    done
-    [[ -n $token ]]
-    # Reason: printf is the shell's own, so the token is in no process's arguments
-    bearer() { printf 'Authorization: Bearer %s' "$token"; }
-    # Reason: a new password alone leaves the lost phone signed in
-    cat "$known" "$new" | jq -Rn '{password: input, newPassword: input, invalidateSessions: true}' |
-      curl -sS --fail -o /dev/null -H @<(bearer) --json @- "$IMMICH/auth/change-password"
-    curl -sS --fail -o /dev/null -H @<(bearer) -X POST "$IMMICH/auth/logout"
-    mv "$new" "$saved/$login"
+    change_password
     ;;
   *) echo "unknown command: $command" >&2; exit 2 ;;
 esac

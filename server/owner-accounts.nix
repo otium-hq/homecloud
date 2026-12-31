@@ -49,7 +49,9 @@ in
       { ready ${toString cfg.paperless.port}/accounts/login/ && timeout 120 otium-paperless-account create "$login" "$name"; } || failed=1
       { ready ${toString cfg.radicale.port}/.web/ && timeout 120 otium-radicale-account create "$login"; } || failed=1
       { ready ${toString cfg.wger.port}/api/v2/version/ && timeout 120 otium-wger-account create "$login" "$name" < password; } || failed=1
-      { ready ${toString cfg.immich.port}/api/server/ping && timeout 120 otium-immich-account create "$login" "$name" < password; } || failed=1
+      # Off while its photos are still coming back (restore-photos.sh, which starts this again)
+      [[ -e /var/lib/otium-backup/photos-coming ]] ||
+        { ready ${toString cfg.immich.port}/api/server/ping && timeout 120 otium-immich-account create "$login" "$name" < password; } || failed=1
       # Reason: sign-up reads these only when it starts, and an app that was slow to answer comes late
       [[ $(sign_ins) == "$before" ]] || systemctl try-restart --no-block signup.service || true
       exit $failed

@@ -168,20 +168,25 @@ sequenceDiagram
     loop every hour, and when the drive is plugged in
         home_server ->> home_server: otium-copy: databases, calendars and agents, while every app runs
         home_server ->> storage: restic sends what changed, encrypted, keeps 24 hours, 30 days, 52 weeks
+        home_server ->> storage: then the photos, into the folder photos there. With many new ones this goes on for days, beside the hourly backups
     end
     home_server ->> owner: one chat message if it stops (3 days, 30 for a drive), one when it works again
 
     Note over owner,storage: the drive dies
     owner ->> home_server: a new server with no home yet, the same button and page, and the sheet
-    storage ->> home_server: everything, otium-home.json included
+    storage ->> home_server: everything but the photos, otium-home.json included
     home_server ->> home_server: put it in place, start every app, each upgrades its own data
+    storage ->> home_server: the photos, while the home is in use. Immich opens when they're all in
 ```
 
 The recovery sheet is the env file restic runs on: where the backup is, its keys and its password. Without the sheet nobody can open the backup, us included; with it, anyone can, even with plain restic.
 
 - The same hourly check sends one chat message when less than 20 GB is free on the server's drive, also in a home without a backup. It warns again only after 30 GB was free.
 - Not in a backup: notifications of the last hours, Paperless's queue and search index (it makes the index again), and what websites cache in Mercury's browser. Its logins are in it.
-- Immich's photos and videos are in it.
+- The photos have a backup of their own, in the same place and opened by the same sheet: restic can't delete old copies while something uploads, so in one backup the rest of the home would wait for them. Each of their copies has Immich's files, its database and its password from the same moment (`server/photo-backup.sh`). On a USB drive the two go one after the other.
+- The owner hears to keep the originals when an upload takes over an hour, and when all photos are in. After 3 days in which it gets no further (30 for a drive), they hear why.
+- After a restore, Immich's app would skip photos it remembers sending, also those the backup didn't have. So Immich has every phone start over with its list. A phone signed out since the photos' last copy stays out: Immich takes the home's newer password before it opens. A phone that signed in since then has to sign in again (`server/restore-photos.sh`).
+- Until its photos are back, a home doesn't update itself, and one that comes back from a drive makes no new backup. The owner hears to leave the drive plugged in, and why, when nothing more has arrived for a day.
 - A restore marks the backup as the new server's. The old one, switched on again, stops backing up; it should still stay off, because both would answer to the home's address.
 - A restore onto an older release is refused. Onto a newer one, each app upgrades its data at its first start. That has a limit: Paperless 3 only takes data from 2.20.15 or later. Before a release raises such a limit, homes that skipped updates need a way through the version in between.
 - When part of a backup is damaged, a restore goes on without the files it can't read, and one chat message names them. The passwords, databases and sign-up's data must be whole; without them it stops, and the page says why and takes another sheet. The home then calls its backup damaged until the owner chooses a new place.

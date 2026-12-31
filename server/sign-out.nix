@@ -117,6 +117,12 @@ in
         for id in $ids; do timeout 60 docker exec openclaw node dist/index.js devices remove "$id" || return; done
       }
 
+      # Reason: a new phone can't wait for days of photos. Until they're back Immich is off, and takes this password before it opens
+      new_photos_password() {
+        install -m 600 $changed/password "/var/lib/otium/immich/$login.new"
+        [[ -e /var/lib/otium-backup/photos-coming ]] || new_password immich
+      }
+
       # Reason: one broken app must not leave the lost phone in the others
       ${lib.optionalString (config.systemd.services ? owner-pages) "sign_out \"Mercury's browser\" forget_browsers"}
       sign_out notifications new_ntfy_password
@@ -124,7 +130,7 @@ in
       sign_out documents new_password paperless
       sign_out calendar new_password radicale
       sign_out health new_health_password
-      sign_out photos new_password immich
+      sign_out photos new_photos_password
 
       if [[ -n $failed ]]; then
         # Reason: made where only root can write; in sign-up's folder this name could be a link to somewhere else

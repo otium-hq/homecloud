@@ -1,4 +1,5 @@
 # The home's backup, every hour, to where its owner chose; and its way back onto a new server. `otium-backup` sets it up.
+# The photos go after it, into a backup of their own, and come back after it.
 { config, lib, pkgs, ... }:
 let
   dir = "/var/lib/otium-backup";
@@ -19,12 +20,27 @@ let
   restore = pkgs.writeShellApplication {
     name = "otium-restore";
     runtimeInputs = [ config.systemd.package pkgs.coreutils pkgs.gnugrep pkgs.gnused putBack restic ];
-    text = builtins.readFile ./restore.sh;
+    text = builtins.readFile ./restore-files.sh + builtins.readFile ./restore.sh;
+  };
+  keep = [ "--group-by host" "--keep-hourly 24" "--keep-daily 30" "--keep-weekly 52" ];
+  photos = pkgs.writeShellApplication {
+    name = "otium-photo-backup";
+    runtimeInputs = [ config.services.postgresql.package pkgs.coreutils pkgs.findutils pkgs.gnugrep pkgs.gnused pkgs.jq pkgs.util-linux restic ];
+    text = "KEEP=(${toString keep})\n" + builtins.readFile ./backup-why.sh + builtins.readFile ./photo-backup.sh;
+  };
+  restorePhotos = pkgs.writeShellApplication {
+    name = "otium-restore-photos";
+    runtimeInputs = [ config.services.postgresql.package config.systemd.package pkgs.coreutils pkgs.diffutils pkgs.gnugrep pkgs.gnused pkgs.jq pkgs.util-linux putBack restic ];
+    text = builtins.readFile ./backup-why.sh + builtins.readFile ./restore-files.sh + builtins.readFile ./restore-photos.sh;
   };
   # Reason: a unit has its own view of the mounts, and what one of its commands mounts there, the next doesn't see. So
   # these two act on the server's own
   onServer = "${pkgs.util-linux}/bin/nsenter --target 1 --mount ${lib.getExe drive}";
-  attachDrive = pkgs.writeShellScript "attach-backup-drive" "! ${pkgs.gnugrep}/bin/grep -q ^RESTIC_REPOSITORY=/run/otium-drive $1 || ${onServer} attach";
+  toDrive = "${pkgs.gnugrep}/bin/grep -q ^RESTIC_REPOSITORY=/run/otium-drive"; # a sheet
+  attachDrive = pkgs.writeShellScript "attach-backup-drive" "! ${toDrive} $1 || ${onServer} attach";
+  attachPhotosDrive = pkgs.writeShellScript "attach-photos-drive" ''
+    why=$(${attachDrive} ${dir}/photos-coming 2>&1) || { echo "$why" > ${dir}/photos-problem; exit 1; }
+  '';
 in
 {
   imports = [ ./owner-accounts.nix ./openclaw.nix ./signup.nix ];
@@ -38,16 +54,33 @@ in
     backupPrepareCommand = "${lib.getExe command} mine || exit 1\n${lib.getExe copy} || true\n${lib.getExe restic} unlock";
     inherit (copy) paths exclude;
     timerConfig = { OnCalendar = "hourly"; RandomizedDelaySec = "10m"; Persistent = true; };
-    pruneOpts = [ "--group-by host" "--keep-hourly 24" "--keep-daily 30" "--keep-weekly 52" ];
+    pruneOpts = keep;
     createWrapper = false;
   };
   systemd.services.restic-backups-home = {
     # Reason: while a new release is on trial, the updater needs the last copy as it is
-    unitConfig.ConditionPathExists = [ "${dir}/sheet" "!/var/lib/otium-update/trying" ];
+    unitConfig.ConditionPathExists = [ "${dir}/sheet" "!/var/lib/otium-update/trying" "!${dir}/drive-busy" ];
+    onSuccess = [ "photo-backup.service" ]; # while that's still at it, this changes nothing
     serviceConfig = {
       ExecCondition = "${attachDrive} ${dir}/sheet"; # no drive, no backup, and that's no failure
-      ExecStartPost = "${lib.getExe command} worked";
+      ExecStartPost = [
+        "${lib.getExe command} worked"
+        # Reason: a drive is fast, and can only be let go once both are done. -: the rest of the home is backed up either way
+        "-${pkgs.writeShellScript "photos-to-drive" "! ${toDrive} ${dir}/sheet || exec ${lib.getExe photos}"}"
+      ];
       ExecStopPost = [ "${lib.getExe command} ended" "${onServer} detach" ];
+    };
+  };
+  systemd.services.photo-backup = {
+    description = "Back up the photos";
+    unitConfig.ConditionPathExists = [ "${dir}/sheet" "!/var/lib/otium-update/trying" "!${dir}/photos-coming" ];
+    environment.RESTIC_CACHE_DIR = "/var/cache/restic-backups-home";
+    serviceConfig = {
+      Type = "oneshot";
+      EnvironmentFile = "${dir}/sheet";
+      ExecCondition = pkgs.writeShellScript "photos-not-to-drive" "! ${toDrive} ${dir}/sheet";
+      ExecStart = lib.getExe photos;
+      CacheDirectory = "restic-backups-home";
     };
   };
   # Reason: a power cut can leave this one file empty, and then restic refuses to start, for good. It makes a new one
@@ -60,9 +93,14 @@ in
   '';
 
   systemd.services.backup-drive-gone = {
-    description = "Stop a backup whose drive was pulled out";
+    description = "Stop what uses a drive that was pulled out";
     serviceConfig.Type = "oneshot";
-    script = "if ${lib.getExe drive} gone; then systemctl stop --no-block restic-backups-home.service; fi";
+    script = ''
+      if ${lib.getExe drive} gone; then
+        systemctl stop --no-block restic-backups-home.service
+        systemctl try-restart --no-block restore-photos.service # it tries until the drive is back
+      fi
+    '';
   };
 
   systemd.services.backup-watch = {
@@ -97,4 +135,24 @@ in
       RestartSec = 30;
     };
   };
+  systemd.services.restore-photos = {
+    description = "Bring the photos back from their backup";
+    wantedBy = [ "multi-user.target" ];
+    unitConfig.ConditionPathExists = "${dir}/photos-coming";
+    wants = [ "network-online.target" ];
+    requires = [ "home-values.service" "postgresql.target" ];
+    after = [ "home-values.service" "network-online.target" "owner-accounts.service" "postgresql.target" ]; # the rest of the home first
+    environment.RESTIC_CACHE_DIR = "/var/cache/otium-restore";
+    serviceConfig = {
+      Type = "exec"; # Reason: with oneshot, the server would count as still starting for days
+      EnvironmentFile = "-${dir}/photos-coming"; # -: gone when it's done, like above
+      ExecStartPre = attachPhotosDrive;
+      ExecStart = lib.getExe restorePhotos;
+      ExecStopPost = "${onServer} detach";
+      CacheDirectory = "otium-restore";
+      Restart = "on-failure";
+      RestartSec = 30;
+    };
+  };
+  systemd.services.docker-immich.unitConfig.ConditionPathExists = "!${dir}/photos-coming"; # Reason: it would start empty
 }

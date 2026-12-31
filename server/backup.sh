@@ -68,9 +68,11 @@ use() { # new for a drive that may hold no backup yet, then the sheet's lines wi
   sync $sheet.new
   # Reason: a backup that still runs to the old place would end as a good one of the new place, which is empty.
   # --no-warn, because the page shows whatever comes before the "yes:"
-  systemctl stop --no-warn restic-backups-home.service
+  systemctl stop --no-warn restic-backups-home.service photo-backup.service
   mv $sheet.new $sheet
-  rm -f $dir/{last-good,problem,warned,damaged,damage-told,read-back,proposal}
+  rm -f "${dir:?}"/{last-good,problem,warned,damaged,damage-told,read-back,proposal,photos-{good,problem,warned,most,read-back}}
+  # Reason: an owner who keeps the originals waits to hear that all photos are there, and at the new place none are yet
+  if [[ -e $dir/photos-told ]]; then touch $dir/photos-behind; else rm -f $dir/photos-behind; fi
   systemctl start --no-block restic-backups-home.service
   echo "yes: it can write there and read it back. The first backup is running."
 }
@@ -125,8 +127,8 @@ case "${1:-} ${2:-}" in
     # Reason: a backup that works doesn't repair what's damaged there. Only a new place does
     [[ ! -e $dir/damaged ]] || problem=${problem:-part of the backup is damaged}
     [[ -z $problem ]] || no "$problem. Last backed up: $(date -r $dir/last-good '+%F %H:%M' 2>/dev/null || echo never)"
-    [[ -e $dir/last-good ]] || no "nothing is backed up yet"
-    echo "yes: last backed up $(date -r $dir/last-good '+%F %H:%M')"
+    [[ -e $dir/last-good ]] || no "nothing is backed up yet$(photos)"
+    echo "yes: last backed up $(date -r $dir/last-good '+%F %H:%M')$(photos)"
     ;;
   "sheet ")
     [[ -e $sheet ]] || no "no backup is set up"

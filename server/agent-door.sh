@@ -7,7 +7,8 @@ asked=/run/agent-door-asked
 
 # Reason: restic's own words can hold an address or worse, and an agent has no use for them
 status() {
-  answer=$(otium-backup status 2>&1 | sed 's/restic says:.*\. Last backed up/something unexpected went wrong; the server itself can tell the owner what. Last backed up/')
+  local hidden='something unexpected went wrong; the server itself can tell the owner what'
+  answer=$(otium-backup status 2>&1 | sed "s/restic says:.*\. Last backed up/$hidden. Last backed up/; s/restic says:.*/$hidden/")
   echo "$answer"
   [[ $answer != *"no backup is set up"* ]] || echo "$SETUP"
 }

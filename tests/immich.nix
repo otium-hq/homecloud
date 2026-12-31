@@ -114,13 +114,20 @@ in
     with subtest("a new server and the recovery sheet bring both back as they were"):
         home.succeed("printf 'key-id\nkey-secret\n' | otium-backup use s3 http://storage:9001 homes")
         home.succeed("otium-backup now", timeout=900)
+        home.wait_until_succeeds("otium-backup status | grep 'Photos: all backed up 20'", timeout=600)
         sheet = home.succeed("otium-backup sheet")
         home.crash()
         new.start()
         new.wait_for_unit("multi-user.target", timeout=600)
         new.succeed(f"cat > /tmp/sheet <<'E'\n{sheet}E", "otium-backup restore < /tmp/sheet")
         new.wait_until_succeeds("test -e /var/lib/otium/home.json", timeout=900)
+        storage.succeed("tc qdisc add dev eth1 root tbf rate 1mbit burst 64kbit latency 400ms")
         new.wait_for_unit("owner-accounts.service", timeout=900)
+        # A new phone needs no photos to be set up. Immich learns the new password before it opens
+        new.succeed("otium-phone sign-out", timeout=300)
+        new.succeed("test -e /var/lib/otium-backup/photos-coming")
+        storage.succeed("tc qdisc del dev eth1 root")
+        new.wait_until_succeeds("test -e /run/otium-immich-made", timeout=900)
         auth = sign_in(new, "curl -sS", LOCAL, new.succeed("cat /var/lib/otium/password").strip())
         # Reason: at once, with no waiting: a restored home has them, it doesn't make them again
         for asset in [photo, video]:
