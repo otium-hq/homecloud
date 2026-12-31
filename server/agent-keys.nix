@@ -31,6 +31,16 @@ let
     runtimeEnv = { inherit AGENTS; OPENCLAW = "http://127.0.0.1:${toString cfg.openclaw.port}"; };
     text = builtins.readFile ./agents-back.sh;
   };
+  unread = pkgs.writeShellApplication {
+    name = "agents-unread";
+    runtimeInputs = [ otium-chat ];
+    runtimeEnv = { inherit AGENTS; };
+    text = ''
+      failed=0
+      for login in $AGENTS; do otium-chat unread "$login" --keys "/var/lib/otium-chat/$login" || failed=1; done
+      exit $failed
+    '';
+  };
 in
 {
   config = lib.mkIf (config.otium.model != null) {
@@ -41,6 +51,15 @@ in
       partOf = [ "docker-openclaw.service" ]; # one that still waits would go on with the start before
       startLimitIntervalSec = 0;
       serviceConfig = { Type = "oneshot"; EnvironmentFile = "/run/otium/home.env"; ExecStart = lib.getExe back; Restart = "on-failure"; RestartSec = 60; };
+    };
+
+    # In the week after that a phone can come back that still writes for the devices from before
+    systemd.timers.agents-unread = { wantedBy = [ "timers.target" ]; timerConfig.OnCalendar = "*:0/5"; };
+    systemd.services.agents-unread = {
+      description = "The agents ask again for what they can't read";
+      after = [ "agents-back.service" ];
+      unitConfig.ConditionPathExistsGlob = "/var/lib/otium-chat/*/unread-since";
+      serviceConfig = { Type = "oneshot"; EnvironmentFile = "/run/otium/home.env"; ExecStart = lib.getExe unread; };
     };
 
     systemd.services.docker-openclaw = {
