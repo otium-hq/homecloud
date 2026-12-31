@@ -250,6 +250,7 @@ sequenceDiagram
 A green pipeline doesn't cover the Nix tests yet: CI has no Nix runner. Before every push, run `home` (the image a home gets, booted with no internet) and any test your change touches, on a NixOS box with KVM:
 
 ```sh
+nix build -L .#checks.x86_64-linux.scripts # every script and unit of a home, in about a minute and without KVM. Run it first
 nix build -L .#checks.x86_64-linux.home    # one test
 nix flake check -L                         # every test in tests/
 nix build .#image                          # the raw disk image

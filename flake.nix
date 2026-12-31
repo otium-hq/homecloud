@@ -41,6 +41,10 @@
       checks.x86_64-linux.update = pkgs.testers.runNixOSTest ./tests/update.nix;
       checks.x86_64-linux.update-broken = pkgs.testers.runNixOSTest ./tests/update-broken.nix;
       checks.x86_64-linux.update-lost-phone = pkgs.testers.runNixOSTest ./tests/update-lost-phone.nix;
+      # Every script and unit of a home, built with its own checks. Quick, because the apps' images are empty here
+      checks.x86_64-linux.scripts = (self.nixosConfigurations.server.extendModules {
+        modules = [ { nixpkgs.overlays = [ (_: old: { dockerTools = old.dockerTools // { pullImage = _: old.emptyFile; }; }) ]; } ];
+      }).config.system.build.etc;
       checks.x86_64-linux.photo-words = pkgs.runCommand "photo-words" { nativeBuildInputs = [ pkgs.jq ]; } "cd ${./.}\nbash tests/photo-words.sh\ntouch $out";
       checks.x86_64-linux.spanish = pkgs.runCommand "spanish" { } "cd ${./.}\nbash tests/spanish.sh\ntouch $out";
       checks.x86_64-linux.update-choice = pkgs.runCommand "update-choice"
