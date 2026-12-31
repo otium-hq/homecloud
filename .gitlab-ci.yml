@@ -1,5 +1,12 @@
 stages:
+  - check
   - mirror
+
+# The tests in virtual machines take hours, so they stay by hand (readme.md)
+check:
+  stage: check
+  script:
+    - nix build -L --no-link .#quick-checks
 
 mirror:
   stage: mirror
