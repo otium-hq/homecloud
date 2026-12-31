@@ -4,7 +4,6 @@ use std::path::Path;
 use std::time::Instant;
 
 use matrix_sdk::{Room, RoomMemberships};
-use matrix_sdk::config::SyncSettings;
 use matrix_sdk::ruma::events::relation::Reply;
 use matrix_sdk::ruma::events::room::message::{Relation, RoomMessageEventContent};
 use matrix_sdk::ruma::events::receipt::{ReceiptThread, ReceiptType};
@@ -73,7 +72,7 @@ pub async fn missed(args: &Args) -> Result<()> {
     let Ok(since) = std::fs::read_to_string(&off) else { return Ok(()) };
     let since: u64 = since.trim().parse()?;
     let device = keys::ready(args).await?;
-    let synced = device.client.sync_once(SyncSettings::default()).await?.next_batch;
+    let synced = talk::catch_up(&device).await?;
     let me = device.client.user_id().ok_or("not signed in")?.to_owned();
     // Reason: in a chat of more than two an agent only answers when it's mentioned, and "someone else" could be
     // another agent or the home's own notices
