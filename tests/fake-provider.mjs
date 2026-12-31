@@ -1,7 +1,9 @@
 // The model at the end of the line. It does what the message says: each `call TOOL {…}` calls that tool, if it's on offer, with the words after "but first say". The last
-// tool's result, or any other message, comes back as "heard: …" (of a reminder that goes off, only its own words). Every request it gets is a line in /var/log/provider.
+// tool's result, or any other message, comes back as "heard: …" (of a reminder that goes off, only its own words). With `take 20 seconds` in it, half of
+// that comes after 10 seconds, and the rest after 10 more. Every request it gets is a line in /var/log/provider.
 import fs from "node:fs";
 import http from "node:http";
+import { setTimeout } from "node:timers/promises";
 
 const text = (content) => (typeof content === "string" ? content : (content ?? []).map((part) => part.text ?? "").join("\n"));
 
@@ -22,7 +24,7 @@ function asked(words, tools) {
 http.createServer((req, res) => {
   let body = "";
   req.on("data", (part) => (body += part));
-  req.on("end", () => {
+  req.on("end", async () => {
     const request = JSON.parse(body || "{}");
     fs.appendFileSync("/var/log/provider", JSON.stringify({ agent: req.headers["user-agent"], request }) + "\n");
     const { model, stream, messages = [], tools = [] } = request;
@@ -44,8 +46,16 @@ http.createServer((req, res) => {
       return res.end(JSON.stringify(chunk({ message: says, finish_reason }, "chat.completion")));
     }
     res.writeHead(200, { "content-type": "text/event-stream" });
-    for (const choice of [{ delta: says, finish_reason: null }, { delta: {}, finish_reason }])
-      res.write(`data: ${JSON.stringify(chunk(choice, "chat.completion.chunk"))}\n\n`);
+    const write = (delta, finish_reason = null) => res.write(`data: ${JSON.stringify(chunk({ delta, finish_reason }, "chat.completion.chunk"))}\n\n`);
+    const seconds = Number(text(last?.content).match(/take (\d+) seconds/)?.[1] ?? 0);
+    if (seconds) {
+      const half = says.content.length / 2;
+      await setTimeout(seconds * 500);
+      write({ ...says, content: says.content.slice(0, half) });
+      await setTimeout(seconds * 500);
+      write({ content: says.content.slice(half) });
+    } else write(says);
+    write({}, finish_reason);
     res.end("data: [DONE]\n\n");
   });
 }).listen(9000);
