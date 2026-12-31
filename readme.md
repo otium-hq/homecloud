@@ -133,6 +133,12 @@ sequenceDiagram
 
 A web search goes to DuckDuckGo with the real words, names included, as if the owner had typed it.
 
+### Encryption keys
+
+`otium-chat` (`chat/`) is how the home writes and reads in encrypted chats. It keeps each account's identity and key backup locked with that account's password, `/var/lib/otium/matrix/LOGIN`, so a new phone opens old messages with the password alone. It never replaces an identity the home can't open. Exit codes: 0 done, 1 try again, 2 wrong use, 4 the keys are locked with something the home doesn't have (the owner set their own key, or reset the identity in their app).
+
+A home device's own keys live in `/var/lib/otium-chat/LOGIN`. A restore or an undone update throws that folder away; the next run signs in as a new device and takes the keys from the backup.
+
 ### Mercury's browser
 
 Mercury has a browser of its own, in OpenClaw's container. When a website wants a person, the owner opens `https://openclaw.DOMAIN/take-control` and takes over from their phone.
@@ -306,6 +312,7 @@ The home server is a Framework Desktop (Ryzen AI Max 300), and no VM can stand i
 | `server/` | one file per service, plus the disk image, first boot, phone sign-up and updates |
 | `server/backup-plugin/` | the OpenClaw plugin behind Vulcan's backup tool |
 | `server/start-page/` | the page at `https://<domain>`, in English and Spanish, with its fonts and icons |
+| `chat/` | `otium-chat`, the home's own Matrix client for encryption keys (Rust), with its tests against Synapse in Docker |
 | `signup/` | the code (Python, FastAPI) of phone sign-up and the owner's pages, and its unit tests |
 | `tests/` | a NixOS test per service, and one that boots the image |
 | `release/` | what we and the owner need to sign releases |
