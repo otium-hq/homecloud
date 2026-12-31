@@ -35,13 +35,14 @@ sequenceDiagram
 
 ## Put it on an ASUS ZenWiFi BT8
 
-Not tried on a real one yet. You need a computer with a network cable.
+Not tried on a real one yet. You need a computer with a network cable. The steps for the first file are [OpenWrt's own](https://github.com/openwrt/openwrt/pull/18243).
 
-1. Get two files: OpenWrt's own [`…asus_zenwifi-bt8-factory.bin`](https://downloads.openwrt.org/releases/25.12.7/targets/mediatek/filogic/), a small starter system, and our `…asus_zenwifi-bt8-squashfs-sysupgrade.bin`.
-2. In the router's ASUS page, use the firmware update and choose the first file.
-3. The Wi-Fi is off now. Plug the computer into the router and open http://192.168.1.1. The user is `root`, with no password.
-4. Go to System, then Backup / Flash Firmware, and flash the second file without keeping settings.
-5. Plug the home server into the router. The Wi-Fi comes on within a few minutes.
+1. Get two files: OpenWrt's [`…asus_zenwifi-bt8-factory.bin`](https://downloads.openwrt.org/releases/25.12.7/targets/mediatek/filogic/), a small starter system, and our `…asus_zenwifi-bt8-squashfs-sysupgrade.bin`.
+2. Switch the router off. Hold reset while you switch it on, until its light pulses red. That's ASUS's rescue page, not its normal one: in the forum, the normal one refused this file.
+3. Give the computer the fixed address 192.168.1.70 with netmask 255.255.255.0, and plug it into one of the 1G LAN ports. Open http://192.168.1.1 and upload the first file.
+4. Wait for the starter system, then open http://192.168.1.1 again. The user is `root`, with no password. Its Wi-Fi is off.
+5. Go to System, then Backup / Flash Firmware, and flash the second file without keeping settings.
+6. Set the computer's address back to automatic, and plug the home server into the router. The Wi-Fi comes on within a few minutes.
 
 ## Put it on a GL.iNet Flint 2 (GL-MT6000)
 
