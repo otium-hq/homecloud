@@ -71,10 +71,11 @@ pub async fn read(args: &Args) -> Result<()> {
     done(device).await
 }
 
-/// The room's messages newest first, back to `from` (ms) and at most a page beyond
-pub async fn since(room: &Room, from: u64) -> Result<Vec<TimelineEvent>> {
+/// The room's messages as of the sync whose next_batch is `synced`, newest first, back to `from` (ms) and at most a
+/// page beyond. Reason: a message that came after the sync is missing the key the next sync brings
+pub async fn since(room: &Room, synced: &str, from: u64) -> Result<Vec<TimelineEvent>> {
     let mut newest_first = Vec::new();
-    let mut token = None;
+    let mut token = Some(synced.to_owned());
     loop {
         let mut options = MessagesOptions::backward().from(token.as_deref());
         options.limit = UInt::from(50u32);
