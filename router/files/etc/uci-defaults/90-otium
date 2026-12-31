@@ -1,0 +1,5 @@
+# Runs once, on the first boot after a flash or a reset.
+# Reason: many providers' boxes use OpenWrt's own 192.168.1.x, and a router can't have the same network on both sides
+uci -q delete network.lan.ipaddr
+uci set network.lan.ipaddr='192.168.73.1/24'
+uci commit network

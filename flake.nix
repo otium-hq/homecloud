@@ -4,9 +4,13 @@
   # The agents' words: who they are and how they work. flake.lock says which version a home gets
   inputs.agents = { url = "gitlab:otium-hq/agents"; flake = false; };
 
-  outputs = { self, nixpkgs, agents, ... }:
+  # Reason: one commit on purpose. It keeps only the newest OpenWrt of each series, so a newer one can drop ours (router/images.nix)
+  inputs.openwrt-imagebuilder = { url = "github:astro/nix-openwrt-imagebuilder/675c3b3e0aaf9030e2cb32b286a61867501d3aa1"; inputs.nixpkgs.follows = "nixpkgs"; };
+
+  outputs = { self, nixpkgs, agents, openwrt-imagebuilder, ... }:
     let
       pkgs = nixpkgs.legacyPackages.x86_64-linux;
+      routers = import ./router/images.nix { inherit pkgs; imagebuilder = openwrt-imagebuilder; };
     in
     {
       # Every service, without disks, users or sshd: the tower imports this too
@@ -14,8 +18,9 @@
 
       # What a home gets: every service, on its own disk, with the wired port (whatever slot it sits in) as its network
       nixosModules.home = {
-        imports = [ ./server/image.nix self.nixosModules.server ];
+        imports = [ ./server/image.nix ./router/claim.nix self.nixosModules.server ];
         otium.lanInterface = "en+";
+        otium.router.enable = true;
       };
 
       nixosConfigurations.server = nixpkgs.lib.nixosSystem {
@@ -23,9 +28,11 @@
         modules = [ self.nixosModules.home ];
       };
       packages.x86_64-linux.image = self.nixosConfigurations.server.config.system.build.image;
+      packages.x86_64-linux.router-bt8 = routers.asus_zenwifi-bt8;
       packages.x86_64-linux.check-home = pkgs.callPackage ./server/check-home.nix { users = self.nixosConfigurations.server.config.users.users; };
       # What CI runs on every push: each check below that starts no virtual machine
       packages.x86_64-linux.quick-checks = pkgs.linkFarm "quick-checks" (nixpkgs.lib.filterAttrs (_: check: !(check ? driver)) self.checks.x86_64-linux);
+      checks.x86_64-linux.router = pkgs.testers.runNixOSTest (import ./router/test.nix routers);
       checks.x86_64-linux.backup = pkgs.testers.runNixOSTest ./tests/backup.nix;
       checks.x86_64-linux.backup-drive = pkgs.testers.runNixOSTest ./tests/backup-drive.nix;
       checks.x86_64-linux.agent-door = pkgs.testers.runNixOSTest (import ./tests/agent-door.nix agents);
