@@ -11,7 +11,7 @@ let
 in
 {
   home = release: { nodes, ... }: {
-    imports = [ ../server/update.nix ../server/ntfy.nix ];
+    imports = [ ../server/update.nix ../server/ntfy.nix ../server/wger-sync.nix ];
     otium.release = release;
     otium.update = {
       reports = true;

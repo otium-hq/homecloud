@@ -5,12 +5,17 @@ let
   cfg = import ../cfg.nix;
   phones = import ./update-phones.nix { inherit pkgs lib; };
   inherit (phones) home;
+  # If wger's sync ran before a release is there to stay, Postgres couldn't start in this one any more
+  beforeTheSync = {
+    services.postgresql.settings.wal_level = lib.mkForce "replica";
+    systemd.services.docker-wger-sync.enable = lib.mkForce false;
+  };
 in
 {
   name = "update-broken";
 
   nodes = {
-    home.imports = [ (home 1) (phones.breaks "openclaw") ];
+    home.imports = [ (home 1) (phones.breaks "openclaw") beforeTheSync ];
     # Only built, never started
     breaking = {
       imports = [ (home 2) ];
@@ -41,6 +46,7 @@ in
     with subtest("the release that repairs them stays, and they know what they knew"):
         update(3, "${nodes.repaired.system.build.toplevel}")
         stays(3)
+        home.wait_until_succeeds("curl -sS --fail http://127.0.0.1:${toString cfg.wgerSync.port}/probes/liveness", timeout=300)
         agents_answer()
         assert "likes tea" in home.succeed("docker exec openclaw sh -c 'cat ~/.openclaw/workspace/note.md'")
         assert "bins" in home.succeed(f"{OPENCLAW} cron list --json --token {gateway}")

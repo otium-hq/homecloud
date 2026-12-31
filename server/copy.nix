@@ -4,7 +4,7 @@ let
   cfg = import ../cfg.nix;
   # Which release each app's data is from: a restore refuses data newer than itself. model-router and the agents' connectors keep none
   VERSIONS = writeText "versions.json" (builtins.toJSON
-    (lib.mapAttrs (_: app: app.image.finalImageTag) (lib.filterAttrs (name: app: app ? image && !lib.elem name [ "mailMcp" "modelRouter" "wgerMcp" ]) cfg)));
+    (lib.mapAttrs (_: app: app.image.finalImageTag) (lib.filterAttrs (name: app: app ? image && !lib.elem name [ "mailMcp" "modelRouter" "wgerMcp" "wgerSync" ]) cfg)));
 in
 writeShellApplication {
   name = "otium-copy";

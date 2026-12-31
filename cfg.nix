@@ -64,6 +64,16 @@
       hash = "sha256-Un7MirO+p4EjtqKlqju3rKWTIUqz2UJEa9JGAHZ8pHU=";
     };
   };
+  wgerSync = {
+    port = 8012; # for Caddy only, which fronts it as wger.<domain>/ps
+    image = {
+      imageName = "journeyapps/powersync-service";
+      finalImageTag = "1.32.4";
+      imageDigest = "sha256:4b6ea04c510abac8fd3854690cfa0445224cc8327afa3328b125e60adfc91a77";
+      hash = "sha256-+/Z9XbQV668APuF/7ivjJD6V5F4qFsRBhpVK818vWfg=";
+    };
+    files = { tag = "2.7.0"; hash = "sha256-OmzH3zzOBwU0sxoK9t3eKHer4PZraSZnhpNjprhEYd0="; }; # of wger's docker repo, the same version as wger above
+  };
   wgerMcp = {
     port = 8765; # docker's own network only, for OpenClaw
     image = {

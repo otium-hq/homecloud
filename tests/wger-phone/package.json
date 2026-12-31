@@ -1,0 +1,10 @@
+{
+  "name": "wger-phone",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@powersync/common": "2.5.1",
+    "@powersync/node": "1.4.1"
+  }
+}

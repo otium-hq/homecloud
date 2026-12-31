@@ -21,6 +21,7 @@ flowchart TD
             radicale
             paperless
             wger
+            wger_sync
         end
 
         subgraph systemd ["systemd services (NixOS modules)"]
@@ -35,9 +36,12 @@ flowchart TD
     openclaw_gateway -- every word to a model --> model_router
     containers -- unix socket --> postgres
     containers -- unix socket --> redis
+    wger_sync -- loopback --> postgres
 ```
 
 Immich keeps the photos and videos, at `immich.<domain>` and in its own app, with the home's one password. It runs without machine learning, so it can't search by what's in a picture or find faces yet.
+
+wger's own phone app works without a connection: `wger_sync` keeps a copy of the owner's readings, workouts and food on the phone, and what they type in waits there until the home takes it. It stores nothing of its own, so it's in no backup and makes its data again after a restore. After a restore the home decides: what it lost since its last backup also goes from the phone, except for entries the phone hadn't sent yet.
 
 ### Build and flash
 
@@ -247,6 +251,7 @@ sequenceDiagram
 - OpenClaw has to run to give a copy of its data. If it can't, the updater stops it and copies its folder. The hourly backup never does that.
 - Signing out a lost phone never blocks an update, and an update never lets that phone back in. The copy waits for the attempt that's running, 5 minutes at most, and none starts until the restart. After it, also after going back, the first attempt comes before the front door opens. The owner hears which apps the phone may still get into.
 - There's no update while another app gives no copy of its data, or less than 20 GB is free. After seven such nights the owner gets one chat message with the reason.
+- wger's sync only starts once a new release is there to stay: Postgres couldn't start any more in a release from before it. If somebody picks one of those in the boot menu, no app works and Postgres logs `logical replication slot … exists, but "wal_level" < "logical"`: start the newer release again.
 - After an update that worked, the home keeps that release and the one before, and deletes older ones.
 - To replace a signing key: publish a release that trusts the old and the new one, wait until every home has it, and only then sign with the new one. A home undoes a release that can't read the `release.json` it came with.
 - A report never says which home it's from, and none is sent until `otium.update.reports` is on.
