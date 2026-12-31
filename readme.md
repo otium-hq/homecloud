@@ -141,6 +141,8 @@ The home itself writes to the owner as `@otium`, "Your home": an account like an
 
 A home device's own keys live in `/var/lib/otium-chat/LOGIN`. A restore or an undone update throws that folder away; the next run signs in as a new device and takes the keys from the backup.
 
+After an unclean stop OpenClaw refuses its agents' crypto state, since it may have lost keys it hadn't saved. Before the gateway starts, `otium-chat new-device LOGIN --keys /var/lib/otium-chat/LOGIN --state DIR` gives each agent a new device for OpenClaw: its token goes in `openclaw-device.json`, every other device but the home's own goes, and so does OpenClaw's state for the account. Exit 4 means the home's recovery key no longer opens the account's keys. Messages written while an agent was off never reach it, so once the gateway is up, `otium-chat missed LOGIN --keys … --started MS` replies once in each chat to the first message the agent never answered: "I was off and missed this. Please send it again."
+
 ### Mercury's browser
 
 Mercury has a browser of its own, in OpenClaw's container. When a website wants a person, the owner opens `https://openclaw.DOMAIN/take-control` and takes over from their phone.

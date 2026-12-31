@@ -34,8 +34,7 @@ pub async fn notice(args: &Args) -> Result<()> {
     if sent.lines().any(|line| line == id) {
         return Ok(());
     }
-    let spoken = std::fs::read_to_string(&args.language).unwrap_or_default();
-    let text = if spoken.trim() == "es" { spanish } else { english };
+    let text = language(args, english, spanish);
     let device = keys::ready(args).await?;
     let room = room(&device, room_id).await?;
     // Reason: m.text, not m.notice: phones stay silent for m.notice (Matrix's default push rule .m.rule.suppress_notices)
@@ -61,13 +60,21 @@ pub async fn read(args: &Args) -> Result<()> {
         let raw: Value = serde_json::from_str(event.raw().json().get())?;
         let (sender, ts) = (&raw["sender"], &raw["origin_server_ts"]);
         let line = match &event.kind {
-            TimelineEventKind::UnableToDecrypt { .. } => json!({ "sender": sender, "ts": ts, "undecryptable": true }),
-            _ if raw["type"] == "m.room.message" => json!({ "sender": sender, "ts": ts, "body": raw["content"]["body"] }),
+            TimelineEventKind::UnableToDecrypt { .. } =>
+                json!({ "sender": sender, "ts": ts, "event_id": raw["event_id"], "undecryptable": true }),
+            _ if raw["type"] == "m.room.message" => json!({ "sender": sender, "ts": ts, "event_id": raw["event_id"],
+                "body": raw["content"]["body"], "in_reply_to": raw["content"]["m.relates_to"]["m.in_reply_to"]["event_id"] }),
             _ => continue,
         };
         println!("{line}");
     }
     done(device).await
+}
+
+/// The owner's language, from the file sign-up keeps: English unless it says Spanish
+pub fn language<'a>(args: &Args, english: &'a str, spanish: &'a str) -> &'a str {
+    let spoken = std::fs::read_to_string(&args.language).unwrap_or_default();
+    if spoken.trim() == "es" { spanish } else { english }
 }
 
 /// The room, once a sync has told this device about it and its people
@@ -77,7 +84,7 @@ async fn room(device: &Device, id: &str) -> Result<Room> {
 }
 
 /// Waits for the room keys this run got to reach the backup, so the account's next device can read them too
-async fn done(device: Device) -> Result<()> {
+pub async fn done(device: Device) -> Result<()> {
     let backups = device.client.encryption().backups();
     if backups.are_enabled().await {
         backups.wait_for_steady_state().await?;
