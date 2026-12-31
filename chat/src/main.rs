@@ -9,6 +9,7 @@
 //!   read LOGIN ROOM [--limit N]          the room's last messages, one JSON line each
 //!   new-device LOGIN --keys K --state S  after an unclean stop: a new device for OpenClaw, in K/openclaw-device.json
 //!   missed LOGIN --keys K --started MS --ready MS   then, once the gateway is up: asks again for what it never answered
+//!   unread LOGIN --keys K   on a timer, for a week after: K's keys into the backup, and asks for what nobody can read
 //! --keys K keeps this device's keys in K; without it, the device lasts for this run only.
 //! Exit: 0 done, 1 failed (try again), 2 wrong use, 4 the keys are locked with something the home doesn't have.
 mod account;
@@ -18,6 +19,7 @@ mod keys;
 mod lock;
 mod repair;
 mod talk;
+mod unread;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -91,7 +93,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> std::result::Result<Args, St
     let command = words.remove(0);
     let login = words.remove(0);
     let wanted = match command.as_str() {
-        "identity" | "new-phrase" | "new-device" | "missed" => 0,
+        "identity" | "new-phrase" | "new-device" | "missed" | "unread" => 0,
         "say" | "read" => 1,
         "notice" => 4,
         _ => return Err(format!("unknown command {command}")),
@@ -104,6 +106,9 @@ fn parse(mut args: impl Iterator<Item = String>) -> std::result::Result<Args, St
     }
     if command == "missed" && (keys.is_none() || started.is_none() || ready.is_none()) {
         return Err("missed needs --keys, --started and --ready".into());
+    }
+    if command == "unread" && keys.is_none() {
+        return Err("unread needs --keys".into());
     }
     Ok(Args { command, login, words, keys, dir, state, homeserver, start_over, limit, started, ready, language })
 }
@@ -128,6 +133,7 @@ async fn run(args: Args) -> Result<()> {
         "notice" => talk::notice(&args).await,
         "new-device" => repair::new_device(&args).await,
         "missed" => repair::missed(&args).await,
+        "unread" => unread::unread(&args).await,
         _ => talk::read(&args).await,
     }
 }

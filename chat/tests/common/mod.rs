@@ -2,6 +2,7 @@
 //! script lays them out: D/LOGIN is the password, D/otium-server.auth the admin's header. `run` calls otium-chat
 //! the way the home does.
 #![allow(dead_code)]
+pub mod chat;
 pub mod owner;
 #[cfg(feature = "phone")] pub mod phone;
 

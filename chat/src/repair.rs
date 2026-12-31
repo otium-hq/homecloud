@@ -5,16 +5,15 @@ use std::time::Instant;
 
 use matrix_sdk::{Room, RoomMemberships};
 use matrix_sdk::config::SyncSettings;
-use matrix_sdk::room::MessagesOptions;
 use matrix_sdk::ruma::events::relation::Reply;
 use matrix_sdk::ruma::events::room::message::{Relation, RoomMessageEventContent};
 use matrix_sdk::ruma::events::receipt::{ReceiptThread, ReceiptType};
-use matrix_sdk::ruma::{EventId, OwnedEventId, UInt, UserId};
+use matrix_sdk::ruma::{EventId, OwnedEventId, UserId};
 use serde_json::{Value, json};
 
 use crate::admin::Admin;
 use crate::device::{NAME, ONCE};
-use crate::{Args, Result, account, keys, talk};
+use crate::{Args, Result, account, keys, talk, unread};
 
 /// What agents.nix names OpenClaw's device
 const OPENCLAW: &str = "Home server";
@@ -95,6 +94,8 @@ pub async fn missed(args: &Args) -> Result<()> {
         let room_id: String = room.room_id().as_str().chars().filter(char::is_ascii_alphanumeric).collect();
         room.send(ask).with_transaction_id(format!("missed-{since}-{room_id}").into()).await?;
     }
+    // Reason: before off-since goes, so a run cut off in between writes it again
+    account::write_safely(&keys.join(unread::UNREAD_SINCE), &ready.to_string())?;
     std::fs::remove_file(&off)?;
     talk::done(device).await
 }
@@ -103,22 +104,9 @@ pub async fn missed(args: &Args) -> Result<()> {
 /// started. What it says after that answers what OpenClaw got live, never what it dropped, and that includes this
 /// program's own asks: a second run gets the same list, and only the transaction id keeps it from asking again.
 async fn unanswered(room: &Room, me: &str, from: u64, started: u64, until: u64) -> Result<Vec<OwnedEventId>> {
-    let mut newest_first: Vec<Value> = Vec::new();
-    let mut from_token = None;
     let ts = |e: &Value| e["origin_server_ts"].as_u64().unwrap_or(0);
-    loop {
-        let mut options = MessagesOptions::backward().from(from_token.as_deref());
-        options.limit = UInt::from(50u32);
-        options.filter.types = Some(vec!["m.room.message".to_owned(), "m.room.encrypted".to_owned()]);
-        let page = room.messages(options).await?;
-        for event in &page.chunk {
-            newest_first.push(serde_json::from_str(event.raw().json().get())?);
-        }
-        match page.end {
-            Some(end) if !newest_first.last().is_some_and(|e| ts(e) < from) && !page.chunk.is_empty() => from_token = Some(end),
-            _ => break,
-        }
-    }
+    let newest_first = talk::since(room, from).await?.iter().map(|e| serde_json::from_str(e.raw().json().get()))
+        .collect::<std::result::Result<Vec<Value>, _>>()?;
     let answer = newest_first.iter().position(|e| e["sender"] == me && ts(e) < started).unwrap_or(newest_first.len());
     let left = newest_first[..answer].iter().rev().filter(|e| e["sender"] != me && (from..until).contains(&ts(e)));
     Ok(left.map(|e| OwnedEventId::try_from(e["event_id"].as_str().unwrap_or(""))).collect::<std::result::Result<_, _>>()?)
