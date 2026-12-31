@@ -27,7 +27,7 @@ http.createServer((req, res) => {
     fs.appendFileSync("/var/log/provider", JSON.stringify({ agent: req.headers["user-agent"], request }) + "\n");
     const { model, stream, messages = [], tools = [] } = request;
     // OpenClaw's own notes (the redactor may rename it) can come after what the owner wrote (a helper's result is one too), and it cuts an answer at the time it put before their words
-    const note = (message) => message.role === "user" && text(message.content).match(/^(\w+ runtime context:(?!\nA background task completed)|System prompt update\.)/);
+    const note = (message) => message.role === "user" && text(message.content).match(/^(\w+ runtime context:(?![^]*\nA background task completed)|System prompt update\.)|Continue the \w+ runtime event\.$/);
     const said = messages.filter((message) => ["user", "tool"].includes(message.role) && !note(message));
     const last = said.at(-1);
     const start = said.findLastIndex((message) => message.role === "user");

@@ -90,7 +90,7 @@ def texts(request: dict) -> list[tuple[str, str]]:
 
 def told(request: dict) -> str:
     """The agent's instructions: the first ones, and what OpenClaw changed since."""
-    return "\n".join(words for role, words in texts(request) if role == "system" or words.startswith("System prompt update."))
+    return "\n".join(words for role, words in texts(request) if role == "system" or "\nSystem prompt update." in f"\n{words}")
 
 def who(request: dict) -> str:
     """The id of the agent that asked."""
