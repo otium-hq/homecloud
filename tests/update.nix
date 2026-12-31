@@ -90,7 +90,8 @@ in
         power_cut()  # in the new release, before it's known to work: it goes on there
         home.wait_until_succeeds("grep -x 2 /etc/otium-release && test ! -e /var/lib/otium-update/trying", timeout=1200)
         assert "keep-me" in api("tags/")
-        home.succeed("grep scan /var/lib/paperless/media/scan.pdf", "test ! -e /var/lib/otium-update/blocked")
+        home.succeed("grep scan /var/lib/paperless/media/scan.pdf")
+        home.wait_until_succeeds("test ! -e /var/lib/otium-update/blocked", timeout=60)  # it goes a moment after trying
         home.succeed("test -s /var/lib/otium-copy/wger.dump")  # a broken app's last good copy would be in there too
         home.wait_until_fails(f"nix-store --check-validity {old}", timeout=120)
         home.succeed("nix-store --check-validity ${nodes.home.system.build.toplevel}")  # the one before stays
