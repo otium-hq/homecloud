@@ -2,6 +2,7 @@
 //! script lays them out: D/LOGIN is the password, D/otium-server.auth the admin's header. `run` calls otium-chat
 //! the way the home does.
 #![allow(dead_code)]
+mod api;
 pub mod chat;
 pub mod owner;
 #[cfg(feature = "phone")] pub mod phone;
@@ -10,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
 
 use matrix_sdk::reqwest;
-use serde_json::{Value, json};
+use serde_json::Value;
 use testcontainers::bollard::models::PortBinding;
 use testcontainers::core::{ExecCommand, IntoContainerPort, Mount, WaitFor};
 use testcontainers::runners::AsyncRunner;
@@ -109,62 +110,8 @@ impl Home {
         assert_eq!(done.exit_code().await.unwrap(), Some(0), "{out}");
     }
 
-    /// A password login, as an app makes it: a device of its own.
-    pub async fn login(&self, login: &str) -> String {
-        let password = std::fs::read_to_string(self.dir.join(login)).unwrap();
-        let body = json!({ "type": "m.login.password", "identifier": { "type": "m.id.user", "user": login }, "password": password });
-        self.call(None, reqwest::Method::POST, "/_matrix/client/v3/login", Some(body)).await["access_token"]
-            .as_str().unwrap().to_owned()
-    }
-
     pub fn user(&self, login: &str) -> String {
         format!("@{login}:{DOMAIN}")
-    }
-
-    /// One client-server or admin call; panics unless Synapse answers 2xx.
-    pub async fn call(&self, token: Option<&str>, method: reqwest::Method, path: &str, body: Option<Value>) -> Value {
-        let mut req = self.http.request(method, format!("{}{path}", self.url));
-        if let Some(token) = token {
-            req = req.bearer_auth(token);
-        }
-        if let Some(body) = body {
-            req = req.header("Content-Type", "application/json").body(body.to_string());
-        }
-        let res = req.send().await.unwrap();
-        let status = res.status();
-        let text = res.text().await.unwrap();
-        assert!(status.is_success(), "{path}: {status} {text}");
-        serde_json::from_str(&text).unwrap_or(Value::Null)
-    }
-
-    /// The admin's token, from the file the home's script keeps.
-    pub fn admin_token(&self) -> String {
-        let auth = std::fs::read_to_string(self.dir.join(format!("{ADMIN}.auth"))).unwrap();
-        auth.trim().trim_start_matches("Authorization: Bearer ").to_owned()
-    }
-
-    /// Acts as someone for five minutes without a device of theirs, as the home's script does.
-    pub async fn puppet(&self, login: &str) -> String {
-        let path = format!("/_synapse/admin/v1/users/{}/login", self.user(login));
-        let until = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() + 300_000;
-        let admin = self.admin_token();
-        let token = self.call(Some(&admin), reqwest::Method::POST, &path, Some(json!({ "valid_until_ms": until }))).await;
-        token["access_token"].as_str().unwrap().to_owned()
-    }
-
-    /// A chat between two accounts, made by `from` as the home's script does; encrypted from the start or not.
-    pub async fn room(&self, from: &str, to: &str, encrypted: bool) -> String {
-        let token = self.puppet(from).await;
-        let mut body = json!({ "preset": "trusted_private_chat", "is_direct": true, "invite": [self.user(to)] });
-        if encrypted {
-            body["initial_state"] =
-                json!([{ "type": "m.room.encryption", "state_key": "", "content": { "algorithm": "m.megolm.v1.aes-sha2" } }]);
-        }
-        let room = self.call(Some(&token), reqwest::Method::POST, "/_matrix/client/v3/createRoom", Some(body)).await;
-        let room = room["room_id"].as_str().unwrap().to_owned();
-        let joiner = self.puppet(to).await;
-        self.call(Some(&joiner), reqwest::Method::POST, &format!("/_matrix/client/v3/join/{room}"), Some(json!({}))).await;
-        room
     }
 
     /// A key folder for a lasting device.

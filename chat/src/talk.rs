@@ -1,5 +1,6 @@
 //! Writing and reading: `say`, `notice` and `read`. Plain and encrypted rooms alike.
 use std::io::Read;
+use std::time::Duration;
 
 use matrix_sdk::Room;
 use matrix_sdk::config::SyncSettings;
@@ -97,9 +98,21 @@ pub fn language<'a>(args: &Args, english: &'a str, spanish: &'a str) -> &'a str 
     if spoken.trim() == "es" { spanish } else { english }
 }
 
-/// The room, once a sync has told this device about it and its people
+/// Syncs until nothing more waits for this device, and gives the last sync's next_batch. Synapse hands out at most
+/// 100 to-device messages a sync, and a K that only runs now and then can have months of keys waiting.
+pub async fn catch_up(device: &Device) -> Result<String> {
+    loop {
+        // Reason: only what's there; waiting for news would hold the account's lock for nothing
+        let synced = device.client.sync_once(SyncSettings::default().timeout(Duration::ZERO)).await?;
+        if synced.to_device.is_empty() {
+            return Ok(synced.next_batch);
+        }
+    }
+}
+
+/// The room, once this device has caught up on it and its people
 async fn room(device: &Device, id: &str) -> Result<Room> {
-    device.client.sync_once(SyncSettings::default()).await?;
+    catch_up(device).await?;
     device.client.get_room(&RoomId::parse(id)?).ok_or_else(|| format!("not in {id}").into())
 }
 
