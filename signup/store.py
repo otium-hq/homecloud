@@ -22,6 +22,7 @@ SPANISH_APPS = {
     "documents": "documentos",
     "calendar": "calendario",
     "health": "salud",
+    "photos": "fotos",
 }
 
 

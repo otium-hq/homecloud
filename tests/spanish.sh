@@ -11,3 +11,11 @@ reasons=$(
 while read -r reason; do
   [[ $(in_spanish "$reason") != "$reason" ]] || { echo "no Spanish for: $reason"; exit 1; }
 done <<< "$reasons"
+
+# A sign-out that fails names its apps: in the chat from server/spanish.sh, on sign-up's pages from signup/store.py
+apps=$(grep -oE 'sign_out (\\"[^"]+\\"|[a-z]+) [a-z]+_' server/sign-out.nix | sed -E 's/^sign_out (.*) [a-z]+_$/\1/; s/\\"//g')
+[[ $(wc -l <<< "$apps") -ge 7 ]] # or sign-out.nix changed and this finds nothing
+while read -r app; do
+  [[ $app == chat || $(in_spanish "$app") != "$app" ]] || { echo "no Spanish in the chat for: $app"; exit 1; }
+  grep -qF "\"$app\": \"" signup/store.py || { echo "no Spanish on sign-up's pages for: $app"; exit 1; }
+done <<< "$apps"
