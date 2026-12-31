@@ -10,7 +10,7 @@ use matrix_sdk::ruma::{RoomId, UInt};
 use serde_json::{Value, json};
 
 use crate::device::Device;
-use crate::{Args, Result, keys};
+use crate::{Args, Result, account, keys};
 
 /// Stdin into the room
 pub async fn say(args: &Args) -> Result<()> {
@@ -22,8 +22,22 @@ pub async fn say(args: &Args) -> Result<()> {
     done(device).await
 }
 
-pub async fn notice(_args: &Args) -> Result<()> {
-    unimplemented!()
+/// Once per ID, in the owner's language. The ID is also the send's transaction ID: if a run is cut off after
+/// Synapse took it but before D/LOGIN.notices says so, Synapse drops the second one from the same device.
+pub async fn notice(args: &Args) -> Result<()> {
+    let [room_id, id, english, spanish] = &args.words[..] else { unreachable!("parse takes 4 words") };
+    let sent = account::read(args, ".notices")?.unwrap_or_default();
+    if sent.lines().any(|line| line == id) {
+        return Ok(());
+    }
+    let spoken = std::fs::read_to_string(&args.language).unwrap_or_default();
+    let text = if spoken.trim() == "es" { spanish } else { english };
+    let device = keys::ready(args).await?;
+    let room = room(&device, room_id).await?;
+    room.send(RoomMessageEventContent::notice_plain(text)).with_transaction_id(id.as_str().into()).await?;
+    let sent = sent.lines().chain([id.as_str()]).collect::<Vec<_>>().join("\n");
+    account::write(args, ".notices", &sent)?;
+    done(device).await
 }
 
 /// The room's last messages, oldest first, one JSON line each; one this device can't open says so

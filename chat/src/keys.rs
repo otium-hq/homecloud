@@ -35,8 +35,8 @@ pub async fn identity(args: &Args) -> Result<()> {
 
 /// Locks the storage with D/LOGIN where D/LOGIN.old or the recovery key opened it. Never a new identity.
 pub async fn new_phrase(args: &Args) -> Result<()> {
-    let look = lock::look(args).await?;
     let phrase = account::password(args)?;
+    let mut look = lock::look(args).await?;
     if look.opens(&phrase).is_none() {
         let old = [account::read(args, ".old")?, account::read(args, ".recovery")?].into_iter().flatten();
         let Some(old) = old.into_iter().find(|old| look.opens(old).is_some()) else {
@@ -44,11 +44,11 @@ pub async fn new_phrase(args: &Args) -> Result<()> {
             return Err(Locked.into());
         };
         let device = device::open(args).await?;
-        let recovery = device.client.encryption().recovery().recover_and_reset(&old).with_passphrase(&phrase).await?;
-        account::write(args, ".recovery", &recovery)?;
+        device.client.encryption().recovery().recover_and_reset(&old).with_passphrase(&phrase).await?;
         device.close().await?;
+        look = lock::look(args).await?;
     }
-    unlock(args, &lock::look(args).await?)?;
+    keep_recovery(args, &look.opens(&phrase).ok_or("the new password doesn't open the keys")?)?;
     account::remove(args, ".old")
 }
 
