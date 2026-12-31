@@ -1,8 +1,8 @@
 # Sets up the router this server is plugged into, if it's one of ours. Runs every few minutes (claim.nix).
 # Comes after gateway.sh. Reads ZONES (tzdata's zone.tab) and SETTINGS (settings.sh)
 password=/var/lib/otium/router-password
-# For the page beside the power button, and the agents: {"internet": "public" | "private" | "shared" | "none", "image": the build
-# it has, "newest": the newest there is for it, "update": whether update.sh would put that on}
+# For the page beside the power button, and the agents: {"internet": "public" | "private" | "shared" | "none", or "not-ours" for
+# another home's router, "image": the build it has, "newest": the newest there is for it, "update": whether update.sh would put that on}
 answer=/run/otium/router.json
 # Reason: the page takes the file as true, so it only stays when this run ends with a fresh one
 fresh=""
@@ -22,6 +22,14 @@ if [[ ! -s $password ]]; then
   mv "$password.tmp" "$password"
 fi
 
+tell() { # INTERNET UPDATE
+  jq -c --arg internet "$1" --argjson page "$page" --argjson update "$2" \
+    '{$internet, image: $page.build, newest: ([$page.build, (.[$page.model] // {} | keys[] | tonumber)] | max), $update}' "$IMAGES" > "$answer.tmp"
+  chmod 644 "$answer.tmp"
+  mv "$answer.tmp" "$answer"
+  fresh=1
+}
+
 zone=$(jq -r .time_zone "$home")
 country=$(awk -F '\t' -v zone="$zone" '$3 == zone { print $1 }' "$ZONES") # empty for a zone without one, like Etc/UTC
 server=$(ip -4 -j route get "$gateway" | jq -r '.[0].prefsrc')
@@ -35,7 +43,13 @@ settings() {
 }
 
 if ! said=$(settings | on_router sh -s); then
-  echo "the router at $gateway is an OTIUM router but couldn't be set up. If it belonged to another home, reset it" >&2
+  # Reason: the owner is told to reset this one, so only a refusal counts. A router that's still starting fails in other ways
+  if [[ $(on_router true 2>&1) == *"Permission denied"* ]]; then
+    tell not-ours false
+    echo "the router at $gateway belongs to another home. A reset makes it ours" >&2
+  else
+    echo "the router at $gateway is an OTIUM router but couldn't be set up this time" >&2
+  fi
   exit 1
 fi
 grep -v '^wan=' <<< "$said" || true
@@ -48,11 +62,7 @@ case $(sed -n 's/^wan=//p' <<< "$said") in
   *) internet=public ;;
 esac
 if find_image && [[ $old != none ]]; then update=true; else update=false; fi
-jq -c --arg internet "$internet" --argjson page "$page" --argjson update "$update" \
-  '{$internet, image: $page.build, newest: ([$page.build, (.[$page.model] // {} | keys[] | tonumber)] | max), $update}' "$IMAGES" > "$answer.tmp"
-chmod 644 "$answer.tmp"
-mv "$answer.tmp" "$answer"
-fresh=1
+tell "$internet" "$update"
 
 # An update that nobody saw the end of, because this server went off meanwhile. /run/otium-update-router is there while one runs
 read -r how from to <<< "$(jq -r '.last // {} | "\(.ended) \(.from) \(.to)"' "$updates")"

@@ -141,8 +141,19 @@ in
     provider("box", "192.168.1.1/24", "192.168.1.50")
     stranger.succeed("systemd-run --unit=page ${pkgs.python3}/bin/python -m http.server --directory /var/empty 80")
 
-    with subtest("after a reset it's claimed again, also behind a provider's box"):
+    with subtest("another home's router is told apart from one that's only starting"):
+        # The server becomes one that has never seen this router
+        server.succeed("ssh-keygen -q -t ed25519 -N \"\" -f /root/other")
+        server.succeed("jq --rawfile key /root/other '.router_ssh_key = $key' /var/lib/otium/home.json > /root/new && cat /root/new > /var/lib/otium/home.json")
+        wait_for_line("not-ours")
+        # Reason: whoever reads that resets the router, so one that can't be reached yet must never look like this
+        on_router("(/etc/init.d/dropbear stop; sleep 20; /etc/init.d/dropbear start) >/dev/null 2>&1 &")
+        server.wait_until_succeeds("test ! -e /run/otium/router.json", timeout=15)
+        wait_for_line("not-ours")
+
+    with subtest("after a reset it's claimed, also by another home and behind a provider's box"):
         on_router("firstboot -y; sync; (sleep 1; reboot) >/dev/null 2>&1 &")
+        server.succeed("cp /root/other /root/key")
         phone.wait_until_fails(f"ping -c1 -W1 {OURS}", timeout=60)
         wait_for_claim()
         assert uci("wireless.default_radio0.key") == "it's \"a\" $HOME \\ pass"
