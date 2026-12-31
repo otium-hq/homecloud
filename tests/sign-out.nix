@@ -3,7 +3,7 @@
 { pkgs, ... }:
 let
   ports = import ../cfg.nix;
-  lan = import ./lan.nix { inherit pkgs; sites = [ "matrix" "ntfy" "paperless" "radicale" "signup" "wger" ]; };
+  lan = import ./lan.nix { inherit pkgs; sites = [ "matrix" "ntfy" "paperless" "radicale" "signup" "vault" "wger" ]; };
 in
 {
   name = "sign-out";
@@ -147,6 +147,7 @@ in
         print(home.succeed("otium-phone sign-out"))
         assert opens(second, second_token) == OUT
         assert set(tokens(second).values()) == {""}
+        assert home.succeed("cat /var/lib/otium/vaultwarden/ada").strip() == one_password()
         enrol_until(409, code, SECOND)  # sign-up is just back from its restart
 
     with subtest("a new phone still gets in later, with the code off the page and no wait"):
@@ -178,6 +179,7 @@ in
         fourth = enrol_until(200, home.succeed("otium-phone new-code").splitlines()[0], FOURTH)
         assert fourth["matrix_password"] == fourth["radicale_password"] == one_password()
 
+    ${builtins.readFile ./sign-out-vault.py}
     with subtest("an app that comes late reaches sign-up, also while another is broken"):
         home.succeed("systemctl mask --runtime --now docker-paperless.service", "rm /var/lib/otium/wger/ada.token", "systemctl restart signup.service")
         home.fail("grep wger_token /run/signup/settings.json")

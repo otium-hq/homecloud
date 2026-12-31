@@ -35,4 +35,5 @@ apps=$(grep -oE 'sign_out (\\"[^"]+\\"|[a-z]+) [a-z]+_' server/sign-out.nix | se
 while read -r app; do
   [[ $app == chat || $(in_spanish "$app") != "$app" ]] || { echo "no Spanish in the chat for: $app"; exit 1; }
   grep -qF "\"$app\": \"" signup/store.py || { echo "no Spanish on sign-up's pages for: $app"; exit 1; }
+  grep 'for app in' server/update-tell.sh | grep -qF -- "$app" || { echo "an update doesn't tell the owner about: $app"; exit 1; }
 done <<< "$apps"

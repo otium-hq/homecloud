@@ -20,6 +20,7 @@ flowchart TD
             immich
             radicale
             paperless
+            vaultwarden
             wger
         end
 
@@ -38,6 +39,29 @@ flowchart TD
 ```
 
 Immich keeps the photos and videos, at `immich.<domain>` and in its own app, with the home's one password. It runs without machine learning, so it can't search by what's in a picture or find faces yet.
+
+Vaultwarden keeps the owner's passwords for websites, at `vault.<domain>` and in Bitwarden's apps, opened by the home's one password. That password also encrypts the logins, so a new one means wrapping the vault's key again:
+
+```mermaid
+sequenceDiagram
+    participant home_server
+    participant vaultwarden
+    participant devices
+
+    home_server ->> vaultwarden: shut the door, keep the account as it is beside the new one
+    home_server ->> vaultwarden: open a login with the old password, then change it
+    home_server ->> vaultwarden: sign in again with the new one and open a login
+    alt it opens
+        home_server ->> vaultwarden: open the door
+        devices ->> vaultwarden: ask the owner for the new password, once
+    else
+        home_server ->> vaultwarden: put the old account back, the door stays shut, try again
+        home_server -->> devices: after an hour, one message to the owner
+    end
+```
+
+- While the door is shut, whoever is signed in still has their logins, and a lost phone gets nothing.
+- Only the home changes that password. From outside, a new password, new keys, a second step and deleting the account are closed, because the home couldn't open the vault after them.
 
 ### Build and flash
 

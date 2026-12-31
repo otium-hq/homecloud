@@ -1,5 +1,5 @@
 # otium-copy [for-update]    copy everything a home would miss into /var/lib/otium-copy, while its apps run. For the backup
-#                            and the updater. Immich's, Paperless's, Synapse's and wger's files are only listed in copy.nix:
+#                            and the updater. Immich's, Paperless's, Synapse's, Vaultwarden's and wger's files are only listed in copy.nix:
 #                            they're written once or replaced whole. Only Immich's thumbnails and video copies are rewritten in
 #                            place, when it makes them again, and it can. For an update, agents that give no copy are stopped,
 #                            and stay off. And Immich's database is in it, which has a backup of its own (photo-backup.sh)
@@ -74,6 +74,7 @@ for _ in 1 2 3; do
   part chat database synapse --exclude-table-data=e2e_one_time_keys_json # Synapse's docs: never restore this one
   part documents database paperless
   part health database wger
+  part vault database vaultwarden
   part photos photos
   part calendar calendar
   part agents agents_somehow

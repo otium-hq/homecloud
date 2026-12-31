@@ -3,17 +3,17 @@
 { pkgs, ... }:
 let
   cfg = import ../cfg.nix;
-  accounts = map (file: pkgs.callPackage file { }) [ ./immich-account.nix ./matrix-account.nix ./paperless-account.nix ./radicale-account.nix ./wger-account.nix ];
+  accounts = map (file: pkgs.callPackage file { }) [ ./immich-account.nix ./matrix-account.nix ./paperless-account.nix ./radicale-account.nix ./vaultwarden-account.nix ./wger-account.nix ];
 in
 {
-  imports = [ ./immich.nix ./paperless.nix ./radicale.nix ./synapse.nix ./values.nix ./wger.nix ];
+  imports = [ ./immich.nix ./paperless.nix ./radicale.nix ./synapse.nix ./values.nix ./vaultwarden.nix ./wger.nix ];
 
   systemd.services.owner-accounts = {
     description = "Make the owner's account in every app";
     wantedBy = [ "multi-user.target" ];
     requires = [ "home-values.service" ];
-    wants = [ "docker-immich.service" "docker-paperless.service" "docker-radicale.service" "docker-synapse.service" "docker-wger.service" ];
-    after = [ "home-values.service" "docker-immich.service" "docker-paperless.service" "docker-radicale.service" "docker-synapse.service" "docker-wger.service" ];
+    wants = [ "docker-immich.service" "docker-paperless.service" "docker-radicale.service" "docker-synapse.service" "docker-vaultwarden.service" "docker-wger.service" ];
+    after = [ "home-values.service" "docker-immich.service" "docker-paperless.service" "docker-radicale.service" "docker-synapse.service" "docker-vaultwarden.service" "docker-wger.service" ];
     path = accounts ++ [ pkgs.curl pkgs.diceware pkgs.jq ];
     serviceConfig = {
       Type = "oneshot";
@@ -52,6 +52,15 @@ in
       # Off while its photos are still coming back (restore-photos.sh, which starts this again)
       [[ -e /var/lib/otium-backup/photos-coming ]] ||
         { ready ${toString cfg.immich.port}/api/server/ping && timeout 120 otium-immich-account create "$login" "$name" < password; } || failed=1
+      { ready ${toString cfg.vaultwarden.port}/alive && timeout 120 otium-vaultwarden-account create "$login" "$name" < password; } || failed=1
+      # The vault is shut until it takes the home's new password (vaultwarden-account.sh). It should be seconds, and we go on trying
+      new=vaultwarden/$login.new
+      if [[ -e $new && $(($(date +%s) - $(stat -c %Y "$new"))) -gt 3600 && ! vaultwarden/told -nt $new ]]; then
+        otium-matrix-account notice "$login" "vault-$(stat -c %Y "$new")" \
+          "The website passwords you saved are safe, but their vault is closed. It hasn't taken your home's new password yet, and I keep trying. Once it has, Bitwarden asks for that password on your phone and laptop, and everything is there again. You'll find it on your phone: open OTIUM Setup and tap Show my login." \
+          "Las contraseñas de sitios web que guardaste están a salvo, pero su caja fuerte está cerrada. Todavía no ha aceptado la nueva contraseña de tu casa, y lo sigo intentando. Cuando la acepte, Bitwarden te la pedirá en el teléfono y en tus otros dispositivos, y todo volverá a estar ahí. La encuentras en tu teléfono: abre OTIUM Setup y toca Ver mis datos de acceso." &&
+          touch vaultwarden/told
+      fi
       # Reason: sign-up reads these only when it starts, and an app that was slow to answer comes late
       [[ $(sign_ins) == "$before" ]] || systemctl try-restart --no-block signup.service || true
       exit $failed

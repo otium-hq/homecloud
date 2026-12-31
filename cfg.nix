@@ -91,6 +91,15 @@
       hash = "sha256-mi/auiF4OU0yrzaerwrZkp0DXmzJkCUrxv0yW0QTRhI=";
     };
   };
+  vaultwarden = {
+    port = 8012; # loopback; Caddy fronts it as vault.<domain>
+    image = {
+      imageName = "vaultwarden/server";
+      finalImageTag = "1.38.0-alpine";
+      imageDigest = "sha256:2a74f1a9c84a5c51a516e506628b0ceadc4b86d59612857a724f4a0f91aa9707";
+      hash = "sha256-WwPR1cRTi8AcOCjsOyeCmSpfuM9BgIZMYwptCQeZuWw=";
+    };
+  };
   signup = {
     port = 8787; # loopback; Caddy fronts it as signup.<domain>
     codePort = 8788; # the home's own network only; routers must never forward it

@@ -22,6 +22,7 @@ let
       CALENDAR = local apps.radicale;
       HEALTH = local apps.wger;
       PHOTOS = local apps.immich;
+      VAULT = local apps.vaultwarden;
       NOTIFICATIONS = local apps.ntfy;
       AGENTS = local apps.openclaw;
       SIGN_UP = local apps.signup;

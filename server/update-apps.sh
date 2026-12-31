@@ -17,6 +17,7 @@ works() {
     calendar) get -K <(password "$login" "radicale/$login") -X PROPFIND -H "Depth: 0" "$CALENDAR/$login/" ;;
     # Reason: Immich asks its database whether the owner's account is there, so this needs no sign-in
     photos) [[ $(curl -sS --fail --max-time 10 "$PHOTOS/api/server/config" | jq .isInitialized) == true ]] ;;
+    vault) get "$VAULT/alive" ;; # it asks its database
     notifications) get -K <(password phone ntfy-phone-password) "$NOTIFICATIONS/upcheck/auth" ;;
     agents) get "$AGENTS/readyz" ;;
 

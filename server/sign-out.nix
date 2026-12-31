@@ -53,7 +53,7 @@ in
     description = "Sign the old phone out of every service";
     requires = [ "home-values.service" ];
     after = [ "home-values.service" "docker-ntfy.service" "owner-accounts.service" "signup.service" "update-check.service" ];
-    path = map (file: pkgs.callPackage file { }) [ ./immich-account.nix ./matrix-account.nix ./paperless-account.nix ./radicale-account.nix ./wger-account.nix ] ++ [ pkgs.curl pkgs.diceware pkgs.docker pkgs.jq pkgs.sqlite pkgs.util-linux ];
+    path = map (file: pkgs.callPackage file { }) [ ./immich-account.nix ./matrix-account.nix ./paperless-account.nix ./radicale-account.nix ./vaultwarden-account.nix ./wger-account.nix ] ++ [ pkgs.curl pkgs.diceware pkgs.docker pkgs.jq pkgs.sqlite pkgs.util-linux ];
     startLimitIntervalSec = 0; # never give up
     unitConfig.ConditionPathExists = request; # Reason: another try after it's done would make new passwords again
     serviceConfig = { Type = "oneshot"; EnvironmentFile = "/run/otium/home.env"; Restart = "on-failure"; RestartSec = 10; };
@@ -126,8 +126,12 @@ in
         [[ -e /var/lib/otium-backup/photos-coming ]] || new_password immich
       }
 
+      # Reason: a vault that can't take it yet is shut, which is enough for a lost phone, and must not keep the new one waiting
+      new_vault_password() { new_password vaultwarden || [[ ! -e /run/otium-vault-open ]]; }
+
       # Reason: one broken app must not leave the lost phone in the others
       ${lib.optionalString (config.systemd.services ? owner-pages) "sign_out \"Mercury's browser\" forget_browsers"}
+      sign_out vault new_vault_password
       sign_out notifications new_ntfy_password
       sign_out chat new_password matrix
       sign_out documents new_password paperless
@@ -156,10 +160,11 @@ in
       # Not when a home whose apps had different passwords gets one for its first phone. Asked as sign-up, whose file it is
       if [[ $(runuser -u signup -- sqlite3 /var/lib/signup/signup.db "SELECT count(*) FROM phones WHERE signed_out AND phone != 'nobody'") -gt 0 ]]; then
         timeout 60 otium-matrix-account notice "$login" "password-$(stat -c %Y /var/lib/otium/password)" \
-          "Your home has a new password now. Your other devices will ask for it once. You'll find it on your phone: open OTIUM Setup and tap Show my login." \
-          "Tu casa tiene ahora una contraseña nueva. Tus otros dispositivos te la pedirán una vez. La encuentras en tu teléfono: abre OTIUM Setup y toca Ver mis datos de acceso." || true
+          "Your home has a new password now. Your other devices will ask for it once. You'll find it on your phone: open OTIUM Setup and tap Show my login. If your old phone is lost and someone could open it, change your most important website passwords too." \
+          "Tu casa tiene ahora una contraseña nueva. Tus otros dispositivos te la pedirán una vez. La encuentras en tu teléfono: abre OTIUM Setup y toca Ver mis datos de acceso. Si has perdido el teléfono anterior y alguien podría abrirlo, cambia también las contraseñas de tus sitios web más importantes." || true
       fi
       ${lib.optionalString (config.systemd.services ? owner-pages) "systemctl start --no-block owner-pages.service || true"} # with the new password
+      [[ -e /run/otium-vault-open ]] || systemctl restart --no-block owner-accounts.service # it goes on trying
     '';
   };
 }

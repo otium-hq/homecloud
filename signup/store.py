@@ -23,6 +23,7 @@ SPANISH_APPS = {
     "calendar": "calendario",
     "health": "salud",
     "photos": "fotos",
+    "vault": "caja fuerte",
 }
 
 
