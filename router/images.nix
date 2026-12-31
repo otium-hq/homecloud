@@ -18,8 +18,8 @@ let
   });
   virtual = { inherit pkgs release cachePath; target = "x86"; variant = "64"; profile = "generic"; };
 in
-{
-  asus_zenwifi-bt8 = build (profiles.identifyProfile "asus_zenwifi-bt8") "asus_zenwifi-bt8" [ ];
+pkgs.lib.genAttrs [ "asus_zenwifi-bt8" "glinet_gl-mt6000" "openwrt_one" ] (model: build (profiles.identifyProfile model) model [ ])
+// {
   # For the test only: a virtual router with simulated radios, and somebody else's plain OpenWrt router
   virtual = build virtual "virtual" [ "kmod-mac80211-hwsim" "wpad-basic-mbedtls" ];
   foreign = imagebuilder.lib.build (virtual // { packages = [ "luci" ]; });

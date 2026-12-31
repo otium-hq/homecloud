@@ -29,6 +29,8 @@
       };
       packages.x86_64-linux.image = self.nixosConfigurations.server.config.system.build.image;
       packages.x86_64-linux.router-bt8 = routers.asus_zenwifi-bt8;
+      packages.x86_64-linux.router-flint2 = routers.glinet_gl-mt6000;
+      packages.x86_64-linux.router-openwrt-one = routers.openwrt_one;
       packages.x86_64-linux.check-home = pkgs.callPackage ./server/check-home.nix { users = self.nixosConfigurations.server.config.users.users; };
       # What CI runs on every push: each check below that starts no virtual machine
       packages.x86_64-linux.quick-checks = pkgs.linkFarm "quick-checks" (nixpkgs.lib.filterAttrs (_: check: !(check ? driver)) self.checks.x86_64-linux);
