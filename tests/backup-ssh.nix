@@ -27,7 +27,7 @@ in
       security.pki.certificateFiles = [ "${cert}/cert.pem" ];
       environment.systemPackages = [ accept pkgs.socat ];
       systemd.tmpfiles.rules = [ "C /boot/otium-home.json 0600 - - - ${pkgs.callPackage ./home.nix { }}" ];
-      virtualisation = { memorySize = 6144; cores = 4; diskSize = 20480; };
+      virtualisation = { memorySize = 6144; cores = 4; diskSize = 30720; };
     };
     storage = {
       networking.firewall.allowedTCPPorts = [ 443 ];

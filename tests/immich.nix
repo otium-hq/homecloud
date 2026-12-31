@@ -9,7 +9,7 @@ let
   server = { nodes, ... }: {
     imports = [ ../server/backup.nix ../server/sign-out.nix ];
     otium.openclaw.model = { baseUrl = "http://${nodes.storage.networking.primaryIPAddress}:9000/v1"; name = "test-model"; contextTokens = 32000; };
-    virtualisation = { memorySize = 8192; cores = 4; diskSize = 20480; };
+    virtualisation = { memorySize = 8192; cores = 4; diskSize = 30720; };
   };
   photo = pkgs.runCommand "beach.jpg" { nativeBuildInputs = [ pkgs.imagemagick ]; } "magick -size 1600x1200 gradient:sienna-skyblue $out";
   # Reason: MPEG-4 in AVI, which no browser plays, so Immich has to make a copy that one can
