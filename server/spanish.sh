@@ -51,7 +51,7 @@ in_spanish() { # a reason, an answer of otium-backup without its "yes:" or "no:"
     "the new release couldn't be prepared") echo "no se pudo preparar la versión nueva" ;;
     "restic says: "*) echo "$1" ;;
     *)
-      sed -e "s/Mercury's browser/el navegador de Mercury/" -e 's/notifications/notificaciones/; s/documents/documentos/; s/calendar/calendario/; s/health/salud/; s/agents/asistentes/' \
+      sed -e "s/Mercury's browser/el navegador de Mercury/" -e 's/notifications/notificaciones/; s/documents/documentos/; s/calendar/calendario/; s/health/salud/; s/photos/fotos/; s/agents/asistentes/' \
         -e 's/sign-up/alta de teléfonos/; s/everything (it stopped halfway)/todo (se interrumpió a medias)/; s/passwords (they kept changing)/contraseñas (cambiaban sin parar)/' <<< "$1"
       ;;
   esac

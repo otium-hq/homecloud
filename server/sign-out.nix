@@ -53,7 +53,7 @@ in
     description = "Sign the old phone out of every service";
     requires = [ "home-values.service" ];
     after = [ "home-values.service" "docker-ntfy.service" "owner-accounts.service" "signup.service" "update-check.service" ];
-    path = map (file: pkgs.callPackage file { }) [ ./matrix-account.nix ./paperless-account.nix ./radicale-account.nix ./wger-account.nix ] ++ [ pkgs.diceware pkgs.docker pkgs.jq pkgs.sqlite pkgs.util-linux ];
+    path = map (file: pkgs.callPackage file { }) [ ./immich-account.nix ./matrix-account.nix ./paperless-account.nix ./radicale-account.nix ./wger-account.nix ] ++ [ pkgs.diceware pkgs.docker pkgs.jq pkgs.sqlite pkgs.util-linux ];
     startLimitIntervalSec = 0; # never give up
     unitConfig.ConditionPathExists = request; # Reason: another try after it's done would make new passwords again
     serviceConfig = { Type = "oneshot"; EnvironmentFile = "/run/otium/home.env"; Restart = "on-failure"; RestartSec = 10; };
@@ -124,6 +124,7 @@ in
       sign_out documents new_password paperless
       sign_out calendar new_password radicale
       sign_out health new_health_password
+      sign_out photos new_password immich
 
       if [[ -n $failed ]]; then
         # Reason: made where only root can write; in sign-up's folder this name could be a link to somewhere else
