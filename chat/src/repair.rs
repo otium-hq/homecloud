@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::time::Instant;
 
-use matrix_sdk::Room;
+use matrix_sdk::{Room, RoomMemberships};
 use matrix_sdk::config::SyncSettings;
 use matrix_sdk::room::MessagesOptions;
 use matrix_sdk::ruma::events::relation::Reply;
@@ -61,7 +61,7 @@ pub async fn new_device(args: &Args) -> Result<()> {
     Ok(())
 }
 
-/// Once the gateway is up: per chat, a reply to the first message from someone else since K/off-since (less
+/// Once the gateway is up: per chat of two, a reply to the first message from someone else since K/off-since (less
 /// Synapse's two minutes) and before the start, with nothing from the agent after it. Then off-since goes.
 pub async fn missed(args: &Args) -> Result<()> {
     let (Some(keys), Some(started)) = (&args.keys, args.started) else { return Err("needs --keys and --started".into()) };
@@ -71,7 +71,12 @@ pub async fn missed(args: &Args) -> Result<()> {
     let device = keys::ready(args).await?;
     device.client.sync_once(SyncSettings::default()).await?;
     let me = device.client.user_id().ok_or("not signed in")?.to_string();
+    // Reason: in a chat of more than two an agent only answers when it's mentioned, and "someone else" could be
+    // another agent or the home's own notices
     for room in device.client.joined_rooms() {
+        if room.members(RoomMemberships::JOIN).await?.len() != 2 {
+            continue;
+        }
         let Some(first) = first_unanswered(&room, &me, since.saturating_sub(SEEN_WITHIN_MS), started).await? else {
             continue;
         };

@@ -4,7 +4,8 @@ mod common;
 
 use common::owner::history;
 use common::{Home, lines, show};
-use serde_json::Value;
+use matrix_sdk::reqwest::Method;
+use serde_json::{Value, json};
 
 const ENGLISH: &str = "I was off and missed this. Please send it again.";
 
@@ -15,6 +16,20 @@ fn now_ms() -> u64 {
 async fn say(home: &Home, login: &str, keys: &str, room: &str, text: &str) {
     let out = home.run(&["say", login, room, "--keys", &home.keys(keys).to_string_lossy()], text).await;
     assert_eq!(out.status.code(), Some(0), "{}", show(&out));
+}
+
+/// A chat of more than two, made by the first: here an agent only answers when it's mentioned
+async fn group(home: &Home, logins: &[&str]) -> String {
+    let token = home.puppet(logins[0]).await;
+    let invite: Vec<_> = logins[1..].iter().map(|l| home.user(l)).collect();
+    let body = json!({ "preset": "private_chat", "invite": invite });
+    let room = home.call(Some(&token), Method::POST, "/_matrix/client/v3/createRoom", Some(body)).await;
+    let room = room["room_id"].as_str().unwrap().to_owned();
+    for login in &logins[1..] {
+        let joiner = home.puppet(login).await;
+        home.call(Some(&joiner), Method::POST, &format!("/_matrix/client/v3/join/{room}"), Some(json!({}))).await;
+    }
+    room
 }
 
 /// What the owner's phone reads in the room
@@ -30,7 +45,11 @@ async fn the_first_unanswered_message_before_the_start_gets_one_reply() {
     let home = Home::start("missed-reply").await;
     let room = history(&home, "Hello").await;
     let keys = home.keys("mercury");
+    home.account("venus").await;
+    let three = group(&home, &["mercury", "owner", "venus"]).await;
     std::fs::write(keys.join("off-since"), format!("{}\n", now_ms())).unwrap();
+    say(&home, "owner", "phone", &three, "To both of you").await;
+    say(&home, "venus", "venus", &three, "From another agent").await;
     say(&home, "owner", "phone", &room, "Answered").await;
     say(&home, "mercury", "mercury", &room, "Reply").await;
     say(&home, "owner", "phone", &room, "Missed one").await;
@@ -58,4 +77,5 @@ async fn the_first_unanswered_message_before_the_start_gets_one_reply() {
     assert_eq!(asks[0]["in_reply_to"], id_of("Missed one"), "{read:#?}");
     assert_eq!(asks[0]["sender"], home.user("mercury"));
     assert!(phone(&home, &later).await.iter().all(|m| m["body"] != ENGLISH), "nothing asked where all came after the start");
+    assert!(phone(&home, &three).await.iter().all(|m| m["body"] != ENGLISH), "nothing asked in a chat of three");
 }
