@@ -146,7 +146,8 @@ in
     capabilities = { NET_RAW = false; NET_ADMIN = false; };
     # Reason: TZ comes from home.env, so a repeating job without a zone runs on the home's clock. home-time-plugin does it for a one-time one
     # Reason: nothing here reads the image's own health check, so it would only cost time
-    extraOptions = [ "--security-opt=no-new-privileges:true" "--security-opt=seccomp=${syscalls}" "--env=TZ" "--no-healthcheck" ];
+    # Reason: Docker gives it 10 seconds to stop, and a long answer can take more
+    extraOptions = [ "--security-opt=no-new-privileges:true" "--security-opt=seccomp=${syscalls}" "--env=TZ" "--no-healthcheck" "--stop-timeout=60" ];
   };
   config.systemd.services.docker-openclaw = {
     requires = [ "home-values.service" ];
