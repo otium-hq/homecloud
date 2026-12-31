@@ -37,6 +37,7 @@ in
         LAN = config.otium.lanInterface;
         ZONES = "${pkgs.tzdata}/share/zoneinfo/zone.tab";
         SETTINGS = ./settings.sh;
+        IMAGES = cfg.images;
       };
       serviceConfig = {
         Type = "oneshot";

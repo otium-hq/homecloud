@@ -18,6 +18,26 @@ find_router() {
   jq -e '.name == "otium-router"' <<< "$page" > /dev/null 2>&1
 }
 
+updates=/var/lib/otium/router-update.json # {"tries": {build: how often}, "last": {"from", "to", "ended"}} (update.sh)
+# Sets now, next, old and new: the image on the router, a newer one, and both files. Fails when there's nothing to put on
+# Reason: two tries, because the provider may be down just when the new image has to prove itself
+find_image() {
+  [[ -s $updates ]] || echo '{}' > "$updates"
+  local plan # everything the router says stays inside jq
+  plan=$(jq -r --argjson page "$page" --slurpfile updates "$updates" '(.[$page.model] // {}) as $all | ($all | keys | max_by(tonumber)) as $next
+    | select($next and ($next | tonumber) > $page.build and ($updates[0].tries[$next] // 0) < 2)
+    | [($page.build | tostring), $next, $all[$page.build | tostring] // "none", $all[$next]] | @tsv' "$IMAGES")
+  if [[ -z $plan ]]; then return 1; fi
+  # shellcheck disable=SC2034 # claim.sh reads only old
+  IFS=$'\t' read -r now next old new <<< "$plan"
+}
+
+# ended HOW FROM TO: notes how an update went (update.sh)
+ended() {
+  jq --arg ended "$1" --argjson from "$2" --argjson to "$3" '.last = {$from, $to, $ended}' "$updates" > "$updates.tmp"
+  mv "$updates.tmp" "$updates"
+}
+
 # Reason: a fresh router lets root in without a key or password, a claimed one only with our key; this one call does both.
 # A reset makes a new host key, so there's none to remember
 on_router() {

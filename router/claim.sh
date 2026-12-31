@@ -1,7 +1,9 @@
 # Sets up the router this server is plugged into, if it's one of ours. Runs every few minutes (claim.nix).
 # Comes after gateway.sh. Reads ZONES (tzdata's zone.tab) and SETTINGS (settings.sh)
 password=/var/lib/otium/router-password
-answer=/run/otium/router.json # for the page beside the power button: {"internet": "public" | "private" | "shared" | "none"}
+# For the page beside the power button, and the agents: {"internet": "public" | "private" | "shared" | "none", "image": the build
+# it has, "newest": the newest there is for it, "update": whether update.sh would put that on}
+answer=/run/otium/router.json
 # Reason: the page takes the file as true, so it only stays when this run ends with a fresh one
 fresh=""
 trap '[[ -n $fresh ]] || rm -f "$answer" "$answer.tmp"' EXIT
@@ -45,7 +47,20 @@ case $(sed -n 's/^wan=//p' <<< "$said") in
   100.6[4-9].* | 100.[7-9][0-9].* | 100.1[01][0-9].* | 100.12[0-7].*) internet=shared ;;
   *) internet=public ;;
 esac
-jq -nc --arg internet "$internet" '{$internet}' > "$answer.tmp"
+if find_image && [[ $old != none ]]; then update=true; else update=false; fi
+jq -c --arg internet "$internet" --argjson page "$page" --argjson update "$update" \
+  '{$internet, image: $page.build, newest: ([$page.build, (.[$page.model] // {} | keys[] | tonumber)] | max), $update}' "$IMAGES" > "$answer.tmp"
 chmod 644 "$answer.tmp"
 mv "$answer.tmp" "$answer"
 fresh=1
+
+# An update that nobody saw the end of, because this server went off meanwhile. /run/otium-update-router is there while one runs
+read -r how from to <<< "$(jq -r '.last // {} | "\(.ended) \(.from) \(.to)"' "$updates")"
+if [[ $how == trying && ! -e /run/otium-update-router ]]; then
+  case $(jq .build <<< "$page") in
+    "$from") ended "went back" "$from" "$to" ;;
+    # Reason: with the old image still there, it's waiting for a word that won't come, and goes back soon
+    "$to") if on_router "[ ! -e /etc/otium-update/old ]"; then ended "settings lost" "$from" "$to"; fi ;;
+    *) ended unclear "$from" "$to" ;;
+  esac
+fi

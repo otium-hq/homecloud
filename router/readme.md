@@ -27,6 +27,7 @@ sequenceDiagram
 - A home server restored from its backup has the same key and takes over by itself. A new home without a restore has another key: reset the router.
 - After a reset the Wi-Fi stays off until the home server is on. Until then, use a cable.
 - `/run/otium/router.json` says how the internet line is doing: `{"internet": "public"}`, `"private"` (usually another router is in front), `"shared"` (the provider gives several customers one address) or `"none"`. No file: no OTIUM router, or it doesn't answer.
+- The same file says which image the router has: `{"image": 1, "newest": 2, "update": true}`. `update` is whether the server would put the newest on.
 - The router's own password is in `/var/lib/otium/router-password`.
 - A time zone without a country, like `Etc/UTC`, leaves 6 GHz off: the rules for it differ per country.
 - The internet side is plain DHCP. No login (PPPoE) and no VLAN yet.
@@ -80,8 +81,11 @@ sequenceDiagram
 - Expect a few minutes without Wi-Fi and internet, and about 15 when an image is bad.
 - The way back needs nobody: not the home server, not the internet. The new image only has to start far enough to run a script.
 - What it can't undo: a power cut while the flash is written, or an image that doesn't start at all. Then it's up to the model's boot loader. Models that can't rescue themselves stay out of the published images.
-- Each image gets two tries, in `/var/lib/otium/router-update.json`. After that the router waits for the next image.
-- The server needs a copy of the image that's on the router now. Without one there's no way back, so it doesn't start.
+- Each image gets two tries. After that the router waits for the next image. A try only counts once the router starts writing.
+- How it went is in `/var/lib/otium/router-update.json`: `{"tries": {"2": 1}, "last": {"from": 1, "to": 2, "ended": "went back"}}`. The other endings are at the top of `update.sh`.
+- It needs room in the router's flash for the old image twice, plus 4 MB. Too little, and nothing is installed.
+- The router's settings from right before are in `/var/lib/otium/router-settings.tgz`. If a new image ever starts without them, the server sets the router up like a fresh one, and only what the owner changed on it is gone. That goes back by hand: copy the file to the router, `sysupgrade -r` with it, restart.
+- The server needs a copy of the image that's on the router now. Without one there's no way back, so it doesn't start. So every release carries each image a home may still have.
 - `number` in `images.nix` goes up by one with every published image. `otium.router.images` lists them: `{"model": {"1": "/path", "2": "/path"}}`. None is published yet.
 - What happened: `journalctl -u update-router`.
 
