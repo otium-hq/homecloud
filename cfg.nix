@@ -14,9 +14,9 @@
     pagePort = 8789; # loopback too, for /take-control there
     image = {
       imageName = "openclaw/openclaw";
-      finalImageTag = "2026.12.10-browser"; # with Chromium inside
-      imageDigest = "sha256:ef5b9c7f7fd52d93f7f72718cde5e51fb20b4c13cf8f2430380c6e367b30183d";
-      hash = "sha256-ZK8YYYlOVOPqJPXMhDu/TZymyAAA+/vgrWXdWkJ8fxk=";
+      finalImageTag = "2026.12.25-browser"; # with Chromium inside
+      imageDigest = "sha256:b804334e3445732cc923a129df36080dc51d197c023bcbe53ac38091d6c9c7a1";
+      hash = "sha256-aQMC5wNyoDC5xjgenXuu9og1mTqegFTCL59ZlY51MwE=";
     };
   };
   modelRouter = {

@@ -62,4 +62,5 @@ with part("Mercury reads the owner's mail as other people's words, and can only 
     assert "Party on Friday" not in gone, gone
     home.wait_until_succeeds("systemctl show -P ActiveState mail-mcp.service | grep -x inactive", timeout=60)
     ask("mercury", "good evening", "good evening")
-    assert "mail__" not in str(requests()[-1]["request"]["tools"]) # so he doesn't try
+    # Reason: a running chat keeps its list of tools. That they're gone reaches him as a change to his instructions
+    assert "mail__" not in told(requests()[-1]).rpartition("\n## Tooling\n")[2]

@@ -33,7 +33,7 @@ let
         "--disk-cache-dir=/tmp/browser-cache" # else every hourly backup carries it
         # Reason: a Chromium without a screen calls itself HeadlessChrome. Bitwarden takes that for Safari and never opens. The
         # number is the image's own Chromium, and tests/vault-browser.nix turns red when they differ
-        "--user-agent=Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+        "--user-agent=Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/160.0.0.0 Safari/537.36"
       ];
     };
   } // lib.optionalAttrs (model != null) {
@@ -145,7 +145,7 @@ in
     };
     capabilities = { NET_RAW = false; NET_ADMIN = false; };
     # Reason: TZ comes from home.env, so a repeating job without a zone runs on the home's clock. home-time-plugin does it for a one-time one
-    # Reason: nothing here reads the image's own health check, and in 2026.12.10 it can take the database from a starting OpenClaw
+    # Reason: nothing here reads the image's own health check, so it would only cost time
     extraOptions = [ "--security-opt=no-new-privileges:true" "--security-opt=seccomp=${syscalls}" "--env=TZ" "--no-healthcheck" ];
   };
   config.systemd.services.docker-openclaw = {
