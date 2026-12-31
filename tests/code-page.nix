@@ -46,6 +46,8 @@ in
         home.send_monitor_command("system_powerdown")
         phone.wait_until_succeeds(PAGE, timeout=20)
         phone.succeed(f"{CURL} http://{LAN}:${port}/")
+        home.succeed("echo '{\"internet\": \"none\"}' > /run/otium/router.json") # what router/claim.sh leaves for it
+        phone.succeed(f"{CURL} http://{LAN}:${port}/ | grep 'has no internet'")
 
     with subtest("a public address gets nothing, over IPv4 or IPv6"):
         stranger.succeed("ping -c1 203.0.113.1 && ping -c1 2001:db8::1")

@@ -1,6 +1,7 @@
 """The page that shows a new phone its code."""
 
 import hashlib
+import json
 import sqlite3
 from pathlib import Path
 
@@ -133,3 +134,44 @@ def test_a_spanish_browser_gets_the_page_in_spanish(db_path: Path) -> None:
     assert "Configurar un teléfono nuevo" in page
     assert "No hay ningún teléfono conectado." in page
     assert client.get("/code").json()["code"] in page
+
+
+@pytest.mark.parametrize(
+    ("internet", "english", "spanish"),
+    [
+        ("none", "no internet", "no tiene internet"),
+        ("private", "another router", "otro router"),
+        ("shared", "shares your address", "comparte tu dirección"),
+    ],
+)
+def test_the_page_says_what_is_wrong_with_the_internet(
+    db_path: Path, tmp_path: Path, internet: str, english: str, spanish: str
+) -> None:
+    """The person sees it here, because no message reaches a phone then."""
+    # Arrange
+    router = tmp_path / "router.json"
+    client = TestClient(create_app(db_path, "example.org", router), base_url=SERVER)
+
+    # Act
+    router.write_text(json.dumps({"internet": internet}))
+    pages = [client.get("/", headers={"accept-language": language}).text for language in ("en", "es")]
+
+    # Assert
+    assert english in pages[0]
+    assert spanish in pages[1]
+
+
+def test_the_page_says_nothing_about_an_internet_that_works(db_path: Path, tmp_path: Path) -> None:
+    """Or about one it knows nothing of, behind a router that isn't ours."""
+    # Arrange
+    router = tmp_path / "router.json"
+    client = TestClient(create_app(db_path, "example.org", router), base_url=SERVER)
+
+    # Act
+    unknown = client.get("/").text
+    router.write_text(json.dumps({"internet": "public"}))
+    works = client.get("/").text
+
+    # Assert
+    assert unknown == works
+    assert "internet" not in works

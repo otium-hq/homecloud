@@ -7,6 +7,7 @@ Runs as its own process, so nothing answers outside that window. The unit limits
 """
 
 import hmac
+import json
 import secrets
 import sys
 from contextlib import closing
@@ -24,7 +25,7 @@ from store import connect, new_code, phone_signed_in, sign_out_now, sign_out_sta
 NAME = "otium.local"
 PAGE = """<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><title>New phone</title>
 <h1>Set up a new phone</h1>
-<p><strong>{status}</strong></p>
+{internet}<p><strong>{status}</strong></p>
 <details><summary>Show the code</summary><p><code translate="no">{code}</code></p></details>
 <details><summary>My phone is lost</summary>
 <p>It loses access to everything in your home. You can set up a new phone any time.</p>
@@ -32,12 +33,40 @@ PAGE = """<!doctype html><html lang="en"><meta name="viewport" content="width=de
 <p><a href="/backup">Backup and recovery sheet</a></p>"""
 PAGE_SPANISH = """<!doctype html><html lang="es"><meta name="viewport" content="width=device-width"><title>Teléfono nuevo</title>
 <h1>Configurar un teléfono nuevo</h1>
-<p><strong>{status}</strong></p>
+{internet}<p><strong>{status}</strong></p>
 <details><summary>Mostrar el código</summary><p><code translate="no">{code}</code></p></details>
 <details><summary>He perdido mi teléfono</summary>
 <p>Dejará de tener acceso a todo lo de tu casa. Puedes configurar un teléfono nuevo cuando quieras.</p>
 <form method="post" action="/sign-out?code={code}"><button>Desconectarlo ahora</button></form></details>
 <p><a href="/backup">Copia de seguridad y hoja de recuperación</a></p>"""
+
+# What our router says about its internet line (router/claim.sh). Nothing for one that works
+ROUTER = Path("/run/otium/router.json")
+AWAY = "Away from home, your phone can't reach your home. "
+AWAY_SPANISH = "Fuera de casa, tu teléfono no puede conectarse a tu casa. "
+INTERNET = {
+    "none": "Your home has no internet. Check that your provider's box is on, and the cable from it to your router.",
+    "private": AWAY
+    + "There's another router between yours and the internet, usually your provider's box. Ask them to set it to bridge mode.",
+    "shared": AWAY + "Your internet provider shares your address with other customers. Ask them for a public IPv4 address.",
+}
+INTERNET_SPANISH = {
+    "none": "Tu casa no tiene internet. Comprueba que el aparato de tu operador está encendido, y el cable que va de él a tu router.",
+    "private": AWAY_SPANISH
+    + "Hay otro router entre el tuyo e internet, normalmente el aparato de tu operador. Pídele que lo ponga en modo puente.",
+    "shared": AWAY_SPANISH
+    + "Tu operador comparte tu dirección de internet con otros clientes. Pídele una dirección IPv4 pública.",
+}
+
+
+def _internet(router: Path, spanish: bool) -> str:
+    """What's wrong with the internet line, as HTML. Empty when it works, or when the router isn't one of ours."""
+    try:
+        state = json.loads(router.read_text())["internet"]
+    except FileNotFoundError:
+        return ""
+    problem = (INTERNET_SPANISH if spanish else INTERNET).get(state)
+    return f"<p>{escape(problem)}</p>\n" if problem else ""
 
 
 def _check_host(request: Request) -> None:
@@ -46,7 +75,7 @@ def _check_host(request: Request) -> None:
         raise HTTPException(403)
 
 
-def create_app(db_path: Path, domain: str) -> FastAPI:
+def create_app(db_path: Path, domain: str, router: Path = ROUTER) -> FastAPI:
     """Make a new code and build the app that shows it."""
     code = new_code(db_path)
     app = FastAPI(openapi_url=None)
@@ -65,7 +94,7 @@ def create_app(db_path: Path, domain: str) -> FastAPI:
             idle = "This signs out your current phone." if signed_in else "No phone is signed in."
             working = "Signing out your old phone. This can take a minute."
         status = sign_out_status(db_path, working, spanish) or idle
-        return (PAGE_SPANISH if spanish else PAGE).format(status=escape(status), code=code)
+        return (PAGE_SPANISH if spanish else PAGE).format(internet=_internet(router, spanish), status=escape(status), code=code)
 
     @app.get("/code")
     def for_setup(request: Request) -> dict[str, str | bool]:

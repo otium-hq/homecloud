@@ -270,7 +270,7 @@ The home server is a Framework Desktop (Ryzen AI Max 300), and no VM can stand i
 - Ethernet comes up on its own and gets an address (Realtek RTL8126, driver `r8169`).
 - `journalctl -k | grep -i firmware` shows no failed loads.
 - `/dev/dri/renderD128` exists, so Jellyfin and speech can use the GPU.
-- A short press of the power button opens http://otium.local:8788 and the server stays on; holding it still cuts the power.
+- A short press of the power button opens http://otium.local:8788 and the server stays on; holding it still cuts the power. With a router of ours, the page also says what's wrong with the internet line: none, another router in front, or an address shared with other customers.
 
 ## Layout
 
