@@ -7,7 +7,7 @@ use matrix_sdk::ruma::api::client::message::send_message_event;
 use matrix_sdk::ruma::events::room::message::RoomMessageEventContent;
 use matrix_sdk::ruma::serde::Raw;
 use matrix_sdk::ruma::{RoomId, TransactionId};
-use matrix_sdk::send_queue::RoomSendQueueUpdate;
+use matrix_sdk::send_queue::{LocalEcho, LocalEchoContent, RoomSendQueueUpdate};
 use matrix_sdk::{Client, Room};
 use matrix_sdk_ui::sync_service::{State, SyncService};
 use serde_json::json;
@@ -77,7 +77,7 @@ pub fn read_stdin(client: Client, sync: Arc<SyncService>) {
 }
 
 /// `!shut`: offline, as in a plane: no sync, and the queue keeps what's written. `!open MS`: back, the queue sends
-/// at once and the sync starts MS later, so what was written goes out with the device lists from before.
+/// at once and the sync starts MS after it's through, so what was written goes out with the device lists from before.
 async fn handle(client: &Client, sync: &Arc<SyncService>, line: &str) -> Result<()> {
     if line == "!shut" {
         client.send_queue().set_enabled(false).await;
@@ -87,7 +87,12 @@ async fn handle(client: &Client, sync: &Arc<SyncService>, line: &str) -> Result<
         let hold = Duration::from_millis(ms.parse()?);
         client.send_queue().set_enabled(true).await;
         let sync = sync.clone();
+        let client = client.clone();
         tokio::spawn(async move {
+            // Reason: a slow send would lose the race to the sync and learn of the new devices
+            while client.send_queue().local_echoes().await.is_ok_and(|rooms| rooms.values().flatten().any(waiting)) {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
             tokio::time::sleep(hold).await;
             sync.start().await;
             println!("{}", json!({ "kind": "syncing" }));
@@ -131,4 +136,9 @@ async fn known(client: &Client, id: &RoomId) -> Result<Room> {
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
     Err(format!("not in {id}").into())
+}
+
+/// Still to go: an event the queue hasn't sent and hasn't given up on
+fn waiting(echo: &LocalEcho) -> bool {
+    matches!(echo.content, LocalEchoContent::Event { send_error: None, .. })
 }
