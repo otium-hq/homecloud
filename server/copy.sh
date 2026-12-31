@@ -26,6 +26,9 @@ agents() {
   # Reason: OpenClaw goes on with its archive when a copy is stopped halfway, so the next one needs a name of its own
   local new=$copy/openclaw.new archive=/tmp/otium-copy-$$.tar.gz
   rm -rf $new && mkdir -p $new/state &&
+    # Reason: a command while OpenClaw starts can take its database, and then it can't start. Not /readyz, which also says no
+    # while the chat is broken, and then there'd be no copies
+    curl -sf -m 10 -o /dev/null --retry 60 --retry-delay 2 --retry-max-time 120 --retry-all-errors "$AGENTS/startupz" &&
     # Reason: a broken app can also hang, and then the others would never be copied
     timeout 600 docker exec openclaw sh -c "rm -f /tmp/otium-copy-* && openclaw backup create --output $archive" > /dev/null &&
     # Reason: unpacked, because its archive is compressed as one piece and restic would send all of it every hour.

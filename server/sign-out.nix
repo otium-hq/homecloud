@@ -53,7 +53,7 @@ in
     description = "Sign the old phone out of every service";
     requires = [ "home-values.service" ];
     after = [ "home-values.service" "docker-ntfy.service" "owner-accounts.service" "signup.service" "update-check.service" ];
-    path = map (file: pkgs.callPackage file { }) [ ./immich-account.nix ./matrix-account.nix ./paperless-account.nix ./radicale-account.nix ./wger-account.nix ] ++ [ pkgs.diceware pkgs.docker pkgs.jq pkgs.sqlite pkgs.util-linux ];
+    path = map (file: pkgs.callPackage file { }) [ ./immich-account.nix ./matrix-account.nix ./paperless-account.nix ./radicale-account.nix ./wger-account.nix ] ++ [ pkgs.curl pkgs.diceware pkgs.docker pkgs.jq pkgs.sqlite pkgs.util-linux ];
     startLimitIntervalSec = 0; # never give up
     unitConfig.ConditionPathExists = request; # Reason: another try after it's done would make new passwords again
     serviceConfig = { Type = "oneshot"; EnvironmentFile = "/run/otium/home.env"; Restart = "on-failure"; RestartSec = 10; };
@@ -107,6 +107,9 @@ in
           systemctl start --no-block docker-openclaw.service # whatever came of it: once it runs, the next try goes the way below
           return $result
         fi
+        # Reason: a command while OpenClaw starts can take its database, and then it can't start. The next try is 10 seconds away.
+        # Not /readyz, which also says no while the chat is broken, and then a new phone would wait for good
+        curl -sf -m 10 -o /dev/null http://127.0.0.1:${toString (import ../cfg.nix).openclaw.port}/startupz || return
         # Reason: a one-time token that nobody used yet would still pair a phone for ten minutes
         timeout 60 docker exec openclaw node --input-type=module -e \
           'await (await import("openclaw/plugin-sdk/device-bootstrap")).clearDeviceBootstrapTokens(); process.exit()' || return

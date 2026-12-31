@@ -7,8 +7,10 @@ let
   python = pkgs.python3.withPackages (p: [ p.fastapi p.uvicorn ]);
   door = pkgs.writeShellApplication {
     name = "browser-door";
-    runtimeInputs = [ pkgs.coreutils pkgs.docker ];
-    text = "timeout 60 docker exec -i openclaw node --input-type=module - < ${./browser-door.mjs}";
+    runtimeInputs = [ pkgs.coreutils pkgs.curl pkgs.docker ];
+    # Reason: a command while OpenClaw starts can take its database, and then it can't start. The page asks again every 10 seconds.
+    # Not /readyz, which also says no while the chat is broken, and then the browser would never open
+    text = "curl -sf -m 5 -o /dev/null http://127.0.0.1:${toString cfg.port}/startupz && timeout 60 docker exec -i openclaw node --input-type=module - < ${./browser-door.mjs}";
   };
 in
 {

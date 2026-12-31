@@ -137,9 +137,10 @@ in
         assert old.succeed("systemctl list-units --failed --plain --no-legend") == ""
         sheet = old.succeed("otium-backup sheet")
 
-    with subtest("a copy that dies halfway doesn't count as a good one"):
+    with subtest("a copy that dies halfway doesn't count as a good one, and the next lets a starting OpenClaw start"):
         old.execute("timeout -s KILL 0.3 otium-copy")
         assert "stopped halfway" in old.succeed("cat /var/lib/otium-copy/failed")
+        assert old.succeed("systemctl restart docker-openclaw.service", "otium-copy", "systemctl show -P NRestarts docker-openclaw.service", timeout=600).split()[-1] == "0"
 
     old.succeed("truncate -s 0 /root/.cache/restic/*/version", "sync")  # what a badly timed power cut leaves
     old.crash()  # and its drive is gone
