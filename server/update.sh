@@ -61,13 +61,7 @@ give_up() { # no update tonight, because of $why: the home goes on as it was
     back_to "$running" || echo "the boot menu couldn't be put back" >&2
     rm $trying # Reason: otherwise no backup runs, and a later start could undo everything since tonight
   fi
-  echo "no update: $why" | tee -a $dir/blocked >&2 # a line for each night
-  if [[ $(wc -l < $dir/blocked) -ge 7 && ! -e $dir/blocked-told ]]; then
-    notice "blocked-$RELEASE" \
-      "Your home hasn't been able to update itself for 7 nights. Reason: $why. It keeps trying every night." \
-      "Tu casa lleva 7 noches sin poder actualizarse. Motivo: $(in_spanish "$why"). Lo sigue intentando cada noche."
-    touch $dir/blocked-told
-  fi
+  no_update
 }
 
 # As the user it belongs to, because sign-up answers strangers and could have put anything in its folder
@@ -82,10 +76,14 @@ case $1 in
 
   install)
     # Reason: ask again, because a bad release may have been stopped since the download
-    if [[ -e $trying ]] || ! choose; then exit; fi
+    if [[ -e $trying ]]; then exit; fi
+    why="the new release couldn't be downloaded"
+    if ! choose; then
+      if [[ -e $dir/asked ]]; then no_update; fi
+      exit
+    fi
     # From here on there's a release for this home, so whatever stops it is something in the home
     trap give_up EXIT
-    why="the new release couldn't be downloaded"
     [[ $(readlink -f $dir/next) == "$next" ]]
     why="its apps couldn't be checked"
     # Reason: with the patience a new release gets, or an app that's only slow would count as broken. Everything still
@@ -152,13 +150,14 @@ case $1 in
 
     lost_phone
     # The new release may have repaired these
-    if otium-update-apps "${broken[@]}"; then exit; fi
+    if otium-update-apps "${broken[@]}"; then answer "Your home is up to date, and everything works." "Tu casa está actualizada y todo funciona."; exit; fi
     mapfile -t broken < $dir/waiting-for
     rm $dir/waiting-for
     for app in "${broken[@]}"; do report "$RELEASE" "still-$app"; done
     notice "still-broken-$RELEASE" \
       "Your home updated itself. This still isn't working, and it wasn't before the update either: $(join "${broken[@]}")." \
       "Tu casa se ha actualizado. Esto sigue sin funcionar, y tampoco funcionaba antes: $(in_spanish "$(join "${broken[@]}")")."
+    rm -f $dir/asked
     ;;
 
   begin)
@@ -192,7 +191,7 @@ case $1 in
   tell)
     release=$(tail -n 1 $dir/failed)
     notice "update-$release" "An update didn't work. Everything is as it was." "Una actualización no ha funcionado. Todo sigue como estaba."
-    rm $dir/tell
+    rm -f $dir/tell $dir/asked
     report "$release" "$(head -n 1 $dir/waiting-for 2> /dev/null || echo start)"
     rm -f $dir/waiting-for
     lost_phone

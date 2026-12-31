@@ -172,7 +172,7 @@ in
     with part("every agent has the tools we picked, and no other"):
         everyone = set("apply_patch automations edit memory_get memory_search read session_status skills_read web_fetch web_search write".split())
         picked = {"assistant": everyone | {"browser", "sessions_spawn", "sessions_yield", "subagents"} | {f"mail__{tool}" for tool in ["list_available_accounts", "list_mailboxes", "list_emails_metadata", "get_emails_content", "save_draft"]}, "mind": everyone, "body": everyone | {f"wger__{tool}" for tool in json.loads('${builtins.toJSON (import ../server/wger-tools.nix)}')},
-                  "engineer": everyone | {"home_backup"}}
+                  "engineer": everyone | {"home_backup", "home_update"}}
         got: dict[str, set[str]] = {agent: set() for agent in picked}
         for r in requests():
             got[who(r)] |= {t["function"]["name"] for t in r["request"].get("tools", [])}

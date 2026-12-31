@@ -152,7 +152,7 @@ in
         immich(new, secret)
 
     with subtest("photos that can't come back don't keep Immich closed for good, and their backup stays untouched"):
-        ask = "printf without-photos | ${lib.getExe pkgs.socat} -t 60 - UNIX-CONNECT:/run/agent-door/backup"
+        ask = "printf without-photos | ${lib.getExe pkgs.socat} -t 60 - UNIX-CONNECT:/run/agent-door/ask"
         before = kept("/photos")
         new.succeed("rm -rf /var/lib/otium /var/lib/otium-backup")
         new.shutdown()

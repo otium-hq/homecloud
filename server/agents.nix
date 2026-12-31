@@ -14,17 +14,17 @@ let
     assistant = { name = "Mercury"; picture = "sha256-qlsCkDGaBumEhN2yN3kx7YRIkpOwnf7AGZPBapfVW30="; tools = null; }; # notMercury, below
     mind = { name = "Minerva"; picture = "sha256-8MeODjMS0fLix795ONjz6tMFCLlg+MMcKejcHN+asw0="; tools = everyone; };
     body = { name = "Atlas"; picture = "sha256-KB4NZHHI5AHFVKYtpKCdEokiy6cV4Gr1h0MvXBRIUqE="; tools = everyone ++ map (tool: "wger__${tool}") (import ./wger-tools.nix); };
-    engineer = { name = "Vulcan"; picture = "sha256-VPJUNpfR0CYr2ffOVHnstBj2I88KM66Y+pDO1gky/hg="; tools = everyone ++ [ "home_backup" ]; };
+    engineer = { name = "Vulcan"; picture = "sha256-VPJUNpfR0CYr2ffOVHnstBj2I88KM66Y+pDO1gky/hg="; tools = everyone ++ [ "home_backup" "home_update" ]; };
     frontdesk = { name = "Janus"; tools = [ ]; }; # strangers talk to him, so he gets nothing, and no chat
   } notReady;
   team = lib.remove "assistant" (lib.attrNames chatting);
-  # Reason: OpenClaw lets Vulcan keep home_backup in work from Mercury only when Mercury has a deny list and no allow list. So
+  # Reason: OpenClaw lets Vulcan keep his own tools in work from Mercury only when Mercury has a deny list and no allow list. So
   # these are all its other tools. A new release can bring more: tests/agents.nix fails when anyone gets a tool we didn't pick
   notMercury = [
     "group:github" "group:media" "group:messaging" "group:nodes" "group:runtime"
     "agents_list" "agents_wait" "ask_user" "canvas" "conversations_list" "conversations_send" "conversations_turn" "create_goal"
     "dashboard" "deep_research" "dir_fetch" "dir_list" "dismiss_task" "file_fetch" "file_write" "gateway" "get_goal" "github_read"
-    "github_search" "home_backup" "intent"
+    "github_search" "home_backup" "home_update" "intent"
     "ls" "node_inference" "openclaw" "plugins" "portal" "presence" "progress_card" "screen" "session_project" "sessions" "sessions_create"
     "sessions_history" "sessions_list" "sessions_search" "sessions_send" "show_widget" "skill_library" "skill_workshop" "skills_search"
     "suggest_task" "talk_voice" "terminal" "theme" "transcripts" "update_goal"

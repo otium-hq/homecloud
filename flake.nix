@@ -18,7 +18,7 @@
 
       # What a home gets: every service, on its own disk, with the wired port (whatever slot it sits in) as its network
       nixosModules.home = {
-        imports = [ ./server/image.nix ./router/claim.nix self.nixosModules.server ];
+        imports = [ ./server/image.nix ./server/router-tell.nix ./router/claim.nix self.nixosModules.server ];
         otium.lanInterface = "en+";
         otium.router.enable = true;
       };

@@ -40,7 +40,7 @@ in
 
   testScript = ''
     def agent(words: str) -> str:
-        return home.succeed(f"printf '{words}' | socat -t 60 - UNIX-CONNECT:/run/agent-door/backup")
+        return home.succeed(f"printf '{words}' | socat -t 60 - UNIX-CONNECT:/run/agent-door/ask")
 
     start_all()
     storage.wait_for_open_port(443)

@@ -80,6 +80,10 @@ in
             told = read("otium")
             assert len(told) == (night >= 7), (night, told)
         assert "7 nights" in told[0] and "20 GB" in told[0], told
+        home.succeed("touch /var/lib/otium-update/asked")  # as when the owner asks for one
+        home.fail("systemctl reset-failed update-install.service; systemctl start update-install.service")
+        told = read("otium")
+        assert len(told) == 2 and "wasn't updated" in told[1] and "20 GB" in told[1], told
         home.wait_for_unit("caddy.service")
         home.succeed("rm /var/full", "sync")  # or the power cut brings it back
 
@@ -99,9 +103,11 @@ in
         home.wait_for_unit("caddy.service", timeout=900)
         home.wait_for_unit("owner-accounts.service", timeout=900)
         assert release() == "1", release()
-        install()
+        agents_answer()
+        answer = home.succeed("printf 'update\nhome\nstart' | ${lib.getExe pkgs.socat} -t 60 - UNIX-CONNECT:/run/agent-door/ask")  # the owner asks for it
+        assert "starts in 2 minutes" in answer, answer
         home.connected = False
-        home.wait_until_succeeds("grep -x 2 /etc/otium-release", timeout=600)
+        home.wait_until_succeeds("grep -x 2 /etc/otium-release", timeout=720)
         home.wait_until_succeeds("systemctl show -P ActiveState update-check.service | grep activating", timeout=300)
         power_cut()  # in the new release, before it's known to work: it goes on there
         home.wait_until_succeeds("grep -x 2 /etc/otium-release && test ! -e /var/lib/otium-update/trying", timeout=1200)
@@ -118,6 +124,8 @@ in
         home.wait_until_succeeds("journalctl -b -o cat -u encrypted-chats.service | grep ^Finished", timeout=60)
         agents_answer()
         mercury_answers("after the update")
+        home.wait_until_succeeds("test ! -e /var/lib/otium-update/asked", timeout=300)  # they got their answer
+        assert "is up to date" in read("otium")[-1]
 
     def goes_back(number: int, system: str, reason: str) -> None:
         publish(number, system)
