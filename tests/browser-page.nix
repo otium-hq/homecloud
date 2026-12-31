@@ -105,7 +105,7 @@ in
             # When we can't write to its database, OpenClaw comes back all the same, and the next try goes the normal way
             home.succeed("systemctl stop docker-openclaw.service")
             home.succeed("""systemd-run --setenv=PATH --unit busy ${pkgs.writeShellScript "busy" ''
-              (echo "BEGIN EXCLUSIVE;"; until docker ps -q --filter "name=^openclaw$" | grep -q .; do sleep 0.2; done) | ${lib.getExe pkgs.sqlite} /var/lib/openclaw/state/state/openclaw.sqlite
+              (printf '%s\n' '.timeout 10000' 'BEGIN EXCLUSIVE;'; until docker ps -q --filter "name=^openclaw$" | grep -q .; do sleep 0.2; done) | ${lib.getExe pkgs.sqlite} /var/lib/openclaw/state/state/openclaw.sqlite
             ''}""")
             home.wait_until_fails("${lib.getExe pkgs.sqlite} /var/lib/openclaw/state/state/openclaw.sqlite 'DELETE FROM device_bootstrap_tokens'")
             home.succeed("otium-phone sign-out", timeout=600)
