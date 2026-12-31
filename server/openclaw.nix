@@ -29,7 +29,12 @@ let
       evaluateEnabled = false; # no code of an agent's own in a page: the owner is signed in there, and pages can trick an agent
       # Reason: private addresses are blocked by themselves; the home's public name isn't
       ssrfPolicy.blockedHostnames = [ "{DOMAIN}" "*.{DOMAIN}" ];
-      extraArgs = [ "--disk-cache-dir=/tmp/browser-cache" ]; # else every hourly backup carries it
+      extraArgs = [
+        "--disk-cache-dir=/tmp/browser-cache" # else every hourly backup carries it
+        # Reason: a Chromium without a screen calls itself HeadlessChrome. Bitwarden takes that for Safari and never opens. The
+        # number is the image's own Chromium, and tests/vault-browser.nix turns red when they differ
+        "--user-agent=Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36"
+      ];
     };
   } // lib.optionalAttrs (model != null) {
     models.catalogRefresh.enabled = false; # a list of every model and its price, from catalog.openclaw.ai. A home has one model
@@ -64,6 +69,9 @@ let
 
       # Reason: after a power cut Chrome's lock still names the old container, and OpenClaw wouldn't start the browser again
       rm -f ${dir}/state/browser/*/user-data/Singleton*
+      # Reason: a home's public name may not loop back through its router, so the chat and the vault are mapped straight to Caddy
+      printf '%s\n' "127.0.0.1 localhost" "172.17.0.1 matrix.$DOMAIN vault.$DOMAIN" > /run/otium-openclaw/hosts
+      chmod 644 /run/otium-openclaw/hosts
       ${config.otium.openclaw.prepare}
       # Reason: one missing password would keep the whole gateway off, so it gets a wrong one
       { ${lib.concatStrings (lib.mapAttrsToList (name: file: ''
@@ -127,7 +135,7 @@ in
     image = image.ref;
     pull = "never"; # it ships inside our image
     ports = [ "127.0.0.1:${toString cfg.port}:${toString cfg.port}" ];
-    volumes = [ "${dir}/state:/home/node/.openclaw" ];
+    volumes = [ "${dir}/state:/home/node/.openclaw" "/run/otium-openclaw/hosts:/etc/hosts:ro" ];
     environment = {
       OPENCLAW_DISABLE_BONJOUR = "1";
       OPENCLAW_NO_AUTO_UPDATE = "1"; # updates come with our releases
@@ -143,6 +151,7 @@ in
     after = [ "home-values.service" ];
     serviceConfig = {
       EnvironmentFile = "/run/otium/home.env";
+      RuntimeDirectory = "otium-openclaw";
       StateDirectory = "openclaw";
       StateDirectoryMode = "0700";
       ExecStartPre = [ image.load "${prepare}/bin/openclaw-prepare" ];

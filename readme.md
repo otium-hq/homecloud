@@ -155,6 +155,8 @@ sequenceDiagram
 
 Signing out a lost phone ends its sign-in here too, and any token nobody used. The websites Mercury is signed in to are in the backup, the browser's cache isn't.
 
+Bitwarden's extension in this browser fills in the logins from the owner's vault, and a login that Mercury saves is on the owner's devices too. The home signs it in by itself, at first and again after every new password, and keeps the browser running: a page that has to start it would load before the logins are there.
+
 ### The owner's mail
 
 At `https://openclaw.DOMAIN/mail`, behind the same password, the owner connects a mailbox: the address, then its password. Mercury then reads mail and leaves drafts; it can't send, delete or move anything.

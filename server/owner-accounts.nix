@@ -57,7 +57,7 @@ in
       new=vaultwarden/$login.new
       if [[ -e $new && $(($(date +%s) - $(stat -c %Y "$new"))) -gt 3600 && ! vaultwarden/told -nt $new ]]; then
         otium-matrix-account notice "$login" "vault-$(stat -c %Y "$new")" \
-          "The website passwords you saved are safe, but their vault is closed. It hasn't taken your home's new password yet, and I keep trying. Once it has, Bitwarden asks for that password on your phone and laptop, and everything is there again. You'll find it on your phone: open OTIUM Setup and tap Show my login." \
+          "The website passwords you saved are safe, but their vault is closed. It hasn't taken your home's new password yet, and I keep trying. Once it has, Bitwarden asks for that password on your phone and your other devices, and everything is there again. You'll find it on your phone: open OTIUM Setup and tap Show my login." \
           "Las contraseñas de sitios web que guardaste están a salvo, pero su caja fuerte está cerrada. Todavía no ha aceptado la nueva contraseña de tu casa, y lo sigo intentando. Cuando la acepte, Bitwarden te la pedirá en el teléfono y en tus otros dispositivos, y todo volverá a estar ahí. La encuentras en tu teléfono: abre OTIUM Setup y toca Ver mis datos de acceso." &&
           touch vaultwarden/told
       fi

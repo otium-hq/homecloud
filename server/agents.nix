@@ -98,7 +98,7 @@ in
       channels.matrix = {
         enabled = true;
         homeserver = "https://matrix.{DOMAIN}";
-        network.dangerouslyAllowPrivateNetwork = true; # our own server, see hosts below
+        network.dangerouslyAllowPrivateNetwork = true; # our own server, see hosts in openclaw.nix
         defaultAccount = "mercury";
         dm = { policy = "allowlist"; allowFrom = [ "@{OWNER}:{DOMAIN}" ]; };
         groupPolicy = "disabled";
@@ -112,9 +112,6 @@ in
       };
     };
     otium.openclaw.prepare = ''
-      # Reason: a home's public name may not loop back through its router, so chat is mapped straight to Caddy
-      printf '%s\n' "127.0.0.1 localhost" "172.17.0.1 matrix.$DOMAIN" > /run/otium-openclaw/hosts
-      chmod 644 /run/otium-openclaw/hosts
       ${builtins.readFile ./first-words.sh}
       ${builtins.readFile ./agent-folder.sh}
       ${lib.concatMapStrings (id: "agent_folder ${id} ${words} ${intro}\n") (lib.attrNames agents)}
@@ -122,13 +119,12 @@ in
 
     virtualisation.oci-containers.containers.openclaw.volumes =
       lib.mapAttrsToList (name: files: "${files}:/plugins/${name}:ro") plugins
-      ++ [ "${./home-time-plugin}:/plugins/otium-home-time:ro" "/run/otium-openclaw/hosts:/etc/hosts:ro" ]
+      ++ [ "${./home-time-plugin}:/plugins/otium-home-time:ro" ]
       ++ lib.concatMap (id: map (file: "${words}/workspaces/${id}/${file}:${home}/workspace-${id}/${file}:ro") (ours id)) (lib.attrNames agents);
 
     systemd.services.docker-openclaw = {
       wants = [ "agent-accounts.service" ];
       after = [ "agent-accounts.service" "caddy.service" ];
-      serviceConfig.RuntimeDirectory = "otium-openclaw";
     };
 
     systemd.services.agent-accounts = {
