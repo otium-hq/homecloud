@@ -15,6 +15,8 @@ works() {
     documents) get -H @<(echo "Authorization: Token $(cat "/var/lib/otium/paperless/$login.token")") "$DOCUMENTS/api/documents/?page_size=1" ;;
     health) get -H @<(echo "Authorization: Token $(cat "/var/lib/otium/wger/$login.token")") "$HEALTH/api/v2/weightentry/?limit=1" ;;
     calendar) get -K <(password "$login" "radicale/$login") -X PROPFIND -H "Depth: 0" "$CALENDAR/$login/" ;;
+    # Reason: Immich asks its database whether the owner's account is there, so this needs no sign-in
+    photos) [[ $(curl -sS --fail --max-time 10 "$PHOTOS/api/server/config" | jq .isInitialized) == true ]] ;;
     notifications) get -K <(password phone ntfy-phone-password) "$NOTIFICATIONS/upcheck/auth" ;;
     agents) get "$AGENTS/readyz" ;;
 

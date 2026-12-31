@@ -21,6 +21,7 @@ let
       DOCUMENTS = local apps.paperless;
       CALENDAR = local apps.radicale;
       HEALTH = local apps.wger;
+      PHOTOS = local apps.immich;
       NOTIFICATIONS = local apps.ntfy;
       AGENTS = local apps.openclaw;
       SIGN_UP = local apps.signup;
