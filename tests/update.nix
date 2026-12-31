@@ -1,10 +1,17 @@
 # A home takes a new release by itself: signed by us, downloaded from a server that only hands out files, started at night,
 # and closed to the outside until every app works. The owner's data is still there, also after a release that damages it or
-# one that can't even start: then the home goes back by itself, says so once, and doesn't try that release again.
+# one that can't even start: then the home goes back by itself, says so once, and doesn't try that release again. Its
+# agents are in the chat each time, also while the front door is still shut.
+agents:
 { pkgs, lib, ... }:
 let
   homes = import ./update-homes.nix { inherit pkgs lib; };
-  inherit (homes) home;
+  home = release: {
+    imports = [ (homes.home release) ../server/agents.nix ];
+    otium.workspaces = agents;
+    otium.model = { url = "http://127.0.0.1:1/v1"; name = "never-asked"; contextTokens = 131072; };
+    virtualisation.memorySize = lib.mkForce 8192;
+  };
 in
 {
   name = "update";

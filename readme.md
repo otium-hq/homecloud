@@ -32,7 +32,7 @@ flowchart TD
     end
 
     caddy -- http --> containers
-    openclaw_gateway -- matrix --> caddy
+    openclaw_gateway -- matrix --> synapse
     openclaw_gateway -- every word to a model --> model_router
     containers -- unix socket --> postgres
     containers -- unix socket --> redis
@@ -256,7 +256,7 @@ sequenceDiagram
     Note over platform,owner: between 3 and 5 at night
     home_server ->> platform: still the same release? we may have stopped it
     home_server ->> home_server: which apps work now?
-    home_server ->> home_server: close the front door (Caddy), copy the data
+    home_server ->> home_server: close the front door (Caddy), stop the agents, copy the data
     home_server ->> home_server: restart into the new release
     alt everything works that worked before
         home_server ->> home_server: open the front door

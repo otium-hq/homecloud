@@ -71,8 +71,8 @@ let
 
       # Reason: after a power cut Chrome's lock still names the old container, and OpenClaw wouldn't start the browser again
       rm -f ${dir}/state/browser/*/user-data/Singleton*
-      # Reason: a home's public name may not loop back through its router, so the chat and the vault are mapped straight to Caddy
-      printf '%s\n' "127.0.0.1 localhost" "172.17.0.1 matrix.$DOMAIN vault.$DOMAIN" > /run/otium-openclaw/hosts
+      # Reason: a home's public name may not loop back through its router, so the vault is mapped straight to Caddy
+      printf '%s\n' "127.0.0.1 localhost" "172.17.0.1 vault.$DOMAIN" > /run/otium-openclaw/hosts
       chmod 644 /run/otium-openclaw/hosts
       ${config.otium.openclaw.prepare}
       # Reason: one missing password would keep the whole gateway off, so it gets a wrong one

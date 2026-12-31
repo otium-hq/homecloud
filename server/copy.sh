@@ -1,8 +1,8 @@
 # otium-copy [for-update]    copy everything a home would miss into /var/lib/otium-copy, while its apps run. For the backup
 #                            and the updater. Immich's, Paperless's, Synapse's, Vaultwarden's and wger's files are only listed in copy.nix:
 #                            they're written once or replaced whole. Only Immich's thumbnails and video copies are rewritten in
-#                            place, when it makes them again, and it can. For an update, agents that give no copy are stopped,
-#                            and stay off. And Immich's database is in it, which has a backup of its own (photo-backup.sh)
+#                            place, when it makes them again, and it can. For an update the agents are stopped, and stay
+#                            off, and Immich's database is in it, which has a backup of its own (photo-backup.sh)
 # Exit 1: some app gave no copy. Its last good one stays, and /var/lib/otium-copy/failed names it.
 umask 077
 copy=/var/lib/otium-copy
@@ -40,17 +40,16 @@ agents() {
 }
 
 # Reason: OpenClaw has to run to give a copy. One that's broken can't, and would keep its home from the release that repairs
-# it. Only the updater does this: it restarts the home anyway
+# it. The updater restarts the home anyway, so it takes the files
 agents_stopped() {
   local new=$copy/openclaw.new running
-  systemctl stop docker-openclaw.service &&
-    # Reason: its database must not change halfway through the copy
-    running=$(docker ps -q --filter 'name=^openclaw$') && [[ -z $running ]] &&
+  # Reason: its database must not change halfway through the copy
+  running=$(docker ps -q --filter 'name=^openclaw$') && [[ -z $running ]] &&
     rm -rf $new && cp -a /var/lib/openclaw $new &&
     rm -rf $copy/openclaw && mv $new $copy/openclaw
 }
 
-agents_somehow() { agents || { [[ $for_update == for-update ]] && agents_stopped; }; }
+agents_somehow() { if [[ $for_update == for-update ]]; then agents_stopped; else agents; fi; }
 
 # Reason: an old one that stayed in here would replace the photos' own at a restore
 photos() { if [[ $for_update == for-update ]]; then database immich; else rm -f "${copy:?}/immich.dump"; fi; }
@@ -66,6 +65,9 @@ signup() {
 
 passwords() { rsync -a --delete /var/lib/otium/ $copy/otium/; }
 passwords_changed() { [[ -n $(rsync -ain --delete /var/lib/otium/ $copy/otium/) ]]; }
+
+# Reason: first, or they'd write in the chat after its copy
+[[ $for_update != for-update ]] || systemctl stop docker-openclaw.service
 
 for _ in 1 2 3; do
   failed=
