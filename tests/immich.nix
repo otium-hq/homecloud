@@ -1,6 +1,7 @@
-# The owner keeps photos and videos in Immich, signed in with the home's one password. Nobody outside can make themselves
-# its admin before the home has made the owner's account, also when Immich has its files but lost its database. A new
-# server and the recovery sheet bring them all back as they were: thumbnails, and the copy of a video a browser can play.
+# The owner keeps photos and videos in Immich, signed in with the home's one password, and a lost phone is signed out of
+# it too. Nobody outside can make themselves its admin before the home has made the owner's account, also when Immich
+# has its files but lost its database. A new server and the recovery sheet bring them all back as they were: thumbnails,
+# and the copy of a video a browser can play.
 { pkgs, lib, ... }:
 let
   cfg = import ../cfg.nix;
@@ -92,6 +93,14 @@ in
         home.succeed("systemctl start owner-accounts.service", timeout=900)
         password = home.succeed("cat /var/lib/otium/password").strip()
         put_in(sign_in(phone, CURL, API, password))
+
+    with subtest("a lost phone is out of Immich, and the home's new password opens it"):
+        auth = sign_in(phone, CURL, API, password)
+        print(home.succeed("otium-phone sign-out", timeout=600))
+        assert phone.succeed(f"{CURL} -o /dev/null -w '%{{http_code}}' {auth} {API}/users/me") == "401"
+        password, old = home.succeed("cat /var/lib/otium/password").strip(), password
+        assert password != old
+        sign_in(phone, CURL, API, password)
 
     with subtest("after a restart, Immich with its files but an empty database is shut until the home has made the account"):
         home.succeed("systemctl stop docker-immich.service", "runuser -u postgres -- dropdb --force immich")
