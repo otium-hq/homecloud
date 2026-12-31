@@ -73,7 +73,7 @@ pub async fn missed(args: &Args) -> Result<()> {
     let Ok(since) = std::fs::read_to_string(&off) else { return Ok(()) };
     let since: u64 = since.trim().parse()?;
     let device = keys::ready(args).await?;
-    device.client.sync_once(SyncSettings::default()).await?;
+    let synced = device.client.sync_once(SyncSettings::default()).await?.next_batch;
     let me = device.client.user_id().ok_or("not signed in")?.to_owned();
     // Reason: in a chat of more than two an agent only answers when it's mentioned, and "someone else" could be
     // another agent or the home's own notices
@@ -81,7 +81,7 @@ pub async fn missed(args: &Args) -> Result<()> {
         if room.members(RoomMemberships::JOIN).await?.len() != 2 {
             continue;
         }
-        let left = unanswered(&room, me.as_str(), since.saturating_sub(SEEN_WITHIN_MS), started, ready).await?;
+        let left = unanswered(&room, &synced, me.as_str(), since.saturating_sub(SEEN_WITHIN_MS), started, ready).await?;
         let Some(first) = left.first() else { continue };
         if taken(&room, &me, first, started).await? {
             continue;
@@ -103,9 +103,9 @@ pub async fn missed(args: &Args) -> Result<()> {
 /// Messages from someone else in [from, until), oldest first, that the agent hadn't answered before the gateway
 /// started. What it says after that answers what OpenClaw got live, never what it dropped, and that includes this
 /// program's own asks: a second run gets the same list, and only the transaction id keeps it from asking again.
-async fn unanswered(room: &Room, me: &str, from: u64, started: u64, until: u64) -> Result<Vec<OwnedEventId>> {
+async fn unanswered(room: &Room, synced: &str, me: &str, from: u64, started: u64, until: u64) -> Result<Vec<OwnedEventId>> {
     let ts = |e: &Value| e["origin_server_ts"].as_u64().unwrap_or(0);
-    let newest_first = talk::since(room, from).await?.iter().map(|e| serde_json::from_str(e.raw().json().get()))
+    let newest_first = talk::since(room, synced, from).await?.iter().map(|e| serde_json::from_str(e.raw().json().get()))
         .collect::<std::result::Result<Vec<Value>, _>>()?;
     let answer = newest_first.iter().position(|e| e["sender"] == me && ts(e) < started).unwrap_or(newest_first.len());
     let left = newest_first[..answer].iter().rev().filter(|e| e["sender"] != me && (from..until).contains(&ts(e)));

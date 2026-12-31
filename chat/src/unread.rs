@@ -30,14 +30,14 @@ pub async fn unread(args: &Args) -> Result<()> {
         return Ok(());
     }
     let device = keys::ready(args).await?;
-    device.client.sync_once(SyncSettings::default()).await?;
+    let synced = device.client.sync_once(SyncSettings::default()).await?.next_batch;
     let me = device.client.user_id().ok_or("not signed in")?.to_string();
     for room in device.client.joined_rooms() {
         // Reason: as in missed: in a chat of more than two an agent only answers when it's mentioned
         if room.members(RoomMemberships::JOIN).await?.len() != 2 {
             continue;
         }
-        for event in unreadable(&room, &me, since).await? {
+        for event in unreadable(&room, &synced, &me, since).await? {
             let mut ask = RoomMessageEventContent::text_plain(talk::language(args, ENGLISH, SPANISH));
             ask.relates_to = Some(Relation::Reply(Reply::with_event_id(event)));
             room.send(ask).await?;
@@ -49,9 +49,9 @@ pub async fn unread(args: &Args) -> Result<()> {
 
 /// Messages from someone else since `since`, oldest first, that this device can't read and hasn't asked for yet.
 /// Our reply's m.relates_to stays readable even encrypted, so a run cut off after sending asks nothing twice.
-async fn unreadable(room: &Room, me: &str, since: u64) -> Result<Vec<OwnedEventId>> {
+async fn unreadable(room: &Room, synced: &str, me: &str, since: u64) -> Result<Vec<OwnedEventId>> {
     let (mut asked, mut left) = (HashSet::new(), Vec::new());
-    for event in talk::since(room, since).await? {
+    for event in talk::since(room, synced, since).await? {
         let raw: Value = serde_json::from_str(event.raw().json().get())?;
         if raw["sender"] == me {
             asked.extend(raw["content"]["m.relates_to"]["m.in_reply_to"]["event_id"].as_str().map(str::to_owned));
