@@ -3,7 +3,8 @@
 //! SendQueues). For the tests that cut the server or shut its front door; never part of the home.
 //!
 //! usage: otium-chat-phone LOGIN --homeserver URL --store DIR [--ca FILE], the password in PHONE_PASSWORD
-//!   stdin, a line each: ROOM TEXT, into the room's send queue. The end of stdin doesn't end it.
+//!   stdin, a line each: ROOM TEXT, into the room's send queue, or --no-key ROOM TEXT, a message whose key nobody
+//!   gets. The end of stdin doesn't end it.
 //!   stdout, a JSON line each: {"kind":"ready","device"} once signed in and verified with the password;
 //!   {"kind":"queued"|"sent"|"send-error","room","txn"} for its own, "sent" with the event_id;
 //!   {"kind":"message","room","event_id","sender","ts","body","in_reply_to"}, or "undecryptable": true instead of
@@ -11,27 +12,22 @@
 // Reason: matrix-sdk's futures nest deeper than the default; matrix-sdk and matrix-sdk-ui set the same
 #![recursion_limit = "256"]
 
+mod queue;
 mod show;
 
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use matrix_sdk::Client;
 use matrix_sdk::authentication::matrix::MatrixSession;
-use matrix_sdk::ruma::events::room::message::RoomMessageEventContent;
-use matrix_sdk::ruma::RoomId;
-use matrix_sdk::send_queue::RoomSendQueueUpdate;
+use matrix_sdk::encryption::{BackupDownloadStrategy, EncryptionSettings};
 use matrix_sdk::store::RoomLoadSettings;
-use matrix_sdk::{Client, Room};
 use matrix_sdk_crypto::CollectStrategy;
-use matrix_sdk_ui::sync_service::{State, SyncService};
+use matrix_sdk_ui::sync_service::SyncService;
 use serde_json::json;
-use tokio::sync::broadcast::error::RecvError;
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
-
-/// element-x-android's SEND_QUEUES_RETRY_DELAY_MILLIS
-const REQUEUE_AFTER: Duration = Duration::from_millis(500);
 
 struct Args {
     login: String,
@@ -58,8 +54,11 @@ fn parse() -> Result<Args> {
 
 /// The phone's last session from its store, or a new sign-in
 async fn sign_in(args: &Args, password: &str) -> Result<Client> {
+    // Reason: what matrix-sdk-ffi's client builder gives Element X
+    let settings = EncryptionSettings { backup_download_strategy: BackupDownloadStrategy::AfterDecryptionFailure,
+        ..Default::default() };
     let mut builder = Client::builder().homeserver_url(&args.homeserver).respect_login_well_known(false)
-        .sqlite_store(&args.store, None)
+        .sqlite_store(&args.store, None).with_encryption_settings(settings)
         // Reason: Element X's default while its "only signed devices" flag is off
         .with_room_key_recipient_strategy(CollectStrategy::ErrorOnVerifiedUserProblem);
     if let Some(ca) = &args.ca {
@@ -93,82 +92,6 @@ async fn verify(client: &Client, password: &str) -> Result<()> {
     Err("the password didn't open the keys".into())
 }
 
-/// element-x-android's SendQueues: every queue back on once the sync state or a stopped queue has been quiet for
-/// 500 ms, if the sync runs
-async fn requeue(client: Client, sync: Arc<SyncService>) {
-    let (mut state, mut errors) = (sync.state(), client.send_queue().subscribe_errors());
-    let mut pending = true;
-    loop {
-        let changed = tokio::time::timeout(REQUEUE_AFTER, async {
-            tokio::select! {
-                s = state.next() => s.is_some(),
-                e = errors.recv() => !matches!(e, Err(RecvError::Closed)),
-            }
-        });
-        match changed.await {
-            Ok(true) => pending = true,
-            Ok(false) => return,
-            Err(_) if pending && matches!(state.get(), State::Running) => {
-                client.send_queue().set_enabled(true).await;
-                pending = false;
-            }
-            Err(_) => {}
-        }
-    }
-}
-
-async fn report_queue(client: Client) {
-    let mut updates = client.send_queue().subscribe();
-    loop {
-        let update = match updates.recv().await {
-            Ok(update) => update,
-            Err(RecvError::Lagged(_)) => continue,
-            Err(RecvError::Closed) => return,
-        };
-        let room = update.room_id.to_string();
-        let line = match update.update {
-            RoomSendQueueUpdate::NewLocalEvent(echo) => json!({ "kind": "queued", "room": room, "txn": echo.transaction_id }),
-            RoomSendQueueUpdate::SentEvent { transaction_id, event_id } =>
-                json!({ "kind": "sent", "room": room, "txn": transaction_id, "event_id": event_id }),
-            RoomSendQueueUpdate::SendError { transaction_id, is_recoverable, .. } =>
-                json!({ "kind": "send-error", "room": room, "txn": transaction_id, "recoverable": is_recoverable }),
-            _ => continue,
-        };
-        println!("{line}");
-    }
-}
-
-/// Stdin's lines into their rooms' send queues; the end of stdin ends only this
-fn read_stdin(client: Client) {
-    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
-    std::thread::spawn(move || std::io::stdin().lines().map_while(std::io::Result::ok).try_for_each(|l| tx.send(l)));
-    tokio::spawn(async move {
-        while let Some(line) = rx.recv().await {
-            if let Err(e) = send(&client, &line).await {
-                eprintln!("{line}: {e}");
-            }
-        }
-    });
-}
-
-async fn send(client: &Client, line: &str) -> Result<()> {
-    let (room, text) = line.split_once(' ').ok_or("expected ROOM TEXT")?;
-    let room = known(client, &RoomId::parse(room)?).await?;
-    room.send_queue().send(RoomMessageEventContent::text_plain(text).into()).await?;
-    Ok(())
-}
-
-/// The room once the sync has brought it
-async fn known(client: &Client, id: &RoomId) -> Result<Room> {
-    for _ in 0..60 {
-        if let Some(room) = client.get_room(id) {
-            return Ok(room);
-        }
-        tokio::time::sleep(Duration::from_secs(1)).await;
-    }
-    Err(format!("not in {id}").into())
-}
-
 #[tokio::main]
 async fn main() -> Result<()> {
     let args = parse()?;
@@ -177,10 +100,10 @@ async fn main() -> Result<()> {
     let client = sign_in(&args, &password).await?;
     let sync = Arc::new(SyncService::builder(client.clone()).with_share_pos(true).with_offline_mode().build().await?);
     sync.start().await;
-    tokio::spawn(requeue(client.clone(), sync.clone()));
-    tokio::spawn(report_queue(client.clone()));
+    tokio::spawn(queue::requeue(client.clone(), sync.clone()));
+    tokio::spawn(queue::report(client.clone()));
     verify(&client, &password).await?;
     println!("{}", json!({ "kind": "ready", "device": client.device_id() }));
-    read_stdin(client.clone());
+    queue::read_stdin(client.clone());
     show::watch(client, sync).await
 }
