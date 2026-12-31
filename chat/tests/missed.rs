@@ -3,43 +3,14 @@
 //! exactly that message.
 mod common;
 
+use common::chat::{group, now_ms, phone, say, unreadable};
 use common::owner::history;
-use common::{Home, lines, show};
+use common::{Home, show};
 use matrix_sdk::reqwest::Method;
-use serde_json::{Value, json};
+use serde_json::json;
 
 const ENGLISH: &str = "I was off and missed this. Please send it again.";
 const ENGLISH_MORE: &str = "I was off and missed this and what came right after it. Please send it again.";
-
-fn now_ms() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64
-}
-
-async fn say(home: &Home, login: &str, keys: &str, room: &str, text: &str) {
-    let out = home.run(&["say", login, room, "--keys", &home.keys(keys).to_string_lossy()], text).await;
-    assert_eq!(out.status.code(), Some(0), "{}", show(&out));
-}
-
-/// A chat of more than two, made by the first: here an agent only answers when it's mentioned
-async fn group(home: &Home, logins: &[&str]) -> String {
-    let token = home.puppet(logins[0]).await;
-    let invite: Vec<_> = logins[1..].iter().map(|l| home.user(l)).collect();
-    let body = json!({ "preset": "private_chat", "invite": invite });
-    let room = home.call(Some(&token), Method::POST, "/_matrix/client/v3/createRoom", Some(body)).await;
-    let room = room["room_id"].as_str().unwrap().to_owned();
-    for login in &logins[1..] {
-        let joiner = home.puppet(login).await;
-        home.call(Some(&joiner), Method::POST, &format!("/_matrix/client/v3/join/{room}"), Some(json!({}))).await;
-    }
-    room
-}
-
-/// What the owner's phone reads in the room
-async fn phone(home: &Home, room: &str) -> Vec<Value> {
-    let out = home.run(&["read", "owner", room, "--keys", &home.keys("phone").to_string_lossy()], "").await;
-    assert_eq!(out.status.code(), Some(0), "{}", show(&out));
-    lines(&out)
-}
 
 /// A message from the owner, unencrypted, for its event ID
 async fn send(home: &Home, token: &str, room: &str, text: &str) -> String {
@@ -51,14 +22,6 @@ async fn send(home: &Home, token: &str, room: &str, text: &str) -> String {
 /// Mercury's read receipt on it, as OpenClaw sends one for each message it takes
 async fn receipt(home: &Home, token: &str, room: &str, event: &str) {
     home.call(Some(token), Method::POST, &format!("/_matrix/client/v3/rooms/{room}/receipt/m.read/{event}"), Some(json!({}))).await;
-}
-
-/// A message nobody got the key to, as a phone leaves it that encrypted for an old device list
-async fn unreadable(home: &Home, token: &str, room: &str) -> String {
-    let content = json!({ "algorithm": "m.megolm.v1.aes-sha2", "ciphertext": "AwgAEgNub2tleQ", "session_id": "nokey",
-        "device_id": "PHONE", "sender_key": "nokey" });
-    let sent = home.call(Some(token), Method::PUT, &format!("/_matrix/client/v3/rooms/{room}/send/m.room.encrypted/nokey"), Some(content)).await;
-    sent["event_id"].as_str().unwrap().to_owned()
 }
 
 /// Mercury's asks in the room: (what it said, the message it replies to)
@@ -90,7 +53,7 @@ async fn what_came_while_the_agent_was_off_is_asked_for_once_per_chat() {
     say(&home, "mercury", "mercury", &room, "Reply").await;
     let missed_one = send(&home, &owner, &room, "Missed one").await;
     say(&home, "owner", "phone", &room, "Missed two").await;
-    let broken = unreadable(&home, &owner, one).await;
+    let broken = unreadable(&home, &owner, one, "nokey").await;
     let never_answered = send(&home, &owner, read_before, "Read, never answered").await;
     receipt(&home, &mercury, read_before, &never_answered).await;
     let started = now_ms().to_string();
@@ -121,4 +84,5 @@ async fn what_came_while_the_agent_was_off_is_asked_for_once_per_chat() {
     assert_eq!(asks(&home, read_before).await, one_ask(&never_answered), "a receipt from before the start");
     assert_eq!(asks(&home, took).await, vec![], "OpenClaw took it");
     assert_eq!(asks(&home, &three).await, vec![], "a chat of three");
+    assert_eq!(std::fs::read_to_string(keys.join("unread-since")).unwrap(), ready, "unread goes on from ready");
 }
