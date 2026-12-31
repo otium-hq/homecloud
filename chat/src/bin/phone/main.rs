@@ -4,7 +4,8 @@
 //!
 //! usage: otium-chat-phone LOGIN --homeserver URL --store DIR [--ca FILE], the password in PHONE_PASSWORD
 //!   stdin, a line each: ROOM TEXT, into the room's send queue, or --no-key ROOM TEXT, a message whose key nobody
-//!   gets. The end of stdin doesn't end it.
+//!   gets. !shut takes it offline ({"kind":"shut"}): no sync, and the queue keeps what's written. !open MS brings it
+//!   back: the queue sends at once, the sync starts MS later ({"kind":"syncing"}). The end of stdin doesn't end it.
 //!   stdout, a JSON line each: {"kind":"ready","device"} once signed in and verified with the password;
 //!   {"kind":"queued"|"sent"|"send-error","room","txn"} for its own, "sent" with the event_id;
 //!   {"kind":"message","room","event_id","sender","ts","body","in_reply_to"}, or "undecryptable": true instead of
@@ -104,6 +105,6 @@ async fn main() -> Result<()> {
     tokio::spawn(queue::report(client.clone()));
     verify(&client, &password).await?;
     println!("{}", json!({ "kind": "ready", "device": client.device_id() }));
-    queue::read_stdin(client.clone());
+    queue::read_stdin(client.clone(), sync.clone());
     show::watch(client, sync).await
 }
