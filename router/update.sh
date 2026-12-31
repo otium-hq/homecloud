@@ -15,11 +15,13 @@ if [[ $old == none ]]; then ended "not ready" "$now" "$next"; echo "no copy of i
 jq -r .router_ssh_key "$home" > "$key"
 # Reason: by name and through the router, because an address from the provider says nothing about a broken firewall or DNS
 internet() { curl -sf --noproxy '*' --max-time 10 -o /dev/null "$OUTSIDE"; }
-# Networks on the air, seconds since its start, and whether it still has the old image with it
+# Networks on the air, and seconds since its start
 # shellcheck disable=SC2016 # the router fills this in
-health() { on_router 'echo $(iw dev | grep -c "ssid ") $(cut -d. -f1 /proc/uptime) $([ -s /etc/otium-update/old ] && echo yes || echo no)'; }
+health() { on_router 'echo $(iw dev | grep -c "ssid ") $(cut -d. -f1 /proc/uptime)'; }
 if ! internet; then ended "no internet" "$now" "$next"; echo "no internet now, so image $next couldn't prove itself: not tonight"; exit 0; fi
-read -r wifi _ <<< "$(health)"
+read -r wifi _ <<< "$(health)" || true
+# Reason: bash counts an empty one as 0, and then an image without Wi-Fi would do
+if [[ -z $wifi ]]; then ended "not ready" "$now" "$next"; echo "the router didn't say how its Wi-Fi is, so image $next has to wait" >&2; exit 1; fi
 
 # Every way out before the router starts writing leaves the router as it was. A full flash would keep the owner from saving anything
 # shellcheck disable=SC2329 # trap calls it
@@ -59,26 +61,32 @@ online="" result=unclear
 while ((SECONDS < PATIENCE + 240)); do
   sleep 5
   if ! find_router; then continue; fi
-  read -r wifi_now up luggage <<< "$(health 2>/dev/null)" || true
-  if [[ -z ${luggage:-} ]]; then continue; fi
+  read -r wifi_now up <<< "$(health 2>/dev/null)" || true
+  if [[ -z ${up:-} ]]; then continue; fi
   if [[ $(jq .build <<< "$page") != "$next" ]]; then
     if ((up < SECONDS)); then result="went back"; break; fi # started since, and it's the old one
-    # Reason: before writing, the router stops everything, its web page too. Still answering after a minute, it has refused
-    if ((SECONDS > 60)); then undo; exit 1; fi
+    # Reason: before writing, the router stops everything, its web page too. So still answering after a minute, with no
+    # sysupgrade at work that may yet want the image, it has refused
+    if ((SECONDS > 60)) && [[ $(on_router 'pgrep upgrade > /dev/null && echo busy || echo idle') == idle ]]; then undo; exit 1; fi
     continue
   fi
-  # Reason: then claim.sh sets it up like a fresh one, which looks good, but what the owner changed on it is gone
-  if [[ $luggage == no ]]; then result="settings lost"; break; fi
+  case $(luggage 2>/dev/null) in
+    # Reason: then claim.sh sets it up like a fresh one, which looks good, but what the owner changed on it is gone
+    lost) result="settings lost"; break ;;
+    confirmed) result=updated; break ;; # by us, one round ago, and only the answer got lost
+    waiting) ;;
+    *) continue ;;
+  esac
   if ((wifi_now < wifi)) || ! internet; then continue; fi
   online=${online:-$SECONDS}
-  if ((up > PATIENCE / 2 && up < PATIENCE - 15)) && on_router "rm -rf /etc/otium-update && sync"; then
-    ended "updated" "$now" "$next"
-    echo "image $next is good: Wi-Fi and internet were back after $online seconds"
-    exit 0
+  # The folder stays, so nobody takes a confirmed image for lost settings
+  if ((up > PATIENCE / 2 && up < PATIENCE - 15)) && on_router "cd /etc/otium-update && rm -f old settings.tgz && sync"; then
+    result=updated; break
   fi
 done
 ended "$result" "$now" "$next"
 case $result in
+  updated) echo "image $next is good: Wi-Fi and internet were back after $online seconds"; exit 0 ;;
   "went back") echo "image $next didn't prove itself, the router is back on $now" ;;
   "settings lost") echo "image $next is on, but the router forgot what the owner changed on it: it's set up like new, with the label's Wi-Fi. The old settings are in $saved" ;;
   *) echo "image $next didn't prove itself, and the router wasn't seen going back to $now" ;;

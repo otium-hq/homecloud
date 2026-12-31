@@ -59,8 +59,11 @@ read -r how from to <<< "$(jq -r '.last // {} | "\(.ended) \(.from) \(.to)"' "$u
 if [[ $how == trying && ! -e /run/otium-update-router ]]; then
   case $(jq .build <<< "$page") in
     "$from") ended "went back" "$from" "$to" ;;
-    # Reason: with the old image still there, it's waiting for a word that won't come, and goes back soon
-    "$to") if on_router "[ ! -e /etc/otium-update/old ]"; then ended "settings lost" "$from" "$to"; fi ;;
+    "$to") case $(luggage) in
+      confirmed) ended updated "$from" "$to" ;;
+      lost) ended "settings lost" "$from" "$to" ;;
+      *) ;; # still waiting for a word that won't come, so it goes back soon
+    esac ;;
     *) ended unclear "$from" "$to" ;;
   esac
 fi

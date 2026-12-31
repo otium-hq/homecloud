@@ -82,7 +82,7 @@ sequenceDiagram
 - Expect a few minutes without Wi-Fi and internet, and about 15 when an image is bad.
 - The way back needs nobody: not the home server, not the internet. The new image only has to start far enough to run a script.
 - What it can't undo: a power cut while the flash is written, or an image that doesn't start at all. Then it's up to the model's boot loader. Models that can't rescue themselves stay out of the published images.
-- Each image gets two tries. After that the router waits for the next image. A try only counts once the router starts writing.
+- Each image gets two tries. After that the router waits for the next image. A try only counts once the router is told to write.
 - How it went is in `/var/lib/otium/router-update.json`: `{"tries": {"2": 1}, "last": {"from": 1, "to": 2, "ended": "went back"}}`. The other endings are at the top of `update.sh`.
 - It needs room in the router's flash for the old image twice, plus 4 MB. Too little, and nothing is installed.
 - The router's settings from right before are in `/var/lib/otium/router-settings.tgz`. If a new image ever starts without them, the server sets the router up like a fresh one, and only what the owner changed on it is gone. That goes back by hand: copy the file to the router, `sysupgrade -r` with it, restart.
@@ -95,7 +95,7 @@ sequenceDiagram
 ```sh
 nix build .#router-bt8                       # an image; also router-flint2 and router-openwrt-one
 nix build -L .#checks.x86_64-linux.router    # the test, with virtual routers
-nix build -L .#checks.x86_64-linux.router-update    # good and bad updates, about 15 minutes
+nix build -L .#checks.x86_64-linux.router-update    # good and bad updates, about 20 minutes
 ```
 
 OpenWrt rebuilds a release's packages almost daily and deletes the old ones, so:

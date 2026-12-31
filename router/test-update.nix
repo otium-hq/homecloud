@@ -48,7 +48,8 @@ in
 
     def newer() -> bool:
         """Is there an image to put on, for whoever asks before starting"""
-        server.succeed("systemctl start claim-router")
+        # Reason: reset-failed, because systemd refuses the sixth start within 10 seconds
+        server.succeed("systemctl reset-failed claim-router", "systemctl start claim-router")
         return json.loads(server.succeed("cat /run/otium/router.json"))["update"]
 
 
@@ -109,8 +110,10 @@ in
 
     with subtest("the router refuses to write: nothing is left behind either"):
         publish("${file images.virtual-next}")
-        other_sysupgrade("[ \"$1\" != /tmp/new ] || exit 1")
+        # Out of sight for a while, as after a broken connection. It may still want the image, so that has to stay
+        other_sysupgrade("[ \"$1\" != /tmp/new ] || { (sleep 80; [ ! -e /tmp/new ] || touch /tmp/kept) > /dev/null 2>&1 & exit 1; }")
         server.fail("systemctl start update-router")
+        on_router("[ -e /tmp/kept ]")
         on_router("[ ! -e /etc/otium-update ] && [ ! -e /tmp/new ] && mv /sbin/real /sbin/sysupgrade")
         assert ended() == "not ready"
 
@@ -162,8 +165,11 @@ in
         server.sleep(60)  # past the time the router would have gone back
         assert phone.succeed(BUILD).strip() == "2"
         assert on_router("uci get wireless.default_radio1.key") == "changed-by-owner"
-        on_router("[ ! -e /etc/otium-update ]")
+        on_router("[ ! -e /etc/otium-update/old ] && [ ! -e /etc/otium-update/settings.tgz ]")
         assert (ended(), newer()) == ("updated", False)
+        # The server went off between confirming and writing that down
+        server.succeed(f"sed -i 's/updated/trying/' {UPDATES}")
+        assert (newer(), ended()) == (False, "updated")
 
     with subtest("after two tries it leaves an image alone"):
         server.succeed("""echo '{"virtual": {"2": "/none", "3": "/none"}}' > /root/images.json""")

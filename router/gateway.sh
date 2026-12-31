@@ -32,6 +32,10 @@ find_image() {
   IFS=$'\t' read -r now next old new <<< "$plan"
 }
 
+# On a router with a new image. waiting: the old one is still there, for the way back. confirmed: update.sh took it away.
+# lost: the settings didn't make it, and the old image travels with them
+luggage() { on_router 'cd /etc/otium-update 2> /dev/null || { echo lost; exit; }; [ -s old ] && echo waiting || echo confirmed'; }
+
 # ended HOW FROM TO: notes how an update went (update.sh)
 ended() {
   jq --arg ended "$1" --argjson from "$2" --argjson to "$3" '.last = {$from, $to, $ended}' "$updates" > "$updates.tmp"
