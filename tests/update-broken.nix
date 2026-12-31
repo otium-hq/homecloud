@@ -48,7 +48,8 @@ in
         phone = phone_signs_up(home.succeed("otium-phone new-code").splitlines()[0], "2")
         assert gets_into(phone) == EVERYTHING
         told = notices(phone["matrix_token"])
-        assert len(told) == 1, told  # the one about release 2
+        # After the lost phone was signed out, and after release 2
+        assert sorted(message.split(".")[0] for message in told) == ["An update didn't work", "Your home has a new password now"], told
         assert [path for path, _ in reports()] == ["/result/2/notifications", "/result/3/ok"], reports()
   '';
 }
