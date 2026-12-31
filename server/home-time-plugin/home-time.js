@@ -14,7 +14,8 @@ export function withHomeZone(params, tz) {
 }
 
 /** The names of the fields the model made up beside "sessionTarget" and "delivery" that only say what OpenClaw does anyway.
- *  OpenClaw 2026.12.22 orders the fields so that a model needn't make any up: this goes when we pin it. */
+ *  OpenClaw now orders the fields so that a model needn't make any up: this goes once 30 reminders with the home's own model
+ *  come without one. */
 export function madeUp(params) {
   if (!isObject(params.job)) return []; // OpenClaw puts back what a hook takes out one level up
   // Reason: anything else must still be refused. A made-up field about the time would bring the reminder at the wrong one,

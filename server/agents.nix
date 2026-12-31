@@ -40,8 +40,8 @@ let
   '';
   plugin = name: hash: pkgs.callPackage ./openclaw-plugin.nix { inherit name hash; };
   plugins = {
-    matrix = plugin "matrix" "sha512-ROs82S/H7HjzKkoDeNNZVfPpHXHZKufjgLADwYhJomQHhJvCWuMdFVE6yLuJR0KZftB8qjfXWYFn2gz3sZeVDg==";
-    duckduckgo = plugin "duckduckgo-plugin" "sha512-YapHdcrPo71+LHMh4D7zO8t34e2kI9n5n30jhwmr9Y8vKAHtua3jpse7AH1jolwHm871qJVxFiIBdsDI4yF6ZA==";
+    matrix = plugin "matrix" "sha512-HrJZNLepXhBpBKDawc0J8e/wLBN+7NOXfQ99tNYQ8E17InLjkMU27SxJpUx8jql+/t5hX5st70n1Jwx3frlhXQ==";
+    duckduckgo = plugin "duckduckgo-plugin" "sha512-ibTVP/8LGrqDANrG2pChe+NiWFITfyl+W6FoVxFAOj5vmq3YKuH9a8p106HplMjsRQegX86l8ystaA7KmUAK2Q==";
   };
   # The skills that work in a home. A new one stays out until its name is here
   given = [ "backup" ];
