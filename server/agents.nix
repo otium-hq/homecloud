@@ -54,7 +54,7 @@ let
   intro = pkgs.callPackage ./intro.nix { inherit words; inherit (config.otium) offers; };
 in
 {
-  imports = [ ./agent-door.nix ./mail-mcp.nix ./mercury-hello.nix ./model-router.nix ./owner-accounts.nix ./owner-pages.nix ./wger-mcp.nix ];
+  imports = [ (import ./agent-keys.nix (map login (lib.attrValues chatting))) ./agent-door.nix ./mail-mcp.nix ./mercury-hello.nix ./model-router.nix ./owner-accounts.nix ./owner-pages.nix ./wger-mcp.nix ];
 
   options.otium.workspaces = lib.mkOption { type = lib.types.path; description = "The agents repo."; };
   options.otium.offers = lib.mkOption {
@@ -102,6 +102,7 @@ in
         # chat. OpenClaw names their state after this address: with another one they'd start without their encryption keys
         homeserver = "http://172.17.0.1:${toString synapse.port}";
         network.dangerouslyAllowPrivateNetwork = true; # our own server
+        encryption = true;
         defaultAccount = "mercury";
         dm = { policy = "allowlist"; allowFrom = [ "@{OWNER}:{DOMAIN}" ]; };
         groupPolicy = "disabled";
@@ -128,10 +129,7 @@ in
     virtualisation.oci-containers.containers.synapse.ports = [ "172.17.0.1:${toString synapse.port}:8008" ];
     networking.firewall.interfaces.docker0.allowedTCPPorts = [ synapse.port ];
 
-    systemd.services.docker-openclaw = {
-      wants = [ "agent-accounts.service" ];
-      after = [ "agent-accounts.service" ];
-    };
+    systemd.services.docker-openclaw = { wants = [ "agent-accounts.service" ]; after = [ "agent-accounts.service" ]; };
 
     systemd.services.agent-accounts = {
       description = "Make the agents' chat accounts, and a chat with the owner for each";
@@ -153,6 +151,7 @@ in
         owner=$(jq -r .owner_login /var/lib/otium/home.json)
         ${lib.concatStrings (lib.mapAttrsToList (id: agent: ''
           otium-matrix-account create ${login agent} ${agent.name}
+          otium-matrix-account own-keys ${login agent}
           otium-matrix-account picture ${login agent} ${picture id}
           otium-matrix-account chat ${login agent} "$owner"
         '') chatting)}

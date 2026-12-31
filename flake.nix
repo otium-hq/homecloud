@@ -42,6 +42,7 @@
       checks.x86_64-linux.backup-drive = pkgs.testers.runNixOSTest ./tests/backup-drive.nix;
       checks.x86_64-linux.agent-door = pkgs.testers.runNixOSTest (import ./tests/agent-door.nix agents);
       checks.x86_64-linux.agents = pkgs.testers.runNixOSTest (import ./tests/agents.nix agents);
+      checks.x86_64-linux.chat-power-cut = pkgs.testers.runNixOSTest (import ./tests/chat-power-cut.nix agents);
       checks.x86_64-linux.backup-page = pkgs.testers.runNixOSTest ./tests/backup-page.nix;
       checks.x86_64-linux.browser-page = pkgs.testers.runNixOSTest ./tests/browser-page.nix;
       checks.x86_64-linux.backup-ssh = pkgs.testers.runNixOSTest ./tests/backup-ssh.nix;

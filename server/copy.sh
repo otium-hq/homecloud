@@ -66,8 +66,8 @@ signup() {
 passwords() { rsync -a --delete /var/lib/otium/ $copy/otium/; }
 passwords_changed() { [[ -n $(rsync -ain --delete /var/lib/otium/ $copy/otium/) ]]; }
 
-# Reason: first, or they'd write in the chat after its copy
-[[ $for_update != for-update ]] || systemctl stop docker-openclaw.service
+# Reason: first, or they'd write in the chat after its copy. agents_stopped looks whether it worked
+[[ $for_update != for-update ]] || systemctl stop docker-openclaw.service || true
 
 for _ in 1 2 3; do
   failed=
