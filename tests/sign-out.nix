@@ -103,6 +103,7 @@ in
         "matrix_url": "https://matrix.example.org", "matrix_user": "ada", "matrix_password": first["matrix"],
         "paperless_url": "https://paperless.example.org", "paperless_token": first["paperless_token"],
         "radicale_url": "https://radicale.example.org", "radicale_user": "ada", "radicale_password": first["radicale"],
+        "vaultwarden_url": "https://vault.example.org", "vaultwarden_user": "ada@example.org", "vaultwarden_password": one_password(),
         "wger_url": "https://wger.example.org", "wger_token": first["wger_token"],
     }, sign_ins.keys()
     first_token = tokens(first)

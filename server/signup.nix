@@ -10,6 +10,8 @@ let
     umask 077
     login=$(${pkgs.jq}/bin/jq -r .owner_login /var/lib/otium/home.json)
     password() { if [[ -e /var/lib/otium/$1 ]]; then cat "/var/lib/otium/$1"; fi; }
+    # Nothing about the vault while it's behind with a new password: it's shut then, and its password isn't the home's
+    vault() { [[ -e /var/lib/otium/vaultwarden/$login.new ]] || password "vaultwarden/$login"; }
     # An app that isn't ready yet has no file, and gets the one password when it is
     differ=false
     for app in matrix paperless radicale wger; do
@@ -18,7 +20,7 @@ let
     done
     ${pkgs.jq}/bin/jq --argjson differ $differ --rawfile ntfy <(password ntfy-phone-password) --rawfile matrix <(password "matrix/$login") \
       --rawfile paperless <(password "paperless/$login.token") --rawfile radicale <(password "radicale/$login") \
-      --rawfile wger <(password "wger/$login.token") '{
+      --rawfile vault <(vault) --rawfile wger <(password "wger/$login.token") '{
       token: .enrol_token,
       passwords_differ: $differ,
       sign_ins: ({
@@ -26,6 +28,7 @@ let
         matrix: { matrix_url: "https://matrix.\(.domain)", matrix_user: .owner_login, matrix_password: $matrix },
         paperless: { paperless_url: "https://paperless.\(.domain)", paperless_token: $paperless },
         radicale: { radicale_url: "https://radicale.\(.domain)", radicale_user: .owner_login, radicale_password: $radicale },
+        vaultwarden: { vaultwarden_url: "https://vault.\(.domain)", vaultwarden_user: "\(.owner_login)@\(.domain)" | ascii_downcase, vaultwarden_password: $vault },
         wger: { wger_url: "https://wger.\(.domain)", wger_token: $wger }
       } | map_values(map_values(rtrimstr("\n"))) | with_entries(select(.value | all(. != ""))))
     }' /var/lib/otium/home.json > /run/signup/settings.json
