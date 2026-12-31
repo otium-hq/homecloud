@@ -6,10 +6,10 @@ let
   phones = import ./update-phones.nix { inherit pkgs lib; };
   home = release: { imports = [ (phones.home release) (phones.breaks "paperless") ]; environment.etc."refuse.sql".text = refuse; };
   closed = release: { imports = [ (home release) ]; systemd.services.caddy.serviceConfig.ExecStartPre = "${pkgs.coreutils}/bin/false"; };
-  # With this, chat works but signs nobody out
+  # With this, chat works but signs no phone out. The home's own devices still go
   refuse = "
     create function no() returns trigger language plpgsql as 'begin raise exception ''no''; end';
-    create trigger no before delete on devices for each row execute function no();
+    create trigger no before delete on devices for each row when (coalesce(old.display_name, '') not like 'OTIUM home%') execute function no();
   ";
 in
 {
