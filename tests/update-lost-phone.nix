@@ -6,10 +6,10 @@ let
   phones = import ./update-phones.nix { inherit pkgs lib; };
   home = release: { imports = [ (phones.home release) (phones.breaks "paperless") ]; environment.etc."refuse.sql".text = refuse; };
   closed = release: { imports = [ (home release) ]; systemd.services.caddy.serviceConfig.ExecStartPre = "${pkgs.coreutils}/bin/false"; };
-  # With this, chat works but takes no new password
+  # With this, chat works but signs nobody out
   refuse = "
     create function no() returns trigger language plpgsql as 'begin raise exception ''no''; end';
-    create trigger no before update of password_hash on users for each row execute function no();
+    create trigger no before delete on devices for each row execute function no();
   ";
 in
 {
@@ -52,7 +52,7 @@ in
         update(3, "${nodes.closed.system.build.toplevel}")
         goes_back(3, to=2, seconds=0)
         assert gets_into(phone) == {"chat"}
-        home.succeed("runuser -u postgres -- psql synapse -c 'drop trigger no on users'")
+        home.succeed("runuser -u postgres -- psql synapse -c 'drop trigger no on devices'")
         home.wait_until_fails("test -e /var/lib/signup/sign-out", timeout=900)
         assert gets_into(phone) == set()
 
