@@ -1,0 +1,25 @@
+[package]
+name = "otium-chat"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+publish = false
+
+[dependencies]
+matrix-sdk = "=0.21.0"
+# Reason: checks a phrase against the account's secret storage without a device; matrix-sdk doesn't re-export it
+matrix-sdk-crypto = "=0.21.0"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "fs"] }
+serde_json = { version = "1", features = ["raw_value"] }
+
+[dev-dependencies]
+testcontainers = "0.29"
+tokio = { version = "1", features = ["process", "io-util"] }
+
+# Reason: a key from a phrase is 500 000 rounds of SHA-512; unoptimized, that's about 18 s each in the tests.
+# The rounds are generic code, so they compile in the crate that calls them.
+[profile.dev.package.sha2]
+opt-level = 3
+
+[profile.dev.package.matrix-sdk-crypto]
+opt-level = 3
