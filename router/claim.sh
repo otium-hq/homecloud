@@ -23,6 +23,8 @@ if ! curl -sf --noproxy '*' --max-time 5 --max-filesize 4096 "http://$gateway/ot
 
 key=$RUNTIME_DIRECTORY/key
 jq -r .router_ssh_key "$home" > "$key"
+# Reason: on a line of its own, so an unusable key stops us here. Without a key on it, a claimed router would lock us out
+public=$(ssh-keygen -y -f "$key")
 
 # The router's own password: nobody needs it day to day.
 # Once the vault is in the home, it goes in there as one more login. Never the home's password: LuCI answers over plain http
@@ -37,7 +39,7 @@ server=$(ip -4 -j route get "$gateway" | jq -r '.[0].prefsrc')
 
 # Reason: over stdin, so no secret shows up in a process list. @sh quotes them for the router's shell
 settings() {
-  jq -r --arg key "$(ssh-keygen -y -f "$key")" --arg password "$(< "$password")" --arg country "$country" \
+  jq -r --arg key "$public" --arg password "$(< "$password")" --arg country "$country" \
     --arg ip "$server" --arg mac "$(< "/sys/class/net/$interface/address")" \
     '@sh "KEY=\($key) PASSWORD=\($password) COUNTRY=\($country) SERVER_IP=\($ip) SERVER_MAC=\($mac) SSID=\(.wifi_ssid) WIFI_PASSWORD=\(.wifi_password)"' "$home"
   cat "$SETTINGS"
