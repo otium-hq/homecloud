@@ -1,4 +1,4 @@
-# What the two updater tests share: a home that updates, the server it updates from, and the first steps.
+# What the updater tests share: a home that updates, the server it updates from, and the first steps.
 { pkgs, lib }:
 let
   cfg = import ../cfg.nix;
@@ -8,9 +8,8 @@ let
     ssh-keygen -q -t ed25519 -N "" -C "" -f $out/release
     NIX_STATE_DIR=$TMPDIR HOME=$TMPDIR nix-store --generate-binary-cache-key ota.test-1 $out/cache $out/cache.pub
   '';
-in
-{
-  home = release: { nodes, ... }: {
+  # Fresh from the shop: it doesn't know its owner yet
+  unsigned = release: { nodes, ... }: {
     imports = [ ../server/update.nix ../server/ntfy.nix ];
     otium.release = release;
     otium.update = {
@@ -22,7 +21,6 @@ in
     # Reason: this small drive would get a warning, one message more than the test counts on
     systemd.timers.backup-watch.enable = false;
     networking.hostName = lib.mkForce "home";
-    systemd.tmpfiles.rules = [ "C /boot/otium-home.json 0600 - - - ${pkgs.callPackage ./home.nix { }}" ];
     boot.loader.systemd-boot.enable = true;
     boot.loader.efi.canTouchEfiVariables = true;
     nix.enable = true; # tests leave these two out
@@ -30,6 +28,13 @@ in
     virtualisation = { memorySize = 6144; cores = 4; diskSize = 61440; useBootLoader = true; useEFIBoot = true; fileSystems."/".autoResize = true; };
     boot.growPartition = true; # the test's disk starts as small as its files
   };
+in
+{
+  home = release: {
+    imports = [ (unsigned release) ];
+    systemd.tmpfiles.rules = [ "C /boot/otium-home.json 0600 - - - ${pkgs.callPackage ./home.nix { }}" ];
+  };
+  inherit unsigned;
 
   # The files on ota.otium.run. nix-serve stands in for the cache that `nix copy` would upload
   platform = releases: {
@@ -45,6 +50,14 @@ in
           output file /var/log/caddy/reports
         }
         root * /srv
+        # While /srv/damaged is there, no download arrives whole
+        @damaged {
+          path /nar/*
+          file /damaged
+        }
+        handle @damaged {
+          respond "not what was signed"
+        }
         @file path /release.json* /result/*
         handle @file {
           file_server
