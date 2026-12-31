@@ -154,6 +154,13 @@ in
         assert signs_in("ada", SECOND)
         assert call("GET", "weightentry/", app_token())["count"] == 1
 
+    with subtest("a wger that hasn't loaded its exercises yet doesn't count as having its pictures"):
+        home.succeed(
+            "docker exec wger python3 manage.py shell -c 'from wger.exercises.models import Exercise; Exercise.objects.all().delete()'",
+            "rm /var/lib/wger/pictures",
+        )
+        home.fail("timeout 60 systemctl start wger-pictures.service", "test -e /var/lib/wger/pictures")
+
     print(home.succeed("docker stats --no-stream --format '{{.Name}} {{.MemUsage}}'; docker image ls --format '{{.Repository}} {{.Size}}'"))
   '';
 }
