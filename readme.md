@@ -38,6 +38,8 @@ flowchart TD
     containers -- unix socket --> redis
 ```
 
+The chat also works in a browser: Element, at `element.<domain>`. It's plain files behind Caddy, and asks nobody outside the home for anything.
+
 Immich keeps the photos and videos, at `immich.<domain>` and in its own app, with the home's one password. It runs without machine learning, so it can't search by what's in a picture or find faces yet.
 
 Vaultwarden keeps the owner's passwords for websites, at `vault.<domain>` and in Bitwarden's apps, opened by the home's one password. That password also encrypts the logins, so a new one means wrapping the vault's key again:
