@@ -11,10 +11,22 @@ matrix-sdk = "=0.21.0"
 matrix-sdk-crypto = "=0.21.0"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time", "fs"] }
 serde_json = { version = "1", features = ["raw_value"] }
+matrix-sdk-ui = { version = "=0.21.0", optional = true }
+futures-util = { version = "0.3", optional = true }
+
+[features]
+# Reason: the test phone needs Element X's sync; a feature keeps that out of the home's program, since features
+# count for the whole crate
+phone = ["dep:matrix-sdk-ui", "dep:futures-util", "tokio/sync"]
+
+[[bin]]
+name = "otium-chat-phone"
+path = "src/bin/phone/main.rs"
+required-features = ["phone"]
 
 [dev-dependencies]
 testcontainers = "0.29"
-tokio = { version = "1", features = ["process", "io-util"] }
+tokio = { version = "1", features = ["process", "io-util", "sync"] }
 
 # Reason: without debug info the tests' build takes a few GB instead of 15, which the tower's CI can keep
 [profile.dev]
