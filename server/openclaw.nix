@@ -46,6 +46,8 @@ let
         id = model.name;
         name = model.name;
         reasoning = model.thinking != "off";
+        # Reason: one answer that never ends would keep the home's own model from everyone else. This is 7 minutes of it, thinking included
+        maxTokens = 8192;
         compat = {
           sendSessionAffinityHeaders = true; # model-router tells chats apart by the session_id header
           supportedReasoningEfforts = [ "low" "medium" "high" "xhigh" ]; # it takes xhigh for high unless we say so

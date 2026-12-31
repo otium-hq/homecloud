@@ -188,7 +188,7 @@ in
     with part("everything the model got came through the router"):
         everything = requests()
         assert all(r["agent"].startswith("python-httpx") for r in everything), {r["agent"] for r in everything}
-        assert all(r["request"]["model"] == "test-model" for r in everything)
+        assert all(r["request"]["model"] == "test-model" and r["request"]["max_completion_tokens"] <= 8192 for r in everything)
         assert (efforts := {(who(r), r["request"].get("reasoning_effort")) for r in everything}) == {(agent, "low" if agent == "assistant" else "xhigh") for agent in picked}, efforts
 
     with part("the agents' own words reach the model as we wrote them"):
