@@ -79,7 +79,8 @@ in
         owner = login("ada")
         direct = call(owner, "GET", "user/@ada:example.org/account_data/m.direct")
         chats = {agent: direct[f"@{agent}:example.org"][0] for agent in ["mercury", "minerva", "atlas", "vulcan"]}
-        assert sorted(chats.values()) == sorted(call(owner, "GET", "joined_rooms")["joined_rooms"]), chats
+        every_chat = sorted([*chats.values(), direct["@otium:example.org"][0]])  # and "Your home"
+        assert every_chat == sorted(call(owner, "GET", "joined_rooms")["joined_rooms"]), direct
         faces = pictures()  # before Mercury's hello: Element keeps the picture a message was sent with
         home.succeed("systemctl restart agent-accounts.service")
         home.fail("systemctl is-active docker-openclaw.service")
@@ -152,7 +153,7 @@ in
         assert "Name: Jeeves" in words_now and "interview of the new release" not in words_now, words_now
         for file, words in theirs.items():
             assert home.succeed(f"cat {MERCURY}/{file}").strip() == words
-        assert sorted(chats.values()) == sorted(call(owner, "GET", "joined_rooms")["joined_rooms"])
+        assert every_chat == sorted(call(owner, "GET", "joined_rooms")["joined_rooms"])
 
     with part("a model in the home sees names as they are"):
         ask("mercury", "And Beatrice Kowalczyk came by.", "Kowalczyk")

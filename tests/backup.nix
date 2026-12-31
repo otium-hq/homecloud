@@ -20,6 +20,7 @@ let
     mkdir $out
     cp -r ${../server} $out/server
     cp -r ${../signup} $out/signup
+    cp -r ${../chat} $out/chat
     echo "builtins.fromJSON (builtins.readFile ${olderApps})" > $out/cfg.nix
   '';
   server = release: { nodes, ... }: {
