@@ -77,9 +77,9 @@ async fn sign_in(args: &Args, client: &Client, id: &DeviceId, lasting: bool) -> 
     // Reason: a sync sends the device's keys up; others can't write to a device whose keys they don't have
     client.sync_once(SyncSettings::default()).await?;
     let admin = Admin::new(args)?;
-    for (other, other_name) in admin.devices(&user).await? {
-        if (other_name == ONCE || lasting && other_name == NAME) && other != id.as_str() {
-            admin.remove_device(&user, &other).await?;
+    for other in admin.devices(&user).await? {
+        if (other.name == ONCE || lasting && other.name == NAME) && other.id != id.as_str() {
+            admin.remove_device(&user, &other.id).await?;
         }
     }
     Ok(())

@@ -4,6 +4,14 @@ use serde_json::{Value, json};
 
 use crate::{Args, Result};
 
+/// One of the user's devices
+pub struct Known {
+    pub id: String,
+    pub name: String,
+    /// When it last made a request, in ms; Synapse keeps this to within two minutes
+    pub last_seen: Option<u64>,
+}
+
 pub struct Admin {
     http: reqwest::Client,
     url: String,
@@ -54,12 +62,30 @@ impl Admin {
         Ok(answer["access_token"].as_str().ok_or("no access_token")?.to_owned())
     }
 
-    /// The user's devices: (ID, name)
-    pub async fn devices(&self, user: &str) -> Result<Vec<(String, String)>> {
+    pub async fn devices(&self, user: &str) -> Result<Vec<Known>> {
         let answer = self.call(None, Method::GET, &format!("/_synapse/admin/v2/users/{user}/devices"), None).await?;
         let devices = answer["devices"].as_array().ok_or("no devices")?;
-        Ok(devices.iter().map(|d| (d["device_id"].as_str().unwrap_or_default().to_owned(),
-            d["display_name"].as_str().unwrap_or_default().to_owned())).collect())
+        Ok(devices.iter().map(|d| Known {
+            id: d["device_id"].as_str().unwrap_or_default().to_owned(),
+            name: d["display_name"].as_str().unwrap_or_default().to_owned(),
+            last_seen: d["last_seen_ts"].as_u64(),
+        }).collect())
+    }
+
+    /// A password login as a new device with this name: (token, device ID). Only the login: the device's keys are
+    /// up to whoever takes the token
+    pub async fn login(&self, user: &str, password: &str, name: &str) -> Result<(String, String)> {
+        let body = json!({ "type": "m.login.password", "identifier": { "type": "m.id.user", "user": user },
+            "password": password, "initial_device_display_name": name });
+        let res = self.http.post(format!("{}/_matrix/client/v3/login", self.url))
+            .header("Content-Type", "application/json").body(body.to_string()).send().await?;
+        let (status, text) = (res.status().as_u16(), res.text().await?);
+        if status != 200 {
+            return Err(format!("login: {status} {text}").into());
+        }
+        let answer: Value = serde_json::from_str(&text)?;
+        let field = |key: &str| answer[key].as_str().map(str::to_owned).ok_or(format!("login: no {key}"));
+        Ok((field("access_token")?, field("device_id")?))
     }
 
     pub async fn remove_device(&self, user: &str, id: &str) -> Result<()> {
