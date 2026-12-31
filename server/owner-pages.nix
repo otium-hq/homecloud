@@ -1,11 +1,12 @@
 # The owner's own pages at openclaw.<domain>, behind the home's password: /take-control opens Mercury's browser
-# (signup/browser_page.py), /mail connects a mailbox (signup/mail_page.py, mail-mcp.nix). They answer the internet, and docker
+# (signup/browser_page.py), /mail connects a mailbox (signup/mail_page.py, mail-mcp.nix), /backup sets up the backup
+# (signup/backup_page.py, backup-door.nix). They answer the internet, and docker
 # is as good as root, so the browser's page only gets a door: a socket that takes no input and answers with the tab to show
 # and a token that works once.
 { lib, pkgs, ... }:
 let
   cfg = (import ../cfg.nix).openclaw;
-  python = pkgs.python3.withPackages (p: [ p.fastapi p.uvicorn ]);
+  python = pkgs.python3.withPackages (p: [ p.fastapi p.segno p.uvicorn ]);
   door = pkgs.writeShellApplication {
     name = "browser-door";
     runtimeInputs = [ pkgs.coreutils pkgs.curl pkgs.docker ];
@@ -49,7 +50,7 @@ in
   systemd.services."browser-door@".serviceConfig = { ExecStart = lib.getExe door; StandardInput = "socket"; StandardOutput = "socket"; StandardError = "journal"; RuntimeMaxSec = 65; };
 
   services.caddy.virtualHosts."openclaw.{$DOMAIN}".extraConfig = ''
-    @owner path /take-control* /mail /mail/*
+    @owner path /take-control* /backup /backup/* /mail /mail/*
     handle @owner {
       request_body {
         max_size 4KB

@@ -6,7 +6,7 @@ why() { # from restic's own words to a person's; damage is noted, so the owner h
   case $(cat "$log") in
     *"Access Key Id you provided does not exist"* | *"does not match the signature"* | *"Access Denied"*) echo "the storage service refused the key" ;;
     *"bucket does not exist"*) echo "the storage service has no bucket with that name" ;;
-    *QuotaExceeded* | *"no space left"* | *InsufficientStorage*) echo "the backup's storage is full" ;;
+    *QuotaExceeded* | *"cap exceeded"* | *"no space left"* | *InsufficientStorage*) echo "the backup's storage is full" ;;
     *"ciphertext verification failed"* | *"does not match"* | *"invalid data returned"*) touch $dir/damaged; echo "part of the backup is damaged" ;;
     *"lives on another server"*) echo "this home lives on another server now, so this one no longer backs up; switch it off" ;;
     *"already locked"*) echo "a backup is running there; try again in a few minutes" ;;

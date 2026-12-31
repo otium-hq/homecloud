@@ -4,7 +4,7 @@ set -euo pipefail
 reasons=$(
   grep -ohE '(why|reason)="[^"$]+"' server/update.sh server/backup-watch.sh | cut -d'"' -f2
   sed -n '/^why() {/,/^}/p' server/backup-why.sh | grep -oE 'echo "[^"$]+"' | cut -d'"' -f2
-  grep -ohE '(no|echo) "[^"$]+"( >&2|$)' server/backup.sh server/backup-drive.sh | cut -d'"' -f2 | sed -E 's/^(yes|no): //' | grep -v '^Now \|^One of'
+  grep -ohE '(no|echo) "[^"$]+"( >&2|$)' server/backup.sh server/backup-backblaze.sh server/backup-drive.sh | cut -d'"' -f2 | sed -E 's/^(yes|no): //'
   grep -ohE 'echo "[^"$]+" > \$dir/(photos-)?problem' server/backup.sh server/photo-backup.sh | cut -d'"' -f2
   grep -oE '\|\| echo "[^"$]+"' server/backup-watch.sh | cut -d'"' -f2
 )

@@ -12,9 +12,9 @@ let
   };
   command = pkgs.writeShellApplication {
     name = "otium-backup";
-    runtimeInputs = [ config.systemd.package drive pkgs.coreutils pkgs.findutils pkgs.gnugrep pkgs.gnused pkgs.jq pkgs.openssl pkgs.util-linux restic ];
+    runtimeInputs = [ config.systemd.package drive pkgs.coreutils pkgs.curl pkgs.findutils pkgs.gnugrep pkgs.gnused pkgs.jq pkgs.openssl pkgs.util-linux restic ];
     runtimeEnv = { inherit (copy) VERSIONS; };
-    text = builtins.readFile ./backup-why.sh + builtins.readFile ./backup.sh;
+    text = builtins.readFile ./backup-why.sh + builtins.readFile ./backup-backblaze.sh + builtins.readFile ./backup.sh;
   };
   putBack = pkgs.callPackage ./put-back.nix { postgresql = config.services.postgresql.package; };
   restore = pkgs.writeShellApplication {

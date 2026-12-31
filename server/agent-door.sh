@@ -6,12 +6,21 @@ request=$(head -c 1024)
 { read -r word; read -r first; read -r second; } <<< "$request"$'\n\n' || true
 asked=/run/agent-door-asked
 
+setup() { # where the owner sets a backup up. The agents know it from here only
+  echo "To set it up, the owner opens https://openclaw.$DOMAIN/backup on their phone and signs in with the home's password. Online:" \
+    "there they type the master key of their Backblaze account, and the home makes its own storage with it. Or they plug a USB drive" \
+    "into the server and pick it there. Then the page shows the recovery sheet, for them to keep on the phone."
+}
+
 # Reason: restic's own words can hold an address or worse, and an agent has no use for them
 status() {
   local hidden='something unexpected went wrong; the server itself can tell the owner what'
   answer=$(otium-backup status 2>&1 | sed "s/restic says:.*\. Last backed up/$hidden. Last backed up/; s/restic says:.*/$hidden/")
   echo "$answer"
-  [[ $answer != *"no backup is set up"* ]] || echo "$SETUP"
+  case $answer in
+    *"no backup is set up"*) setup ;;
+    *) echo "For another place, or the recovery sheet, the owner opens https://openclaw.$DOMAIN/backup and signs in with the home's password." ;;
+  esac
 }
 
 home=/var/lib/otium-update router=/var/lib/otium/router-update.json # their notes: update.sh, ../router/update.sh
@@ -91,7 +100,7 @@ case $word in
       echo "yes: it's starting; ask for the status in a few minutes"
     fi
     ;;
-  propose) otium-backup propose "$first" "$second" && echo "$SETUP" ;;
+  propose) otium-backup propose "$first" "$second" && setup ;;
   without-photos)
     # Reason: photos-warned is there once the server told the owner (backup-watch.sh). Before that, they may be on their way
     if [[ -e /var/lib/otium-backup/photos-coming && -e /var/lib/otium-backup/photos-warned ]]; then
