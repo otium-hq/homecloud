@@ -7,6 +7,7 @@
 //!   say LOGIN ROOM                       stdin into the room
 //!   notice LOGIN ROOM ID ENGLISH SPANISH once per ID, in the owner's language (--language-file F)
 //!   read LOGIN ROOM [--limit N]          the room's last messages, one JSON line each
+//!   new-device LOGIN --keys K --state S  after an unclean stop: a new device for OpenClaw, in K/openclaw-device.json
 //! --keys K keeps this device's keys in K; without it, the device lasts for this run only.
 //! Exit: 0 done, 1 failed (try again), 2 wrong use, 4 the keys are locked with something the home doesn't have.
 mod account;
@@ -14,6 +15,7 @@ mod admin;
 mod device;
 mod keys;
 mod lock;
+mod repair;
 mod talk;
 
 use std::path::PathBuf;
@@ -50,6 +52,8 @@ pub struct Args {
     pub words: Vec<String>,
     pub keys: Option<PathBuf>,
     pub dir: PathBuf,
+    /// OpenClaw's state folder
+    pub state: Option<PathBuf>,
     pub homeserver: String,
     pub start_over: bool,
     pub limit: usize,
@@ -59,12 +63,13 @@ pub struct Args {
 fn parse(mut args: impl Iterator<Item = String>) -> std::result::Result<Args, String> {
     let mut words = Vec::new();
     let (mut keys, mut dir, mut homeserver, mut start_over, mut limit) = (None, DIR.into(), HOMESERVER.into(), false, 20);
-    let mut language = PathBuf::from(LANGUAGE);
+    let (mut language, mut state) = (PathBuf::from(LANGUAGE), None);
     while let Some(arg) = args.next() {
         let mut value = || args.next().ok_or(format!("{arg} needs a value"));
         match arg.as_str() {
             "--keys" => keys = Some(PathBuf::from(value()?)),
             "--dir" => dir = PathBuf::from(value()?),
+            "--state" => state = Some(PathBuf::from(value()?)),
             "--homeserver" => homeserver = value()?,
             "--limit" => limit = value()?.parse().map_err(|_| "--limit needs a number")?,
             "--language-file" => language = PathBuf::from(value()?),
@@ -79,7 +84,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> std::result::Result<Args, St
     let command = words.remove(0);
     let login = words.remove(0);
     let wanted = match command.as_str() {
-        "identity" | "new-phrase" => 0,
+        "identity" | "new-phrase" | "new-device" => 0,
         "say" | "read" => 1,
         "notice" => 4,
         _ => return Err(format!("unknown command {command}")),
@@ -87,7 +92,10 @@ fn parse(mut args: impl Iterator<Item = String>) -> std::result::Result<Args, St
     if words.len() != wanted {
         return Err(format!("{command} takes {wanted} words after LOGIN"));
     }
-    Ok(Args { command, login, words, keys, dir, homeserver, start_over, limit, language })
+    if command == "new-device" && (keys.is_none() || state.is_none()) {
+        return Err("new-device needs --keys and --state".into());
+    }
+    Ok(Args { command, login, words, keys, dir, state, homeserver, start_over, limit, language })
 }
 
 async fn run(args: Args) -> Result<()> {
@@ -108,6 +116,7 @@ async fn run(args: Args) -> Result<()> {
         "new-phrase" => keys::new_phrase(&args).await,
         "say" => talk::say(&args).await,
         "notice" => talk::notice(&args).await,
+        "new-device" => repair::new_device(&args).await,
         _ => talk::read(&args).await,
     }
 }

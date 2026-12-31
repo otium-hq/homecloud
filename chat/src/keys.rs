@@ -54,6 +54,17 @@ pub async fn new_phrase(args: &Args) -> Result<()> {
     account::remove(args, ".old")
 }
 
+/// D/LOGIN.recovery opens the account's keys, brought up to date from D/LOGIN or D/LOGIN.old if needed. Locked
+/// only when Synapse answered and nothing the home has opens them, or there are none yet
+pub async fn recovery(args: &Args) -> Result<()> {
+    let look = lock::look(args).await?;
+    if look.master.is_none() {
+        return Err(Locked.into());
+    }
+    let input = unlock(args, &look)?;
+    keep_recovery(args, &look.opens(&input).ok_or("the keys opened, then didn't")?)
+}
+
 /// A device ready to write and read: it has joined the identity, if the account has one
 pub async fn ready(args: &Args) -> Result<Device> {
     let device = device::open(args).await?;
