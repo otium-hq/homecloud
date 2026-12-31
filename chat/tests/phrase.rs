@@ -100,3 +100,34 @@ async fn a_run_cut_off_anywhere_is_finished_by_the_next() {
         assert_eq!(out.status.code(), Some(0), "cut after {after} ms, a phone: {}", show(&out));
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_password_before_any_identity_locks_nothing() {
+    let home = Home::start("phrase-before-identity").await;
+    home.account("owner").await;
+    new_password(&home, "owner", "five new random words here").await;
+
+    let out = home.run(&["new-phrase", "owner"], "").await;
+
+    assert_eq!(out.status.code(), Some(0), "{}", show(&out));
+    assert!(!home.dir.join("owner.old").exists());
+    let out = home.run(&["identity", "owner"], "").await;
+    assert_eq!(out.status.code(), Some(0), "{}", show(&out));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn identity_before_new_phrase_opens_with_the_old_password() {
+    let home = Home::start("phrase-identity-first").await;
+    home.account("owner").await;
+    let out = home.run(&["identity", "owner"], "").await;
+    assert_eq!(out.status.code(), Some(0), "{}", show(&out));
+    let identity = master(&home, "owner").await;
+    new_password(&home, "owner", "five new random words here").await;
+    std::fs::remove_file(home.dir.join("owner.recovery")).unwrap();
+    let phone = home.keys("phone");
+
+    let out = home.run(&["identity", "owner", "--keys", phone.to_str().unwrap()], "").await;
+
+    assert_eq!(out.status.code(), Some(0), "{}", show(&out));
+    assert_eq!(master(&home, "owner").await, identity);
+}

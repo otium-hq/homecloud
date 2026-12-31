@@ -41,7 +41,9 @@ pub async fn new_phrase(args: &Args) -> Result<()> {
         let old = [account::read(args, ".old")?, account::read(args, ".recovery")?].into_iter().flatten();
         let Some(old) = old.into_iter().find(|old| look.opens(old).is_some()) else {
             account::remove(args, ".old")?;
-            return Err(Locked.into());
+            // Reason: nothing set up yet, or a set up cut off: identity sets it up with the new password anyway
+            let unset = look.master.is_none() || account::read(args, BEGUN)?.is_some();
+            return if unset { Ok(()) } else { Err(Locked.into()) };
         };
         let device = device::open(args).await?;
         device.client.encryption().recovery().recover_and_reset(&old).with_passphrase(&phrase).await?;
@@ -64,17 +66,16 @@ pub async fn ready(args: &Args) -> Result<Device> {
     Ok(device)
 }
 
-/// What opens the storage, D/LOGIN first; a D/LOGIN that opens keeps D/LOGIN.recovery up to date
+/// What opens the storage: D/LOGIN, then D/LOGIN.old (a new-phrase not yet through), then the recovery key. A
+/// D/LOGIN that opens keeps D/LOGIN.recovery up to date.
 fn unlock(args: &Args, look: &Look) -> Result<String> {
     let phrase = account::password(args)?;
     if let Some(key) = look.opens(&phrase) {
         keep_recovery(args, &key)?;
         return Ok(phrase);
     }
-    match account::read(args, ".recovery")? {
-        Some(recovery) if look.opens(&recovery).is_some() => Ok(recovery),
-        _ => Err(Locked.into()),
-    }
+    let others = [account::read(args, ".old")?, account::read(args, ".recovery")?].into_iter().flatten();
+    others.into_iter().find(|other| look.opens(other).is_some()).ok_or_else(|| Locked.into())
 }
 
 fn keep_recovery(args: &Args, key: &SecretStorageKey) -> Result<()> {

@@ -19,7 +19,11 @@ pub async fn say(args: &Args) -> Result<()> {
     let device = keys::ready(args).await?;
     let room = room(&device, &args.words[0]).await?;
     room.send(RoomMessageEventContent::text_plain(text.trim_end())).await?;
-    done(device).await
+    // Reason: Synapse has the message, so "try again" (exit 1) would send it twice
+    if let Err(e) = done(device).await {
+        eprintln!("sent, but its key may not be in the backup yet: {e}");
+    }
+    Ok(())
 }
 
 /// Once per ID, in the owner's language. The ID is also the send's transaction ID: if a run is cut off after
@@ -34,7 +38,8 @@ pub async fn notice(args: &Args) -> Result<()> {
     let text = if spoken.trim() == "es" { spanish } else { english };
     let device = keys::ready(args).await?;
     let room = room(&device, room_id).await?;
-    room.send(RoomMessageEventContent::notice_plain(text)).with_transaction_id(id.as_str().into()).await?;
+    // Reason: m.text, not m.notice: phones stay silent for m.notice (Matrix's default push rule .m.rule.suppress_notices)
+    room.send(RoomMessageEventContent::text_plain(text)).with_transaction_id(id.as_str().into()).await?;
     let sent = sent.lines().chain([id.as_str()]).collect::<Vec<_>>().join("\n");
     account::write(args, ".notices", &sent)?;
     done(device).await
