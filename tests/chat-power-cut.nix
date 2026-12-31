@@ -1,148 +1,183 @@
-# The power fails while the agents run. Afterwards each has a device it can trust, signed with its own keys, and answers
-# again, with nobody's help. What came in while it was off, it asks for once more. After a clean stop they go on with the
-# device they had. One that can't get a device stays out, and the others chat.
+# In encrypted chats, the power fails again and again while Mercury reads, thinks, writes and gets new keys. The owner's phone
+# is another machine and stays on. It can read each answer afterwards, and nothing it sent is lost without a word.
 agents:
 { pkgs, lib, ... }:
 let
-  cfg = import ../cfg.nix;
-  # It writes all through the agents' start: to Mercury the whole time, and to Minerva twice before. Atlas and Vulcan get theirs
-  # right when their chat starts, which is the moment between what OpenClaw calls history and what it answers. Atlas gets a
-  # second one soon after
-  phone = pkgs.writeShellApplication {
-    name = "phone";
-    runtimeInputs = [ pkgs.curl pkgs.gnugrep pkgs.jq pkgs.systemd ];
-    text = ''
-      send() { # agent, words
-        curl -sS --fail -X PUT -H "Authorization: Bearer $TOKEN" --json "{\"msgtype\":\"m.text\",\"body\":\"$2\"}" \
-          "$MATRIX/rooms/$(cat "/var/lib/otium/matrix/$1.room")/send/m.room.message/$2" | jq -r .event_id >> "/tmp/sent-$1"
-      }
-      for words in one two; do send minerva "while-off-$words"; done
-      journalctl -f -n 0 -o cat -u docker-openclaw.service | grep --line-buffered -oP '\[\K(atlas|vulcan)(?=\] starting provider)' |
-        while read -r agent; do
-          [[ ! -e /tmp/sent-$agent ]] || continue
-          send "$agent" just-now
-          [[ $agent != atlas ]] || (sleep 8; send atlas right-after) &
-        done &
-      for n in $(seq 1000); do send mercury "during-$n"; sleep 6; done # any faster and Synapse slows it down
-    '';
-  };
+  shared = import ./agents-home.nix { inherit pkgs lib agents; };
+  CUTS = 10;
 in
 {
   name = "chat-power-cut";
+  globalTimeout = 3 * 3600; # each cut is a start and new keys for every agent
   nodes.home = {
-    imports = [ ../server/agents.nix ../server/sign-out.nix ];
-    otium.workspaces = agents;
-    otium.model = { url = "http://172.17.0.1:9000/v1"; name = "test-model"; contextTokens = 131072; };
-    systemd.services.provider = { wantedBy = [ "multi-user.target" ]; serviceConfig.ExecStart = "${pkgs.nodejs}/bin/node ${./fake-provider.mjs}"; };
-    networking.firewall.interfaces.docker0.allowedTCPPorts = [ 9000 ];
-    networking.hostName = lib.mkForce "home";
-    systemd.tmpfiles.rules = [ "C /boot/otium-home.json 0600 - - - ${pkgs.callPackage ./home.nix { }}" ];
-    virtualisation = { memorySize = 8192; cores = 8; diskSize = 40960; };
+    imports = [ shared.home ];
+    # The home doesn't allow an encrypted room yet
+    virtualisation.oci-containers.containers.synapse = {
+      environment.PYTHONPATH = lib.mkForce "/allow";
+      volumes = [ "${pkgs.writeTextDir "refuse_encryption.py" "class RefuseEncryption:\n    def __init__(self, config, api): pass\n"}:/allow:ro" ];
+      ports = [ "8009:8008" ]; # for the phone
+    };
   };
+  nodes.phone.environment.systemPackages = [ (pkgs.callPackage ../chat/package.nix { phone = true; }) ];
 
-  testScript = ''
-    import json
-    import shlex
-    import time
+  testScript = shared.script + ''
+    from collections.abc import Callable
 
-    MATRIX = "http://127.0.0.1:${toString cfg.synapse.port}/_matrix/client/v3"
-    AGENTS = ["mercury", "minerva", "atlas", "vulcan"]
-    sent = 0
+    def heard(kind: str) -> list[dict]:
+        """What the phone printed of this kind, oldest first."""
+        lines = [json.loads(line) for line in phone.succeed("cat /tmp/heard").splitlines()]
+        return [line for line in lines if line["kind"] == kind]
 
-    def call(method: str, path: str, body: dict | None = None, token: str = "") -> dict:
-        data = "" if body is None else f"--json {shlex.quote(json.dumps(body))}"
-        return json.loads(home.succeed(f"curl -sS -X {method} -H 'Authorization: Bearer {token}' {data} '{MATRIX}/{path}'"))
+    def until(done: Callable[[], bool], timeout: int = 600) -> None:
+        def check(_last_try: bool) -> bool:
+            # Element keeps such a message until the owner taps on it, so it wouldn't go out by itself
+            stuck = [line for line in heard("send-error") if not line["recoverable"]]
+            assert not stuck, stuck
+            return done()
+        retry(check, timeout_seconds=timeout)
 
-    def up(what: str) -> None:
-        start = time.monotonic()
-        home.wait_until_succeeds("curl -sf http://127.0.0.1:${toString cfg.openclaw.port}/readyz", timeout=1500)
-        print(f"MEASURED {what}: the agents are back after {time.monotonic() - start:.0f}s")
-        print(home.succeed("journalctl -b -u docker-openclaw.service -o cat | grep -E '^(new-device|(mercury|minerva|atlas|vulcan)[: ])' || true"))
+    def enter(line: str) -> None:
+        phone.succeed(f"echo {shlex.quote(line)} >> /tmp/typed")
 
-    def devices() -> dict[str, str]:
-        """Each agent's device, once it's signed with that agent's own keys and is the only one beside the home's."""
-        found = {}
-        for agent in AGENTS:
-            user = f"@{agent}:example.org"
-            found[agent] = json.loads(home.succeed(f"cat /var/lib/otium-chat/{agent}/openclaw-device.json"))["deviceId"]
-            keys = call("POST", "keys/query", {"device_keys": {user: []}}, owner)
-            [signer] = keys["self_signing_keys"][user]["keys"]
-            assert len(keys["device_keys"][user]) == 2, keys["device_keys"][user].keys()
-            assert signer in keys["device_keys"][user][found[agent]]["signatures"][user], (agent, keys)
-        return found
+    def tell(line: str, kind: str) -> dict:
+        """Enters a line, and waits for what the phone prints about it."""
+        before = len(heard(kind))
+        enter(line)
+        until(lambda: len(heard(kind)) > before, 60)
+        return heard(kind)[-1]
 
-    def room(login: str) -> str:
-        return home.succeed(f"cat /var/lib/otium/matrix/{login}.room").strip()
+    def answers(agent: str, words: str) -> list[dict]:
+        """What the phone can read of this agent's messages with these words in them."""
+        found = [m for m in heard("message") if m["sender"] == f"@{agent}:example.org" and words in m.get("body", "")]
+        return list({m["event_id"]: m for m in found}.values())
 
-    def write(agent: str, words: str) -> str:
-        global sent
-        sent += 1
-        return call("PUT", f"rooms/{room(agent)}/send/m.room.message/{sent}", {"msgtype": "m.text", "body": words}, owner)["event_id"]
-
-    def said(login: str) -> list[dict]:
-        """What this account wrote in its chat with the owner, newest first."""
-        chunk = call("GET", f"rooms/{room(login)}/messages?dir=b&limit=500", None, owner)["chunk"]
-        return [e["content"] for e in chunk if e["sender"] == f"@{login}:example.org" and e["type"] == "m.room.message"]
+    def asks(agent: str, event: str) -> list[dict]:
+        return [m for m in answers(agent, "end it again") if m["in_reply_to"] == event]
 
     def ask(agent: str, words: str) -> None:
-        write(agent, words)
-        retry(lambda _last_try: any(f"heard: {words}" in json.dumps(content) for content in said(agent)), timeout_seconds=180)
+        start = time.monotonic()
+        enter(f"{ROOM[agent]} {words}")
+        until(lambda: bool(answers(agent, f"heard: {words}")))
+        print(f"MEASURED {agent}: '{words}' after {time.monotonic() - start:.0f}s")
+
+    def settled(sent: dict) -> str:
+        """How the agent dealt with the owner's message: 'answered', 'asked' to send it again, or nothing so far. Never both, never twice."""
+        [agent] = [agent for agent in AGENTS if ROOM[agent] == sent["room"]]
+        done = ["answered"] * len(answers(agent, f"heard: {sent['body']}")) + ["asked"] * len(asks(agent, sent["event_id"]))
+        assert len(done) < 2, (sent, done)
+        return "".join(done)
+
+    def written() -> list[dict]:
+        return [m for m in heard("message") if m["sender"] == "@ada:example.org" and "body" in m]
+
+    def how(words: str) -> str:
+        """Waits until this message is settled, and says how."""
+        until(lambda: any(settled(m) for m in written() if m["body"] == words))
+        [result] = {settled(m) for m in written() if m["body"] == words}
+        print(f"MEASURED '{words}' was {result}")
+        return result
+
+    def power_cut(what: str, meanwhile: str = "") -> float:
+        """Gives the time at which the power came back."""
+        home.crash()
+        if meanwhile:
+            enter(f"{ROOM['mercury']} {meanwhile}")
+        back = time.monotonic()
+        home.start()
+        home.wait_for_unit("agent-accounts.service", timeout=900)
+        up(what)
+        return back
+
+    def write_in_a_plane(words: str) -> None:
+        """The phone is offline over a power cut. What it wrote goes out for the devices from before, so only the home gets the key."""
+        tell("!shut", "shut")
+        enter(f"{ROOM['mercury']} {words}")
+        power_cut(words)
+        tell("!open 3000", "syncing")
 
     home.wait_for_unit("agent-accounts.service", timeout=900)
-    login = {"type": "m.login.password", "identifier": {"type": "m.id.user", "user": "ada"},
-             "password": home.succeed("cat /var/lib/otium/matrix/ada").strip()}
-    owner = call("POST", "login", login)["access_token"]
     up("first start")
+    phone.wait_for_unit("multi-user.target")
+    owner = sign_in()
+    ROOM = {agent: room(agent) for agent in AGENTS}
+    for agent in AGENTS:
+        call("PUT", f"rooms/{ROOM[agent]}/state/m.room.encryption", {"algorithm": "m.megolm.v1.aes-sha2"}, owner)
+        assert call("GET", f"rooms/{ROOM[agent]}/state/m.room.encryption", None, owner)["algorithm"] == "m.megolm.v1.aes-sha2"
+    call("POST", "logout", {}, owner)
+    password = home.succeed("cat /var/lib/otium/matrix/ada").strip()
+    phone.succeed(
+        "touch /tmp/typed /tmp/heard",
+        f"systemd-run --unit=element -E PHONE_PASSWORD={shlex.quote(password)} -E PATH=$PATH sh -c "
+        "'tail -f -n +1 /tmp/typed | otium-chat-phone ada --homeserver http://home:8009 --store /var/lib/element > /tmp/heard'",
+    )
+    until(lambda: bool(heard("ready")), 120)
 
-    with subtest("every agent has a device of its own from the start, and answers"):
-        first = devices()
+    with subtest("every agent answers in an encrypted chat"):
         for agent in AGENTS:
             ask(agent, f"hello {agent}")
 
-    with subtest("after a clean stop they keep it"):
+    with subtest("a stop in the middle of a long answer leaves nobody deaf"):
+        enter(f"{ROOM['mercury']} take 100 seconds")
+        time.sleep(70)
+        start = time.monotonic()
+        home.succeed("systemctl stop docker-openclaw.service")
+        clean = home.execute("test -e /var/lib/otium-chat/agents-stopped")[0] == 0
+        print(f"MEASURED stop in a long answer: {time.monotonic() - start:.0f}s, clean: {clean}")
+        home.succeed("systemctl start docker-openclaw.service")
+        up("after that stop")
+        ask("mercury", "and now")
+
+    with subtest("a message nobody can read doesn't hold up the next one, not even after a restart"):
+        broken = tell(f"--no-key {ROOM['mercury']} broken", "sent")["event_id"]
+        ask("mercury", "right after it")
         home.succeed("systemctl restart docker-openclaw.service")
-        up("clean stop")
-        assert devices() == first
-        ask("mercury", "back so soon")
+        up("with a message nobody can read")
+        ask("mercury", "after the restart")
 
-    with subtest("after a power cut each gets a new one, asks once for what it missed, and answers"):
-        home.crash()
-        home.start()
-        home.wait_for_unit("agent-accounts.service", timeout=900)
-        home.succeed(f"systemd-run --unit=phone -E TOKEN={owner} -E MATRIX={MATRIX} ${lib.getExe phone}")
-        up("power cut")
-        home.succeed("sleep 20", "systemctl stop phone.service")
-        second = devices()
-        assert not set(second.values()) & set(first.values()), (first, second)
-        for agent in AGENTS:
-            ask(agent, f"still there {agent}")
-        home.fail("journalctl -b -u docker-openclaw.service | grep 'refusing another owner'")
-        for agent in AGENTS:
-            home.wait_until_succeeds(f"test ! -e /var/lib/otium-chat/{agent}/off-since", timeout=120)
-            wrote = home.succeed(f"cat /tmp/sent-{agent}").split()
-            asked = [c["m.relates_to"]["m.in_reply_to"]["event_id"] for c in said(agent) if "I was off" in c["body"]]
-            answered = [c["body"] for c in said(agent) if any(words in c["body"] for words in ["just-now", "right-after", "during-", "while-off-"])]
-            several = [c["body"] for c in said(agent) if "what came right after it" in c["body"]]
-            print(f"MEASURED {agent}: {len(wrote)} messages, answered {answered}, asked again for {asked}")
-            if agent == "mercury":
-                assert asked == wrote[:1] and several and answered, (asked, answered, wrote)
-            elif agent == "minerva":
-                assert asked == wrote[:1] and several and not answered, (asked, answered, wrote)
-            else:  # the first is answered or asked for, whatever came after it
-                assert asked == wrote[:1] or any("just-now" in body for body in answered), (agent, asked, answered, wrote)
-                assert agent != "atlas" or any("right-after" in body for body in answered), (asked, answered)
+    with subtest("what the phone wrote in a plane, before the power cut, is answered and not asked for"):
+        write_in_a_plane("from the plane")
+        home.succeed("systemctl start agents-unread.service")
+        assert how("from the plane") == "answered"
 
-    with subtest("one that can't get a device stays out, the others chat, and the owner hears about it"):
-        password = "/var/lib/otium/matrix/vulcan"
-        home.succeed("systemctl kill -s KILL docker-openclaw.service; docker kill openclaw || true", f"mv {password} {password}.away && mkdir {password}")
-        up("without Vulcan")
-        ask("minerva", "who is there")
-        retry(lambda _last_try: any("Vulcan can't chat right now" in content["body"] for content in said("otium")), timeout_seconds=120)
-        home.fail("test -e /var/lib/openclaw/state/matrix/accounts/vulcan")
+    with subtest("in the week after a power cut, a message nobody can read is asked for once"):
+        week = tell(f"--no-key {ROOM['mercury']} lost in the week", "sent")["event_id"]
+        home.succeed("systemctl start agents-unread.service")
+        until(lambda: bool(asks("mercury", week)))
 
-    with subtest("and it's back after the next start"):
-        home.succeed(f"rmdir {password} && mv {password}.away {password}", "systemctl restart docker-openclaw.service")
-        up("with Vulcan again")
-        ask("vulcan", "welcome back")
+    with subtest("the power fails ${toString CUTS} times, and each time the phone reads the next answer"):
+        for cut in range(${toString CUTS}):
+            words = f"take 20 seconds for {cut}"
+            # In turn: Mercury has just got it, thinks, writes, gets new keys after the next start, or is off when the owner writes
+            case = cut % 5
+            if case < 4:
+                enter(f"{ROOM['mercury']} {words}")
+                time.sleep([1, 6, 15, 1][case])
+            if case == 3:
+                home.crash()
+                home.start()
+                home.wait_until_succeeds("journalctl -b -u docker-openclaw.service -o cat | grep '^new-device'", timeout=900)
+            back = power_cut(f"cut {cut}", words if case == 4 else "")
+            for agent in AGENTS:
+                ask(agent, f"still there {agent} {cut}")
+            print(f"MEASURED cut {cut}: every agent has answered {time.monotonic() - back:.0f}s after the power came back")
+            how(words)
+        # OpenClaw leaves this file when it finds keys it can't trust
+        assert home.succeed("find /var/lib/openclaw/state/matrix -name '*.poisoned'") == ""
+
+    with subtest("a message from the plane is answered even if the agents restart before they can read it"):
+        write_in_a_plane("from the second plane")
+        time.sleep(5)
+        home.succeed("systemctl restart docker-openclaw.service")
+        up("with a message they can't read yet")
+        home.succeed("systemctl start agents-unread.service")
+        assert how("from the second plane") == "answered"
+
+    with subtest("in the end nothing was lost without a word, and the phone can read everything an agent wrote"):
+        time.sleep(180)  # OpenClaw tries what it couldn't read that often, so a late second answer would be here by now
+        silent = [m["body"] for m in written() if not settled(m)]
+        assert silent == [], silent
+        assert (len(asks("mercury", broken)), len(asks("mercury", week))) == (0, 1)  # one from before the power cuts, one from after
+        lost = {m["event_id"] for m in heard("message") if m.get("undecryptable")} - {m["event_id"] for m in heard("message") if "body" in m}
+        assert len(lost) == 2, lost  # the two without a key
   '';
 }
