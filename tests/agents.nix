@@ -132,6 +132,10 @@ in
         event = say(owner, chats["mercury"], "call sessions_spawn " + json.dumps({"agentId": "engineer", "task": task}))
         hears(chats["mercury"], event, "no backup is set up")
 
+    with part("Mercury hands work to Atlas and brings the answer"):
+        event = say(owner, chats["mercury"], "call sessions_spawn " + json.dumps({"agentId": "body", "task": "a hard question about sleep"}))
+        hears(chats["mercury"], event, "a hard question about sleep")
+
     with part("Mercury ends the interview without a shell"):
         ask("mercury", "one more question", "one more question")
         assert "BOOTSTRAP.md\n(removed)" not in told(requests()[-1])
@@ -189,7 +193,9 @@ in
         everything = requests()
         assert all(r["agent"].startswith("python-httpx") for r in everything), {r["agent"] for r in everything}
         assert all(r["request"]["model"] == "test-model" and r["request"]["max_completion_tokens"] <= 8192 for r in everything)
-        assert (efforts := {(who(r), r["request"].get("reasoning_effort")) for r in everything}) == {(agent, "low" if agent == "assistant" else "xhigh") for agent in picked}, efforts
+        # Whoever the owner writes to answers soon; Vulcan, and Atlas when he works for Mercury, take their time
+        efforts = {(who(r), r["request"].get("reasoning_effort")) for r in everything}
+        assert efforts == {("assistant", "low"), ("mind", "low"), ("body", "low"), ("body", "xhigh"), ("engineer", "xhigh")}, efforts
 
     with part("the agents' own words reach the model as we wrote them"):
         for r in everything:

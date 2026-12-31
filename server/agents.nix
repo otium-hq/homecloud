@@ -77,9 +77,10 @@ in
             if id == "assistant" then { deny = notMercury; }
             else if agent.tools == [ ] then { deny = [ "*" ]; }
             else { allow = agent.tools; };
+        } // lib.optionalAttrs (id != "engineer") {
+          thinkingDefault = "low"; # the owner is waiting, and in an emergency they can't
         } // lib.optionalAttrs (id == "assistant") {
-          thinkingDefault = "low"; # the owner is waiting, and it hands the hard questions on
-          # Reason: a helper thinks as its caller does unless told otherwise, and helpers get the hard ones
+          # Reason: a helper thinks as its caller does unless told otherwise, and helpers get the hard questions
           subagents = { allowAgents = team; delegateToolsTo = [ "engineer" ]; inherit (config.otium.model) thinking; };
         }) agents;
       };
