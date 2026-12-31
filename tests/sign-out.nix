@@ -10,7 +10,7 @@ in
   nodes = lan.nodes // {
     home = {
       imports = [ lan.nodes.home ../server/code-page.nix ../server/sign-out.nix ];
-      virtualisation = { memorySize = 6144; cores = 3; diskSize = 12288; };
+      virtualisation = { memorySize = 6144; cores = 3; diskSize = 20480; };
       otium.lanInterface = "eth1";
       # Stands in for Atlas's way into wger, which reads the token when it starts
       systemd.services.docker-wger-mcp = {

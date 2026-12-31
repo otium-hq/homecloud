@@ -16,7 +16,7 @@ in
       mountHostNixStore = false;
       useEFIBoot = true;
       useDefaultFilesystems = false;
-      diskSize = 16384;
+      diskSize = 24576;
       memorySize = 6144;
       cores = 4;
       fileSystems = lib.mkForce (lib.genAttrs [ "/" "/boot" ] (mount: {
