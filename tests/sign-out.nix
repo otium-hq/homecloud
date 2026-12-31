@@ -139,6 +139,9 @@ in
         assert opens(second, second_token) == IN
         assert one_password() != first_password
         home.wait_until_succeeds("cmp /run/atlas /var/lib/otium/wger/ada.token", timeout=60)
+        # The first phone had no password to replace, so the chat has this once
+        told = "SELECT count(*) FROM event_json WHERE json LIKE '%Your home has a new password now%'"
+        assert home.succeed(f'runuser -u postgres -- psql -Atc "{told}" synapse').strip() == "1"
 
     with subtest("a lost phone is out of everything at once, before there's a new one"):
         print(home.succeed("otium-phone sign-out"))
@@ -182,21 +185,6 @@ in
         home.wait_until_succeeds("grep wger_token /run/signup/settings.json", timeout=30)
         home.succeed("systemctl unmask --runtime docker-paperless.service", "systemctl start docker-paperless.service")
 
-    with subtest("links that a broken-in sign-up leaves in its folder never lead root out of it"):
-        def as_sign_up(command: str) -> None:
-            home.succeed(f"cd /var/lib/signup && runuser -u signup -- sh -c '{command}'")
-
-        home.succeed("echo mine > /root/file")
-        as_sign_up("mv signup.db kept.db && ln -s /root/new signup.db")
-        home.execute("systemctl restart signup.service")
-        home.fail("test -e /root/new")
-        as_sign_up("mv kept.db signup.db")
-        home.succeed("systemctl restart signup.service")
-
-        # A failed sign-out is where root writes there
-        home.succeed("systemctl stop docker-paperless.service")
-        as_sign_up("ln -s /root/file sign-out.tmp && ln -s /root/file sign-out")
-        home.wait_until_succeeds("test ! -L /var/lib/signup/sign-out && grep documents /var/lib/signup/sign-out", timeout=180)
-        assert home.succeed("stat -c %U /root/file; cat /root/file").split() == ["root", "mine"]
+    ${builtins.readFile ./sign-out-links.py}
   '';
 }

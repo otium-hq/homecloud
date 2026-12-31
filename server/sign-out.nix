@@ -153,6 +153,12 @@ in
       mv $changed $changed.done
       rm -r $changed.done
       rm ${request}
+      # Not when a home whose apps had different passwords gets one for its first phone. Asked as sign-up, whose file it is
+      if [[ $(runuser -u signup -- sqlite3 /var/lib/signup/signup.db "SELECT count(*) FROM phones WHERE signed_out AND phone != 'nobody'") -gt 0 ]]; then
+        timeout 60 otium-matrix-account notice "$login" "password-$(stat -c %Y /var/lib/otium/password)" \
+          "Your home has a new password now. Your other devices will ask for it once. You'll find it on your phone: open OTIUM Setup and tap Show my login." \
+          "Tu casa tiene ahora una contraseña nueva. Tus otros dispositivos te la pedirán una vez. La encuentras en tu teléfono: abre OTIUM Setup y toca Ver mis datos de acceso." || true
+      fi
       ${lib.optionalString (config.systemd.services ? owner-pages) "systemctl start --no-block owner-pages.service || true"} # with the new password
     '';
   };
