@@ -40,7 +40,7 @@ PAGE_SPANISH = """<!doctype html><html lang="es"><meta name="viewport" content="
 <form method="post" action="/sign-out?code={code}"><button>Desconectarlo ahora</button></form></details>
 <p><a href="/backup">Copia de seguridad y hoja de recuperación</a></p>"""
 
-# What our router says about its internet line (router/claim.sh). Nothing for one that works
+# What router/claim.sh says about our router and its internet line. Nothing for one that works
 ROUTER = Path("/run/otium/router.json")
 AWAY = "Away from home, your phone can't reach your home. "
 AWAY_SPANISH = "Fuera de casa, tu teléfono no puede conectarse a tu casa. "
@@ -49,6 +49,9 @@ INTERNET = {
     "private": AWAY
     + "There's another router between yours and the internet, usually your provider's box. Ask them to set it to bridge mode.",
     "shared": AWAY + "Your internet provider shares your address with other customers. Ask them for a public IPv4 address.",
+    "not-ours": "Your router was set up by another home, so yours can't set it up. "
+    + "If no other home uses it, hold its reset button for 10 seconds while it's on. That erases everything on it, "
+    + "and your home sets it up again within a few minutes. Then use the Wi-Fi name and password on the label.",
 }
 INTERNET_SPANISH = {
     "none": "Tu casa no tiene internet. Comprueba que el aparato de tu operador está encendido, y el cable que va de él a tu router.",
@@ -56,11 +59,14 @@ INTERNET_SPANISH = {
     + "Hay otro router entre el tuyo e internet, normalmente el aparato de tu operador. Pídele que lo ponga en modo puente.",
     "shared": AWAY_SPANISH
     + "Tu operador comparte tu dirección de internet con otros clientes. Pídele una dirección IPv4 pública.",
+    "not-ours": "Otra casa configuró tu router, así que la tuya no puede configurarlo. "
+    + "Si ninguna otra casa lo usa, mantén pulsado su botón de reset 10 segundos con el router encendido. Eso borra todo lo que "
+    + "tiene, y tu casa lo vuelve a configurar en unos minutos. Después usa el nombre y la contraseña del wifi que están en la etiqueta.",
 }
 
 
 def _internet(router: Path, spanish: bool) -> str:
-    """What's wrong with the internet line, as HTML. Empty when it works, or when the router isn't one of ours."""
+    """What's wrong with the router or its internet line, as HTML. Empty when it works, or when the router isn't one of ours."""
     try:
         state = json.loads(router.read_text())["internet"]
     except FileNotFoundError:
