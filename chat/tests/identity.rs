@@ -18,6 +18,16 @@ async fn own_devices(home: &Home, login: &str) -> usize {
         .filter(|d| d["display_name"].as_str().unwrap_or_default().starts_with("OTIUM home")).count()
 }
 
+/// Every file in D, with its time and size, as the backup compares them
+fn files(home: &Home) -> Vec<(String, std::time::SystemTime, u64)> {
+    let mut files: Vec<_> = std::fs::read_dir(&home.dir).unwrap().map(|e| e.unwrap()).map(|e| {
+        let meta = e.metadata().unwrap();
+        (e.file_name().to_string_lossy().into_owned(), meta.modified().unwrap(), meta.len())
+    }).collect();
+    files.sort();
+    files
+}
+
 /// Signs in to Synapse's log
 async fn sign_ins(home: &Home) -> usize {
     let log = home.synapse.stderr_to_vec().await.unwrap();
@@ -48,7 +58,7 @@ async fn a_second_run_signs_in_nowhere_and_changes_nothing() {
     home.account("owner").await;
     let out = home.run(&["identity", "owner"], "").await;
     assert_eq!(out.status.code(), Some(0), "{}", show(&out));
-    let (before, logins) = (master(&home, "owner").await, sign_ins(&home).await);
+    let (before, logins, kept) = (master(&home, "owner").await, sign_ins(&home).await, files(&home));
 
     let out = home.run(&["identity", "owner"], "").await;
 
@@ -56,6 +66,8 @@ async fn a_second_run_signs_in_nowhere_and_changes_nothing() {
     assert!(before.is_some());
     assert_eq!((master(&home, "owner").await, sign_ins(&home).await), (before, logins));
     assert_eq!(own_devices(&home, "owner").await, 0);
+    // Reason: the backup takes a file with a new time for a changed password, and starts over
+    assert_eq!(files(&home), kept);
 }
 
 #[tokio::test(flavor = "multi_thread")]

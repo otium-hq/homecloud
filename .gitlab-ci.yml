@@ -8,6 +8,18 @@ check:
   script:
     - nix build -L --no-link .#quick-checks
 
+# otium-chat's tests start cfg.nix's Synapse in Docker. The package's own build environment gives them its compiler
+# and libraries. 3 tests and 4 compile jobs at a time: the live home and other builds share the tower
+chat:
+  stage: check
+  variables:
+    CARGO_BUILD_JOBS: "4"
+    CARGO_INCREMENTAL: "0"
+  script:
+    - nix develop .#otium-chat -c sh -c 'cd chat && cargo test --locked -- --test-threads 3'
+  rules:
+    - changes: [ chat/**/*, cfg.nix ]
+
 mirror:
   stage: mirror
   variables:
