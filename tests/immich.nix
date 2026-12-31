@@ -94,8 +94,16 @@ in
         password = home.succeed("cat /var/lib/otium/password").strip()
         put_in(sign_in(phone, CURL, API, password))
 
-    with subtest("a lost phone is out of Immich, and the home's new password opens it"):
+    with subtest("a password and an address changed inside Immich go back to the home's, and nobody is signed out"):
         auth = sign_in(phone, CURL, API, password)
+        own = json.dumps({"password": password, "newPassword": "my own words"})
+        change = f"{CURL} --fail -o /dev/null {auth} --json '{own}' {API}/auth/change-password && {CURL} --fail -o /dev/null {auth} -X PUT --json '{{\"email\": \"me@example.com\"}}' {API}/users/me"
+        phone.succeed(change)
+        home.succeed("systemctl restart owner-accounts.service", timeout=900)
+        sign_in(phone, CURL, API, password)
+        phone.succeed(change)
+
+    with subtest("a lost phone is out of Immich, also right after such a change, and the home's new password opens it"):
         print(home.succeed("otium-phone sign-out", timeout=600))
         assert phone.succeed(f"{CURL} -o /dev/null -w '%{{http_code}}' {auth} {API}/users/me") == "401"
         password, old = home.succeed("cat /var/lib/otium/password").strip(), password
