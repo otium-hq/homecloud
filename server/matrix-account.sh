@@ -107,6 +107,8 @@ case $command in
     result=0
     chat identity "$login" --keys "$devices/$login" || result=$?
     [[ $result == 4 ]] || exit $result
+    # Reason: an agent's device is signed with the keys that go now (agent-keys.sh)
+    rm -f "$devices/$login/openclaw-device.json"
     chat identity "$login" --keys "$devices/$login" --start-over
     ;;
   notice)

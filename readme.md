@@ -145,6 +145,20 @@ After an unclean stop OpenClaw refuses its agents' crypto state, since it may ha
 
 There's no front door kept shut until the agents have new devices. Element X sends its queue as soon as the server answers again, often before it has heard of the new device, and the door made those messages arrive live, where the new device couldn't read 41 of 64 of them in a test with Element X's sync; without the door they arrive before the start, and `missed` asks for them. `otium-chat-phone` (`--features phone`) is that test phone: it syncs and sends the way Element X does, for the tests only.
 
+```mermaid
+flowchart TD
+    start[the gateway is about to start] --> clean{note of a clean stop?}
+    clean -- yes --> keep[each agent keeps its device]
+    clean -- "no: power cut, crash, restore, first start" --> new[a new device for each agent, signed by OpenClaw's own setup]
+    new -- failed twice --> out[this agent stays out until the next start, and Your home says so]
+    keep --> gateway[the gateway starts]
+    new --> gateway
+    out --> gateway
+    gateway -- it can hear the owner again --> missed[each agent that was cut off asks again for what it missed]
+```
+
+Only a gateway that ended by itself leaves the note, `/var/lib/otium-chat/agents-stopped`, and every start takes it away first (`server/agent-keys.sh`, `server/agents-back.sh`).
+
 ### Mercury's browser
 
 Mercury has a browser of its own, in OpenClaw's container. When a website wants a person, the owner opens `https://openclaw.DOMAIN/take-control` and takes over from their phone.
