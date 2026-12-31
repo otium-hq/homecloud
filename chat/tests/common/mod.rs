@@ -3,6 +3,7 @@
 //! the way the home does.
 #![allow(dead_code)]
 pub mod owner;
+#[cfg(feature = "phone")] pub mod phone;
 
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
