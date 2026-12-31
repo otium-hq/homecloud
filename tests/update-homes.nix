@@ -76,7 +76,7 @@ in
     def release() -> str:
         return home.succeed("cat /etc/otium-release").strip()
 
-    def agents_answer() -> None:
+    def agents_answer() -> None:  # /readyz says no while their chat has no connection
         home.wait_until_succeeds("curl -sS --fail http://127.0.0.1:${toString cfg.openclaw.port}/readyz", timeout=300)
 
     def sign_in() -> str:
@@ -85,11 +85,11 @@ in
         return json.loads(home.succeed(f"curl -sS --fail --json '{login}' {MATRIX}/login"))["access_token"]
 
     def notices(token: str) -> list[str]:
-        """Every message in the owner's chats, oldest first."""
+        """Every message from the home itself, oldest first."""
         def ask(path: str) -> dict:
             return json.loads(home.succeed(f"curl -sS --fail -H 'Authorization: Bearer {token}' '{MATRIX}/{path}'"))
         events = [e for room in ask("joined_rooms")["joined_rooms"] for e in ask(f"rooms/{room}/messages?dir=f&limit=100")["chunk"]]
-        return [e["content"]["body"] for e in events if e["type"] == "m.room.message"]
+        return [e["content"]["body"] for e in events if e["type"] == "m.room.message" and e["sender"] == "@otium:example.org"]
 
     def reports() -> list[tuple[str, str]]:
         """What homes told us: the path, and the user agent."""

@@ -3,6 +3,7 @@
 # folder is the owner's, and nothing of ours writes there again once it's made.
 { config, lib, pkgs, ... }:
 let
+  inherit (import ../cfg.nix) synapse;
   words = config.otium.workspaces;
   home = "/home/node/.openclaw";
   everyone = [ "read" "write" "edit" "apply_patch" "memory_search" "memory_get" "web_search" "web_fetch" "cron" "session_status" ];
@@ -97,8 +98,10 @@ in
       cron.agents = lib.mapAttrs (_: agent: { delivery = { channel = "matrix"; accountId = login agent; to = "user:@{OWNER}:{DOMAIN}"; }; }) chatting;
       channels.matrix = {
         enabled = true;
-        homeserver = "https://matrix.{DOMAIN}";
-        network.dangerouslyAllowPrivateNetwork = true; # our own server, see hosts in openclaw.nix
+        # Reason: not through the front door, which stays shut while a new release is on trial until the agents are in the
+        # chat. OpenClaw names their state after this address: with another one they'd start without their encryption keys
+        homeserver = "http://172.17.0.1:${toString synapse.port}";
+        network.dangerouslyAllowPrivateNetwork = true; # our own server
         defaultAccount = "mercury";
         dm = { policy = "allowlist"; allowFrom = [ "@{OWNER}:{DOMAIN}" ]; };
         groupPolicy = "disabled";
@@ -122,9 +125,12 @@ in
       ++ [ "${./home-time-plugin}:/plugins/otium-home-time:ro" ]
       ++ lib.concatMap (id: map (file: "${words}/workspaces/${id}/${file}:${home}/workspace-${id}/${file}:ro") (ours id)) (lib.attrNames agents);
 
+    virtualisation.oci-containers.containers.synapse.ports = [ "172.17.0.1:${toString synapse.port}:8008" ];
+    networking.firewall.interfaces.docker0.allowedTCPPorts = [ synapse.port ];
+
     systemd.services.docker-openclaw = {
       wants = [ "agent-accounts.service" ];
-      after = [ "agent-accounts.service" "caddy.service" ];
+      after = [ "agent-accounts.service" ];
     };
 
     systemd.services.agent-accounts = {
