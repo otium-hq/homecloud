@@ -2,6 +2,7 @@
 #![cfg(feature = "phone")]
 mod common;
 
+use common::chat::{opens, openclaw};
 use common::owner::{history, verified};
 use common::phone::Phone;
 use common::{Home, lines, show};
@@ -72,4 +73,35 @@ async fn a_message_without_its_key_stays_unreadable_and_the_next_one_reads() {
     let of = |sent: &serde_json::Value| read.iter().find(|m| m["event_id"] == sent["event_id"]).cloned();
     assert_eq!(of(&broken).map(|m| m["undecryptable"].clone()), Some(true.into()), "{read:#?}");
     assert_eq!(of(&fine).map(|m| m["body"].clone()), Some("Fine".into()), "{read:#?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn back_from_offline_the_phone_writes_with_the_device_list_from_before() {
+    // Arrange: the phone offline while Mercury gets a device it hasn't heard of
+    let home = Home::start("phone-plane").await;
+    let room = history(&home, "Hello").await;
+    let mut phone = Phone::start(&home, "owner", &home.keys("element"), &home.url).await;
+    phone.wait(90, |l| l["kind"] == "ready").await;
+    phone.write("!shut").await;
+    phone.wait(30, |l| l["kind"] == "shut").await;
+    phone.write(&format!("{room} From the plane")).await;
+    phone.wait(30, |l| l["kind"] == "queued").await;
+    let device = openclaw(&home).await;
+
+    // Act: back, with its sync held 3 s
+    phone.write("!open 3000").await;
+    let sent = phone.wait(60, |l| l["kind"] == "sent").await;
+    phone.wait(30, |l| l["kind"] == "syncing").await;
+
+    // Assert: only Mercury's devices from before got the key; anyone who knows the new one reaches it
+    let plane = sent["event_id"].as_str().unwrap();
+    assert!(!opens(&device, &room, plane).await, "written with the device list from before");
+    let mercury = home.keys("mercury");
+    let out = home.run(&["read", "mercury", &room, "--keys", mercury.to_str().unwrap()], "").await;
+    assert!(lines(&out).iter().any(|m| m["event_id"] == plane && m["body"] == "From the plane"), "{}", show(&out));
+    let out = home.run(&["say", "owner", &room, "--keys", home.keys("phone").to_str().unwrap()], "Knows the new one").await;
+    assert_eq!(out.status.code(), Some(0), "{}", show(&out));
+    let read = home.run(&["read", "owner", &room, "--keys", home.keys("phone").to_str().unwrap()], "").await;
+    let known = lines(&read).into_iter().find(|m| m["body"] == "Knows the new one").unwrap();
+    assert!(opens(&device, &room, known["event_id"].as_str().unwrap()).await, "the new device can be written to");
 }
