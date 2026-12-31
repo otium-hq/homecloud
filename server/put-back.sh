@@ -12,7 +12,7 @@ database() { # name, more createdb options
   runuser -u postgres -- createdb --owner="$1" "${@:2}" "$1"
   # Reason: only a superuser may make Immich's extensions, so Postgres's own user does, and the copy's CREATE EXTENSION IF
   # NOT EXISTS passes them by. Their comments are only the extension owner's to write, and a comment is never data
-  if [[ $1 == immich ]]; then runuser -u postgres -- psql -q -v ON_ERROR_STOP=1 -d immich -f "$IMMICH_SQL"; fi
+  if [[ $1 == immich ]]; then runuser -u postgres -- psql -q -v ON_ERROR_STOP=1 --single-transaction -d immich -f "$IMMICH_SQL"; fi
   runuser -u postgres -- pg_restore --exit-on-error --no-owner --no-comments --role="$1" --dbname="$1" < "$copy/$1.dump"
 }
 

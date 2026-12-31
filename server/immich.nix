@@ -8,7 +8,7 @@ let
   env = "/run/otium-immich/env";
   uid = 2283;
   extensions = pkgs.writeShellScript "immich-extensions" ''
-    ${pkgs.util-linux}/bin/runuser -u postgres -- ${config.services.postgresql.package}/bin/psql -q -v ON_ERROR_STOP=1 -d immich -f ${./immich.sql}
+    ${pkgs.util-linux}/bin/runuser -u postgres -- ${config.services.postgresql.package}/bin/psql -q -v ON_ERROR_STOP=1 --single-transaction -d immich -f ${./immich.sql}
   '';
   prepare = pkgs.writeShellApplication {
     name = "immich-prepare";
