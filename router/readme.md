@@ -42,10 +42,25 @@ Not tried on a real one yet. You need a computer with a network cable.
 4. Go to System, then Backup / Flash Firmware, and flash the second file without keeping settings.
 5. Plug the home server into the router. The Wi-Fi comes on within a few minutes.
 
+## Put it on a GL.iNet Flint 2 (GL-MT6000)
+
+Not tried on a real one yet. No starter system needed: its own page takes our file, also over its own Wi-Fi.
+
+1. In the router's GL.iNet page, open the firmware upgrade and choose our `…glinet_gl-mt6000-squashfs-sysupgrade.bin`. Turn "Keep settings" off.
+2. Its Wi-Fi goes off. Plug the home server into one of the LAN ports. The Wi-Fi comes on within a few minutes.
+
+## Put it on an OpenWrt One
+
+Not tried on a real one yet. You need a computer with a network cable. It comes with OpenWrt.
+
+1. Plug the computer into the 1G port, its only LAN port, and open http://192.168.1.1. The user is `root`, with no password.
+2. Go to System, then Backup / Flash Firmware, and flash our `…openwrt_one-squashfs-sysupgrade.itb` without keeping settings.
+3. Plug the home server into the 1G port, and the internet into the 2.5G port. The Wi-Fi comes on within a few minutes.
+
 ## Build
 
 ```sh
-nix build .#router-bt8                       # the image
+nix build .#router-bt8                       # an image; also router-flint2 and router-openwrt-one
 nix build -L .#checks.x86_64-linux.router    # the test, with virtual routers
 ```
 

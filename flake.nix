@@ -29,6 +29,8 @@
       };
       packages.x86_64-linux.image = self.nixosConfigurations.server.config.system.build.image;
       packages.x86_64-linux.router-bt8 = routers.asus_zenwifi-bt8;
+      packages.x86_64-linux.router-flint2 = routers.glinet_gl-mt6000;
+      packages.x86_64-linux.router-openwrt-one = routers.openwrt_one;
       packages.x86_64-linux.check-home = pkgs.callPackage ./server/check-home.nix { users = self.nixosConfigurations.server.config.users.users; };
       checks.x86_64-linux.router = pkgs.testers.runNixOSTest (import ./router/test.nix routers);
       checks.x86_64-linux.backup = pkgs.testers.runNixOSTest ./tests/backup.nix;
