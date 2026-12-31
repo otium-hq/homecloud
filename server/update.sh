@@ -108,7 +108,8 @@ case $1 in
     otium-copy stop-agents || { why="it couldn't copy: $(cat /var/lib/otium-copy/failed)"; exit 1; }
     rm -rf $copied
     mkdir -p $copied/var/lib
-    # Reason: links, so scans and photos take no time and no space. These files are only ever replaced, never changed
+    # Reason: links, so scans and photos take no time and no space. These files are only ever replaced, never changed, but for
+    # Immich's thumbnails and video copies: those it rewrites in place when it makes them again, and it can make them again
     cp -al "${PATHS[@]}" $copied/var/lib/
     # Reason: the databases in here are changed in place once they're put back, and OpenClaw opens none that's linked twice.
     # The next backup makes this folder again

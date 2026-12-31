@@ -1,6 +1,8 @@
 # otium-copy [stop-agents]    copy everything a home would miss into /var/lib/otium-copy, while its apps run. For the backup
 #                             and the updater. Immich's, Paperless's, Synapse's and wger's files are only listed in copy.nix:
-#                             they never change once written. With stop-agents, agents that give no copy are stopped, and stay off
+#                             they're written once or replaced whole. Only Immich's thumbnails and video copies are rewritten in
+#                             place, when it makes them again, and it can. With stop-agents, agents that give no copy are stopped,
+#                             and stay off
 # Exit 1: some app gave no copy. Its last good one stays, and /var/lib/otium-copy/failed names it.
 umask 077
 copy=/var/lib/otium-copy
