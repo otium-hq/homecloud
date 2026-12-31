@@ -135,7 +135,8 @@ in
     };
     capabilities = { NET_RAW = false; NET_ADMIN = false; };
     # Reason: TZ comes from home.env, so a repeating job without a zone runs on the home's clock. home-time-plugin does it for a one-time one
-    extraOptions = [ "--security-opt=no-new-privileges:true" "--security-opt=seccomp=${syscalls}" "--env=TZ" ];
+    # Reason: nothing here reads the image's own health check, and in 2026.12.10 it can take the database from a starting OpenClaw
+    extraOptions = [ "--security-opt=no-new-privileges:true" "--security-opt=seccomp=${syscalls}" "--env=TZ" "--no-healthcheck" ];
   };
   config.systemd.services.docker-openclaw = {
     requires = [ "home-values.service" ];
