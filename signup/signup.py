@@ -43,6 +43,7 @@ class Settings(BaseModel):
     token: Secret
     sign_ins: dict[str, dict[str, str]]  # per service, the fields its reply carries
     passwords_differ: bool = False  # the apps don't all have the home's one password yet
+    chat_ready: bool = True  # the owner's encryption keys are there; a phone must not sign in before them
 
 
 IN_SPANISH = {
@@ -108,20 +109,21 @@ def create_app(settings_path: Path, db_path: Path) -> FastAPI:
                 raise HTTPException(409, say("This phone was signed out. Get a new code to set it up again."))
             # Reason: only now, so nobody who's refused changes how the home speaks
             language_file(db_path).write_text("es" if spanish else "en")
-            signing_out = sign_out_status(db_path, say("Getting your sign-ins ready. This can take a minute."), spanish)
+            working = say("Getting your sign-ins ready. This can take a minute.")
+            not_yet = sign_out_status(db_path, working, spanish) or (None if settings.chat_ready else working)
             closed = {
                 service
                 for (service,) in db.execute("SELECT service FROM deliveries WHERE phone = ? AND closed", (phone,))
             }
             waiting = {service: fields for service, fields in settings.sign_ins.items() if service not in closed}
-            if signing_out is None:
+            if not_yet is None:
                 db.executemany(
                     "INSERT OR IGNORE INTO deliveries (phone, service) VALUES (?, ?)",
                     [(phone, service) for service in waiting],
                 )
         # Reason: raised out here, so the phone's claim is kept
-        if signing_out is not None:
-            raise HTTPException(503, signing_out)
+        if not_yet is not None:
+            raise HTTPException(503, not_yet)
         return {name: value for fields in waiting.values() for name, value in fields.items()}
 
     @app.post("/done", status_code=204)

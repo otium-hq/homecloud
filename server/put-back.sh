@@ -26,6 +26,8 @@ own() { # user, its folder
   [[ ! -e $2 ]] || chown -R "$1:$1" "$2"
 }
 
+# Reason: these keys would be ahead of the chats that come back. The home's accounts sign in as new devices instead
+rm -rf /var/lib/otium-chat
 database synapse --template=template0 --encoding=UTF8 --locale=C
 database paperless
 database wger

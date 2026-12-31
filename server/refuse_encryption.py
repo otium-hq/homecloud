@@ -1,4 +1,4 @@
-"""Synapse module: no room on this server can turn encryption on, so no app ever asks the owner to manage keys."""
+"""Synapse module: no room on this server can turn encryption on, because the agents can't read or write in one."""
 
 from synapse.module_api import EventBase, ModuleApi, StateMap
 

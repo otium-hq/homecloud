@@ -137,6 +137,8 @@ A web search goes to DuckDuckGo with the real words, names included, as if the o
 
 `otium-chat` (`chat/`) is how the home writes and reads in encrypted chats. It keeps each account's identity and key backup locked with that account's password, `/var/lib/otium/matrix/LOGIN`, so a new phone opens old messages with the password alone. It never replaces an identity the home can't open. Exit codes: 0 done, 1 try again, 2 wrong use, 4 the keys are locked with something the home doesn't have (the owner set their own key, or reset the identity in their app).
 
+The home itself writes to the owner as `@otium`, "Your home": an account like an agent's, in a chat where only it can write. If the owner leaves that chat, the next message brings them back.
+
 A home device's own keys live in `/var/lib/otium-chat/LOGIN`. A restore or an undone update throws that folder away; the next run signs in as a new device and takes the keys from the backup.
 
 ### Mercury's browser
@@ -323,7 +325,9 @@ The home server is a Framework Desktop (Ryzen AI Max 300), and no VM can stand i
 
 - The image holds no secrets: each home's are written at flash or made on first boot.
 - Only 80 and 443 answer on the public address. The new-phone code page (8788) answers only on the home's own network, for 10 minutes after a press of the power button; no router may forward it.
-- Caddy refuses Matrix identity keys and key backups, always: an account that ever stored them locks its owner's next phone out of Element X. For the same reason it makes Element X register a phone only once that phone's keys are signed, and refuses a key backup 3 seconds late, so the app has the signed keys by the time it looks.
+- The owner's encryption keys are there before their first phone signs in: sign-up hands out nothing until then. Made later, they lock a phone that's already signed in out of Element X until its owner types the home's password.
+- The home never replaces a person's encryption keys, not even ones it can't open.
+- No room can be encrypted while the agents can't read one (`server/refuse_encryption.py`).
 - An agent asks root for things only through `server/agent-door.sh`: a short list of words, never a command, and no answer holds a key.
 - An app that a phone signs in to joins `server/sign-out.nix`, or a lost phone keeps it.
 - An app with a page for people joins `server/start-page/`: one line in `index.html`, one in `es.html`, and its icon from the brand repo.

@@ -109,6 +109,7 @@ in
     first_token = tokens(first)
     assert opens(first, first_token) == IN
     first_password = one_password()
+    first_recovery = home.succeed("cat /var/lib/otium/matrix/ada.recovery")
 
     with subtest("a broken app holds the new phone back by name, and the old one is already out of the rest"):
         code, adb, start = home.succeed("otium-phone new-code").splitlines()
@@ -139,6 +140,9 @@ in
         assert opens(first, first_token) == OUT
         assert opens(second, second_token) == IN
         assert one_password() != first_password
+        # The chat's keys are locked with the new password, before a phone asks for them
+        assert home.succeed("cat /var/lib/otium/matrix/ada.recovery") != first_recovery
+        home.fail("test -e /var/lib/otium/matrix/ada.old")
         home.wait_until_succeeds("cmp /run/atlas /var/lib/otium/wger/ada.token", timeout=60)
         # The first phone had no password to replace, so the chat has this once
         told = "SELECT count(*) FROM event_json WHERE json LIKE '%Your home has a new password now%'"

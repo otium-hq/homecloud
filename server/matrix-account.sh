@@ -2,16 +2,21 @@
 #                                            changed it in an app; signs nobody out, safe to run at every boot
 # otium-matrix-account picture LOGIN PNG     its picture, if it doesn't have this one yet
 # otium-matrix-account new-password LOGIN    a new password, which signs out every device; safe to repeat after a failure
-# otium-matrix-account notice LOGIN ID ENGLISH SPANISH  a message from the server itself, once per ID, in the owner's language
-# otium-matrix-account chat LOGIN OWNER      an open chat between the two, once; the owner has nothing to accept
+# otium-matrix-account keys LOGIN            a person's encryption keys, locked with their password. Keys they locked with
+#                                            something of their own stay as they are, and the home says so once
+# otium-matrix-account own-keys LOGIN        the same for an account that's the home's own, which starts over if nothing opens them
+# otium-matrix-account chat LOGIN OWNER      an open chat between the two, once; the owner has nothing to accept. LOGIN otium
+#                                            is "Your home", where only the home writes
+# otium-matrix-account notice LOGIN ID ENGLISH SPANISH  a message there, once per ID, in the owner's language
 # otium-matrix-account say LOGIN             writes stdin in that open chat
-# otium-matrix-account devices LOGIN         how many apps this account is signed in on
+# otium-matrix-account devices LOGIN         how many apps this account is signed in on, without the home's own
 # otium-matrix-account messages LOGIN        0 while that open chat is empty, 1 when somebody has written there
 # The password is in /var/lib/otium/matrix/LOGIN. Needs DOMAIN, and Synapse running.
 umask 077
 command=$1 login=$2
 api=http://127.0.0.1:$PORT
 passwords=/var/lib/otium/matrix
+devices=/var/lib/otium-chat # the home's own devices, a folder of keys for each
 user="@$login:$DOMAIN"
 mkdir -p $passwords
 
@@ -50,6 +55,16 @@ as() { # user, method, path; the body on stdin
   curl -sS --fail-with-body -X "$2" -H @<(echo "Authorization: Bearer $token") --json @- "$api/_matrix/client/v3/$3"
 }
 
+# Back in the room if they left it
+bring_in() { # person, room, who's always in it
+  if echo | call GET "/_synapse/admin/v1/rooms/$2/members" | jq -e --arg person "$1" '.members | index($person)' > /dev/null; then return; fi
+  if echo '{}' | as "$1" POST "join/$2" > /dev/null 2>&1; then return; fi
+  jq -n --arg person "$1" '{ user_id: $person }' | as "$3" POST "rooms/$2/invite" > /dev/null
+  echo '{}' | as "$1" POST "join/$2" > /dev/null
+}
+
+chat() { otium-chat --homeserver "$api" "$@"; }
+
 case $command in
   create)
     save_password "$passwords/$login"
@@ -76,27 +91,45 @@ case $command in
     save_password "$passwords/$login.new"
     jq -R '{ new_password: ., logout_devices: true }' "$passwords/$login.new" \
       | call POST "/_synapse/admin/v1/reset_password/$user" > /dev/null
+    # Reason: it still locks the keys, until `keys` has moved them to the new one and removes it
+    [[ -e $passwords/$login.old ]] || ln "$passwords/$login" "$passwords/$login.old"
     mv "$passwords/$login.new" "$passwords/$login"
     ;;
+  keys)
+    result=0
+    { [[ ! -e $passwords/$login.old ]] || chat new-phrase "$login"; } && chat identity "$login" || result=$?
+    [[ $result == 4 ]] || exit $result
+    "$0" notice "$login" "keys-$(stat -c %Y "$passwords/$login")" \
+      "You've locked your chats with a recovery key of your own, so your home's password doesn't open them. A new phone will ask you for that key. Keep it somewhere safe: nobody else has it, not even your home." \
+      "Has protegido tus chats con una clave de recuperación propia, así que la contraseña de tu casa no los abre. Un teléfono nuevo te pedirá esa clave. Guárdala en un lugar seguro: nadie más la tiene, ni siquiera tu casa."
+    ;;
+  own-keys)
+    result=0
+    chat identity "$login" --keys "$devices/$login" || result=$?
+    [[ $result == 4 ]] || exit $result
+    chat identity "$login" --keys "$devices/$login" --start-over
+    ;;
   notice)
-    text=$4
-    # Sign-up keeps what the newest phone speaks; before the first phone there's no file, and it's English
-    if [[ $(cat /var/lib/signup/language 2> /dev/null) == es ]]; then text=$5; fi
-    jq -n --arg user "$user" --arg text "$text" '{ user_id: $user, content: { msgtype: "m.text", body: $text } }' \
-      | call PUT "/_synapse/admin/v1/send_server_notice/$3" > /dev/null
+    room=$(cat "$passwords/otium.room")
+    bring_in "$user" "$room" "@otium:$DOMAIN"
+    chat notice otium "$room" "$3" "$4" "$5" --keys "$devices/otium"
     ;;
   chat)
-    room=$passwords/$login.room owner="@$3:$DOMAIN"
+    room=$passwords/$login.room owner="@$3:$DOMAIN" id=
     [[ -e $room ]] && exit
-    # Reason: a power cut halfway must not leave the owner with two chats
-    id=$(cat "$room.tmp" 2> /dev/null) || true
-    if [[ $id != '!'* ]]; then
-      id=$(jq -n --arg owner "$owner" '{ preset: "trusted_private_chat", is_direct: true, invite: [$owner] }' \
-        | as "$user" POST createRoom | jq -r .room_id)
-      echo "$id" > "$room.tmp"
-      sync "$room.tmp"
+    # Reason: a chat they have is the one to go on with: one that a power cut left half made, or Synapse's own notices
+    rooms=$(echo | call GET "/_synapse/admin/v1/users/$user/joined_rooms" | jq -r '.joined_rooms[]')
+    for known in $rooms; do
+      state=$(echo | call GET "/_synapse/admin/v1/rooms/$known/state")
+      if jq -e --arg owner "$owner" 'any(.state[]; .type == "m.room.member" and .state_key == $owner)' <<< "$state" > /dev/null; then id=$known; fi
+    done
+    if [[ -z $id ]]; then
+      options='{ preset: "trusted_private_chat" }'
+      # Reason: nobody reads what the owner would write to it
+      [[ $login != otium ]] || options='{ preset: "private_chat", power_level_content_override: { users_default: -10 } }'
+      id=$(jq -n --arg owner "$owner" "$options + { is_direct: true, invite: [\$owner] }" | as "$user" POST createRoom | jq -r .room_id)
     fi
-    echo '{}' | as "$owner" POST "join/$id" > /dev/null
+    bring_in "$owner" "$id" "$user"
     direct() { # whose list of direct chats, with whom
       local list
       list=$(echo '{}' | as "$1" GET "user/$1/account_data/m.direct" 2> /dev/null) || list='{}'
@@ -105,15 +138,20 @@ case $command in
     }
     direct "$owner" "$user"
     direct "$user" "$owner"
+    echo "$id" > "$room.tmp"
+    sync "$room.tmp"
     mv "$room.tmp" "$room"
     ;;
   say)
     jq -Rs '{ msgtype: "m.text", body: . }' \
       | as "$user" PUT "rooms/$(cat "$passwords/$login.room")/send/m.room.message/$(date +%s%N)" > /dev/null
     ;;
-  devices) echo | call GET "/_synapse/admin/v2/users/$user/devices" | jq .total ;;
+  devices)
+    echo | call GET "/_synapse/admin/v2/users/$user/devices" \
+      | jq '[.devices[] | select(.display_name // "" | startswith("OTIUM home") | not)] | length' # as chat/src/device.rs names them
+    ;;
   messages)
-    echo | call GET "/_synapse/admin/v1/rooms/$(cat "$passwords/$login.room")/messages?dir=b&limit=1&filter=%7B%22types%22%3A%5B%22m.room.message%22%5D%7D" \
+    echo | call GET "/_synapse/admin/v1/rooms/$(cat "$passwords/$login.room")/messages?dir=b&limit=1&filter=%7B%22types%22%3A%5B%22m.room.message%22%2C%22m.room.encrypted%22%5D%7D" \
       | jq '.chunk | length'
     ;;
   *) echo "unknown command: $command" >&2; exit 2 ;;

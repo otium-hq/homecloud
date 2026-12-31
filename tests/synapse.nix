@@ -1,6 +1,6 @@
-# Two people chat over the home's Matrix server, nobody can turn encryption on, the phone gets a push that doesn't carry
-# the message, strangers can't register or reach the admin API, it all holds over a reboot, and a new password signs a
-# lost phone out. A laptop that opens the bare domain gets the start page.
+# Two people chat over the home's Matrix server, the home locks the owner's keys with their password and writes to them
+# itself, the phone gets a push that doesn't carry the message, strangers can't register or reach the admin API, it all
+# holds over a reboot, and a new password signs a lost phone out. A laptop that opens the bare domain gets the start page.
 { pkgs, ... }:
 let
   lan = import ./lan.nix { inherit pkgs; sites = [ "matrix" "ntfy" ]; };
@@ -57,9 +57,14 @@ in
         home.succeed(f"{ACCOUNT} create {user} 'The {user}'")
     owner, agent = [login(user, password(user))["access_token"] for user in ["ada", "agent"]]
 
-    with subtest("an agent gets its chat with the owner, also after an attempt that went wrong"):
-        home.succeed("echo null > /var/lib/otium/matrix/agent.room.tmp", f"{ACCOUNT} chat agent ada")
-        assert home.succeed("cat /var/lib/otium/matrix/agent.room").startswith("!")
+    with subtest("an agent and the owner have one chat, also after an attempt that went wrong"):
+        def chats() -> list[str]:
+            return json.loads(phone.succeed(f"{CURL} -H 'Authorization: Bearer {agent}' {CLIENT}/v3/joined_rooms"))["joined_rooms"]
+
+        home.succeed(f"{ACCOUNT} chat agent ada")
+        chat = home.succeed("cat /var/lib/otium/matrix/agent.room").strip()
+        home.succeed("rm /var/lib/otium/matrix/agent.room", f"{ACCOUNT} chat agent ada")
+        assert (home.succeed("cat /var/lib/otium/matrix/agent.room").strip(), chats()) == (chat, [chat])
 
     with subtest("two people chat"):
         room = call("POST", "createRoom", {"invite": ["@ada:example.org"], "preset": "private_chat"}, agent)["room_id"]
@@ -73,7 +78,34 @@ in
         event = call("PUT", f"rooms/{quote(room)}/send/m.room.message/1", text, agent)["event_id"]
         assert "top-secret-words" in messages(owner)
 
-    with subtest("encryption is refused, and apps are told not to offer it"):
+    with subtest("a browser gets the start page in its own language, and no page where there's none"):
+        for asked, lang in {"": "en", "en-US,en;q=0.9,es;q=0.8": "en", "es-MX,es;q=0.9,en;q=0.8": "es", "ca,es;q=0.9,en;q=0.8": "es"}.items():
+            page = phone.succeed(f"{CURL} --fail -H 'Accept-Language: {asked}' https://example.org")
+            assert f'<html lang="{lang}">' in page, (asked, page)
+        assert phone.succeed(f"{CURL} -o /dev/null -w '%{{http_code}}' https://example.org/nothing") == "404"
+
+    with subtest("the owner's keys are there before their phone, and stay the same at every start"):
+        def master_key() -> dict:
+            return call("POST", "keys/query", {"device_keys": {"@ada:example.org": []}}, owner)["master_keys"]["@ada:example.org"]["keys"]
+
+        home.succeed(f"{ACCOUNT} keys ada")
+        first = master_key()
+        home.succeed(f"{ACCOUNT} keys ada", "test ! -e /var/lib/otium/matrix/ada.identity-begun")
+        assert master_key() == first
+
+    with subtest("the home keeps a phone's keys, its backup and an identity"):
+        # Reason: Element X stops at "Confirm your digital identity" if its first upload is refused
+        phone_id = (device := login("ada", password("ada")))["device_id"]
+        keys = {"user_id": "@ada:example.org", "device_id": phone_id, "algorithms": [], "signatures": {}, "keys": {f"ed25519:{phone_id}": "x"}}
+        assert "one_time_key_counts" in call("POST", "keys/upload", {"device_keys": keys}, device["access_token"])
+        version = call("GET", "room_keys/version", {}, device["access_token"])["version"]
+        session = {"first_message_index": 0, "forwarded_count": 0, "is_verified": True, "session_data": {}}
+        kept = call("PUT", f"room_keys/keys/{quote(room)}/one?version={version}", session, device["access_token"])
+        assert kept["count"] == 1, kept
+        master = {"user_id": "@agent:example.org", "usage": ["master"], "keys": {f"ed25519:{'A' * 43}": "A" * 43}}
+        assert call("POST", "keys/device_signing/upload", {"master_key": master}, agent) == {}
+
+    with subtest("and still no room can be encrypted, and apps are told not to offer it"):
         locked = {"algorithm": "m.megolm.v1.aes-sha2"}
         refused = call("PUT", f"rooms/{quote(room)}/state/m.room.encryption", locked, agent)
         assert refused["errcode"] == "M_FORBIDDEN", refused
@@ -86,54 +118,37 @@ in
             "io.element.e2ee": {"default": False, "force_disable": True},
         }
 
-    with subtest("a browser gets the start page in its own language, and no page where there's none"):
-        for asked, lang in {"": "en", "en-US,en;q=0.9,es;q=0.8": "en", "es-MX,es;q=0.9,en;q=0.8": "es", "ca,es;q=0.9,en;q=0.8": "es"}.items():
-            page = phone.succeed(f"{CURL} --fail -H 'Accept-Language: {asked}' https://example.org")
-            assert f'<html lang="{lang}">' in page, (asked, page)
-        assert phone.succeed(f"{CURL} -o /dev/null -w '%{{http_code}}' https://example.org/nothing") == "404"
-
-    with subtest("no identity keys or key backup are kept, so Element X never asks a second phone to confirm itself"):
-        keys = {"master_key": {"user_id": "@ada:example.org", "usage": ["master"], "keys": {"ed25519:x": "x"}}}
-        assert call("POST", "keys/device_signing/upload", keys, owner)["errcode"] == "M_FORBIDDEN"
-        backup = {"algorithm": "m.megolm_backup.v1.curve25519-aes-sha2", "auth_data": {"public_key": "x"}}
-        asked = time.monotonic()
-        assert call("POST", "room_keys/version", backup, owner)["errcode"] == "M_FORBIDDEN"
-        assert time.monotonic() - asked > 2.9  # sooner, and Element X now and then asks the first phone's owner to confirm themselves
-        assert call("PUT", "room_keys/keys/room/session?version=1", {}, owner)["errcode"] == "M_FORBIDDEN"
-        assert call("POST", "keys/query", {"device_keys": {"@ada:example.org": []}}, owner)["master_keys"] == {}
-
-    with subtest("Element X can only register a phone its identity has signed, or it locks its owner out right after signing in"):
-        device = login("ada", password("ada"))
-        phone_id = device["device_id"]
-
-        def register(signers: list[str]) -> dict:
-            keys = {"user_id": "@ada:example.org", "device_id": phone_id, "algorithms": [], "keys": {f"ed25519:{phone_id}": "x"},
-                    "signatures": {"@ada:example.org": {f"ed25519:{signer}": "x" for signer in signers}}}
-            return call("POST", "keys/upload", {"device_keys": keys}, device["access_token"], app="Element X/26.12.0 (Android 16)")
-
-        def signatures() -> int:
-            known = call("POST", "keys/query", {"device_keys": {"@ada:example.org": []}}, owner)["device_keys"]
-            return len(known["@ada:example.org"].get(phone_id, {}).get("signatures", {}).get("@ada:example.org", {}))
-
-        assert register([phone_id])["retry_after_ms"] == 500
-        assert "one_time_key_counts" in register([phone_id, "identity"])
-        assert signatures() == 2, signatures()
-        assert register([phone_id])["errcode"] == "M_LIMIT_EXCEEDED"  # it sends the old one again
-        assert signatures() == 2, signatures()
-
-    with subtest("the phone's ordinary device keys still work"):
-        device = login("ada", password("ada"))
-        named = {"user_id": "@ada:example.org", "device_id": device["device_id"]}
-        mine = named | {"algorithms": [], "keys": {f"ed25519:{device['device_id']}": "x"}, "signatures": {}}
-        assert "one_time_key_counts" in call("POST", "keys/upload", {"device_keys": mine}, device["access_token"])
-        known = call("POST", "keys/query", {"device_keys": {"@ada:example.org": []}}, owner)
-        assert device["device_id"] in known["device_keys"]["@ada:example.org"], known
+    with subtest("the home writes to the owner in the chat it has always had, also after they left it"):
+        # Synapse's own notices made it like this: the owner may only read, and Synapse keeps no password for the account
+        home.succeed(f"{ACCOUNT} create otium 'Your home'")
+        house = login("otium", password("otium"))["access_token"]
+        old = call("POST", "createRoom", {"preset": "private_chat", "name": "Your home", "invite": ["@ada:example.org"],
+                                          "power_level_content_override": {"users_default": -10}}, house)["room_id"]
+        call("POST", f"join/{quote(old)}", {}, owner)
+        call("POST", f"rooms/{quote(old)}/leave", {}, owner)
+        home.succeed(f"{ACCOUNT} own-keys otium", f"{ACCOUNT} chat otium ada")
+        assert home.succeed("cat /var/lib/otium/matrix/otium.room").strip() == old
+        for _ in range(2):
+            home.succeed(f"{ACCOUNT} notice ada first 'The lights are on.' 'Las luces funcionan.'")
+        room, chatted = old, room
+        assert messages(owner).count("The lights are on.") == 1
+        told = json.loads(messages(owner))["chunk"][0]
+        assert told["content"]["msgtype"] == "m.text", told  # a phone stays silent for m.notice
+        refused = call("PUT", f"rooms/{quote(old)}/send/m.room.message/9", {"msgtype": "m.text", "body": "hello?"}, owner)
+        assert refused["errcode"] == "M_FORBIDDEN", refused
+        room = chatted
 
     with subtest("the phone gets a push, without the message in it"):
         ntfy = home.succeed("cat /var/lib/otium/ntfy-phone-password").strip()
         topic = f"{CURL} -u phone:{ntfy} 'https://ntfy.example.org/upPhone/json?poll=1'"
-        phone.wait_until_succeeds(f"{topic} | grep -F '{event}'", timeout=30)
+        for sent in [event, told["event_id"]]:
+            phone.wait_until_succeeds(f"{topic} | grep -F '{sent}'", timeout=30)
         assert "top-secret-words" not in phone.succeed(topic)
+
+    with subtest("a home with many apps signs in at once, and a guesser doesn't"):
+        assert all("access_token" in login("agent", password("agent")) for _ in range(20))
+        assert "M_LIMIT_EXCEEDED" in [login("ada", "wrong").get("errcode") for _ in range(8)]
+        time.sleep(30)  # or the owner's own next sign-in is refused too
 
     with subtest("strangers can't register or reach the admin API"):
         code = f"{CURL} -o /dev/null -w '%{{http_code}}'"
@@ -160,6 +175,12 @@ in
         home.succeed(f"{ACCOUNT} new-password ada")
         assert "M_UNKNOWN_TOKEN" in messages(owner)
         assert login("ada", old)["errcode"] == "M_FORBIDDEN"
-        assert "top-secret-words" in messages(login("ada", password("ada"))["access_token"])
+        found = login("ada", password("ada"))["access_token"]
+        assert "top-secret-words" in messages(found)
+
+    with subtest("the keys move to the new password, and stay the owner's own"):
+        home.succeed(f"{ACCOUNT} keys ada", "test ! -e /var/lib/otium/matrix/ada.old")
+        owner = found
+        assert master_key() == first
   '';
 }

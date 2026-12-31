@@ -18,11 +18,15 @@ let
       file=/var/lib/otium/$app/$login
       [[ ! -e $file ]] || ${pkgs.diffutils}/bin/cmp -s "$file" /var/lib/otium/password || differ=true
     done
-    ${pkgs.jq}/bin/jq --argjson differ $differ --rawfile ntfy <(password ntfy-phone-password) --rawfile matrix <(password "matrix/$login") \
+    # Reason: Element X takes the keys it finds at its first sign-in. If the home made them later, the phone would be locked out
+    ready=true
+    if [[ -e /var/lib/otium/matrix/$login ]] && [[ ! -e /var/lib/otium/matrix/$login.recovery || -e /var/lib/otium/matrix/$login.identity-begun ]]; then ready=false; fi
+    ${pkgs.jq}/bin/jq --argjson differ $differ --argjson ready $ready --rawfile ntfy <(password ntfy-phone-password) --rawfile matrix <(password "matrix/$login") \
       --rawfile paperless <(password "paperless/$login.token") --rawfile radicale <(password "radicale/$login") \
       --rawfile vault <(vault) --rawfile wger <(password "wger/$login.token") '{
       token: .enrol_token,
       passwords_differ: $differ,
+      chat_ready: $ready,
       sign_ins: ({
         ntfy: { ntfy_url: "https://ntfy.\(.domain)", ntfy_user: "phone", ntfy_password: $ntfy },
         matrix: { matrix_url: "https://matrix.\(.domain)", matrix_user: .owner_login, matrix_password: $matrix },

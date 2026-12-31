@@ -86,6 +86,9 @@ in
         if "$@"; then touch "$changed/$service" && sync "$changed/$service"; else failed+="''${failed:+, }$service"; fi
       }
       # Every command gets a minute: an app that hangs must not keep the lost phone in the others, or hold up an update
+      # Reason: a new phone opens the keys with the new password, so it waits until they're locked with that
+      new_chat_password() { new_password matrix && timeout 120 otium-matrix-account keys "$login"; }
+
       # Its start makes a new password when there's none, and drops the old phone's open connection
       new_ntfy_password() { rm -f /var/lib/otium/ntfy-phone-password && timeout 60 systemctl restart docker-ntfy.service; }
 
@@ -133,7 +136,7 @@ in
       sign_out "Mercury's browser" ${if config.systemd.services ? owner-pages then "forget_browsers" else "true" /* no page, nobody to sign out */}
       sign_out vault new_vault_password
       sign_out notifications new_ntfy_password
-      sign_out chat new_password matrix
+      sign_out chat new_chat_password
       sign_out documents new_password paperless
       sign_out calendar new_password radicale
       sign_out health new_health_password

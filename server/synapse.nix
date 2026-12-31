@@ -1,5 +1,5 @@
 # Synapse, the home's own Matrix server, at matrix.<domain>. It talks to no other server, nobody can register, and
-# rooms can't be encrypted (otium ADR §5).
+# it keeps everyone's encryption keys, but no room is encrypted while the agents can't read one (otium ADR §5).
 # Media and the signing key are in /var/lib/synapse; everything else is in Postgres.
 { lib, pkgs, ... }:
 let
@@ -7,7 +7,6 @@ let
   image = import ./load-image.nix { inherit pkgs; image = cfg.image; };
   dir = "/var/lib/synapse";
   run = "/run/otium-synapse";
-  noKeys = builtins.toJSON { errcode = "M_FORBIDDEN"; error = "This home keeps no encryption keys."; };
   synapseConfig = pkgs.writeText "homeserver.json" (builtins.toJSON {
     report_stats = false;
     listeners = [ {
@@ -28,8 +27,9 @@ let
     federation_domain_whitelist = [ ];
     trusted_key_servers = [ ];
     modules = [ { module = "refuse_encryption.RefuseEncryption"; config = { }; } ];
-    # The room where the server itself writes to the owner; they can't leave it, and never have to accept it
-    server_notices = { system_mxid_localpart = "otium"; system_mxid_display_name = "Your home"; room_name = "Your home"; auto_join = true; };
+    # Reason: to Synapse the home's own accounts all sign in from one address, a handful at each start. Synapse makes a
+    # guesser wait after a few wrong passwords, whatever is set here
+    rc_login = { address = { per_second = 1; burst_count = 20; }; account = { per_second = 1; burst_count = 20; }; };
     # Reason: a push carries ids, never the message's text, whatever the app asks for
     push.include_content = false;
     # Reason: pushes go to the home's own ntfy, on an address Synapse blocks by default
@@ -99,52 +99,6 @@ in
   # Reason: only what apps use; the admin API stays off the public address
   services.caddy.virtualHosts."matrix.{$DOMAIN}".extraConfig = ''
     @client path /_matrix/client/* /_matrix/media/* /_synapse/client/*
-    # Reason: once an account has identity keys, Element X won't let a second phone in without the first one. No chat here
-    # is encrypted, so refuse to keep them; it carries on without
-    @identity {
-      method POST PUT
-      path_regexp ^/_matrix/client/[^/]+/keys/device_signing/upload$
-    }
-    handle @identity {
-      header Content-Type application/json
-      respond `${noKeys}` 403
-    }
-    # Reason: once this is answered, Element X looks a single time whether the phone is verified, or asks its owner to
-    # confirm their identity. It learns that from another request at the same moment, so this one gets its refusal late:
-    # nothing listens on port 1, and Caddy tries for 3 seconds
-    @backup {
-      method POST PUT
-      path_regexp ^/_matrix/client/[^/]+/room_keys/
-    }
-    handle @backup {
-      reverse_proxy 127.0.0.1:1 {
-        lb_try_duration 3s
-        lb_try_interval 500ms
-      }
-    }
-    handle_errors {
-      @late {
-        method POST PUT
-        path_regexp ^/_matrix/client/[^/]+/room_keys/
-      }
-      handle @late {
-        header Content-Type application/json
-        respond `${noKeys}` 403
-      }
-    }
-    # Reason: Element X makes an identity and registers the phone at the same moment. If the phone goes first, without the
-    # identity's signature, the owner ends up at "Confirm your digital identity" with no way on. Refused, it tries again signed
-    @unsigned {
-      method POST
-      path_regexp ^/_matrix/client/[^/]+/keys/upload$
-      header_regexp User-Agent "^Element X"
-      vars_regexp {http.request.body} `"device_keys"\s*:\s*\{`
-      not vars_regexp {http.request.body} `"signatures"\s*:\s*\{\s*"@[^"]*"\s*:\s*\{\s*"[^"]*"\s*:\s*"[^"]*"\s*,`
-    }
-    handle @unsigned {
-      header Content-Type application/json
-      respond `{"errcode": "M_LIMIT_EXCEEDED", "error": "Sign this phone's keys first.", "retry_after_ms": 500}` 429
-    }
     handle @client {
       reverse_proxy 127.0.0.1:${toString cfg.port}
     }
@@ -152,7 +106,7 @@ in
       respond 404
     }
   '';
-  # How apps find the server from an @name:<domain> address, and where Element learns not to offer encryption.
+  # How apps find the server from an @name:<domain> address, and where Element learns not to offer encrypted rooms.
   # start-page.nix answers the rest of the bare domain
   services.caddy.virtualHosts."{$DOMAIN}".extraConfig = ''
     handle /.well-known/matrix/client {

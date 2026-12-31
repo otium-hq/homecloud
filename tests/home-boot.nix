@@ -77,7 +77,7 @@ in
         assert "token" in sign_in(8010, "/api/token/", {"username": "ada", "password": password("paperless")})
         machine.succeed(f"curl -sS --fail -u ada:{password('radicale')} -X PROPFIND http://127.0.0.1:5232/ada/calendar/")
 
-    with subtest("chat is only reachable through Caddy, which refuses identity keys from the first sign-in on"):
+    with subtest("chat is only reachable through Caddy"):
         listening = machine.succeed("ss -Hltn 'sport = :8008'").split()
         assert listening[3] == "127.0.0.1:8008" and listening.count("LISTEN") == 1, listening
         # The image's own Caddy config, without the certificates it can't get offline
@@ -89,8 +89,6 @@ in
         )
         machine.wait_for_open_port(8090)
         through = f"curl -sS -H 'Host: matrix.example.org' -H 'Authorization: Bearer {token}' http://127.0.0.1:8090/_matrix/client/v3"
-        for path in ["keys/device_signing/upload", "room_keys/version"]:
-            assert "keeps no encryption keys" in machine.succeed(f"{through}/{path} --json '{{}}'")
         assert "@ada:example.org" in machine.succeed(f"{through}/account/whoami")
 
     with subtest("every link on the start page opens an app, and the home has every file it asks for"):

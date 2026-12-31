@@ -18,10 +18,10 @@ NTFY = {"ntfy_url": "https://ntfy.example.org", "ntfy_password": "secret"}
 CHAT = {"chat_password": "secret"}
 
 
-def home(folder: Path, sign_ins: dict[str, dict[str, str]], passwords_differ: bool = False) -> TestClient:
+def home(folder: Path, sign_ins: dict[str, dict[str, str]], passwords_differ: bool = False, chat_ready: bool = True) -> TestClient:
     """Start sign-up on a home with these services; the same folder is the same home."""
     settings = folder / "settings.json"
-    settings.write_text(json.dumps({"token": TOKEN, "sign_ins": sign_ins, "passwords_differ": passwords_differ}))
+    settings.write_text(json.dumps({"token": TOKEN, "sign_ins": sign_ins, "passwords_differ": passwords_differ, "chat_ready": chat_ready}))
     return TestClient(create_app(settings, folder / "signup.db"))
 
 
@@ -159,6 +159,16 @@ def test_a_home_with_different_passwords_makes_one_before_its_first_phone_gets_a
     # Assert
     assert waiting == (503, {"detail": "Getting your sign-ins ready. This can take a minute."})  # no word of an old phone
     assert joined == (200, CHAT)
+
+
+def test_the_first_phone_waits_for_the_chats_keys(tmp_path: Path) -> None:
+    waiting = home(tmp_path, {"ntfy": {"ntfy_user": "phone"}}, chat_ready=False)
+
+    early = enrol(waiting, TOKEN, PHONE)
+    later = enrol(home(tmp_path, {"ntfy": {"ntfy_user": "phone"}}), TOKEN, PHONE)
+
+    assert early == (503, {"detail": "Getting your sign-ins ready. This can take a minute."})
+    assert later == (200, {"ntfy_user": "phone"})
 
 
 def test_a_code_works_once_and_not_for_long(tmp_path: Path) -> None:

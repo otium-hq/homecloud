@@ -45,7 +45,11 @@ in
 
       # Reason: one broken app must not keep the owner out of the others
       failed=0
-      { ready ${toString cfg.synapse.port}/health && timeout 120 otium-matrix-account create "$login" "$name"; } || failed=1
+      { ready ${toString cfg.synapse.port}/health && timeout 120 otium-matrix-account create "$login" "$name" \
+        && timeout 120 otium-matrix-account keys "$login"; } || failed=1
+      # The account that the home itself writes to them with
+      { timeout 60 otium-matrix-account create otium "Your home" && timeout 120 otium-matrix-account own-keys otium \
+        && timeout 60 otium-matrix-account chat otium "$login"; } || failed=1
       { ready ${toString cfg.paperless.port}/accounts/login/ && timeout 120 otium-paperless-account create "$login" "$name"; } || failed=1
       { ready ${toString cfg.radicale.port}/.web/ && timeout 120 otium-radicale-account create "$login"; } || failed=1
       { ready ${toString cfg.wger.port}/api/v2/version/ && timeout 120 otium-wger-account create "$login" "$name" < password; } || failed=1
