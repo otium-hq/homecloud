@@ -162,11 +162,10 @@ case $1 in
 
   begin)
     read -r release new old < $trying
-    if [[ $running == "$new" ]]; then
-      touch $dir/restarted
-      sync
-      exit
-    fi
+    if [[ $running == "$new" ]]; then touch $dir/restarted; sync; exit; fi
+    # Reason: the limit is for a new release. Putting back can take longer, and after a restart it begins from the start
+    limit=$(systemctl show -P Job boot-complete.target)
+    [[ -z $limit ]] || systemctl cancel "$limit"
     # Reason: without that note no app ever ran in the new release. The data is as it was, and a power cut isn't the
     # release's fault, so it gets another try
     if [[ -e $dir/restarted ]]; then
@@ -186,6 +185,7 @@ case $1 in
     sync
     rm -f $trying $dir/restarted $dir/signed-out
     rm -rf $copied $dir/next $dir/worked
+    [[ -z $limit ]] || systemctl start --no-block systemd-bless-boot.service # it still has to be marked as good
     ;;
 
   tell)

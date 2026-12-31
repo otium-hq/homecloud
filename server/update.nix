@@ -62,6 +62,7 @@ in
       # Reason: off until a real log line from the download server is proven to hold no address
       reports = lib.mkOption { type = lib.types.bool; default = false; description = "Tell us, without saying which home, whether a release worked."; };
       patience = lib.mkOption { type = lib.types.ints.positive; default = 1200; description = "Seconds the apps get to work, before the update and in the new release."; };
+      startup = lib.mkOption { type = lib.types.ints.positive; default = 900; description = "Seconds a new release gets on top of that to start."; };
       cacheKeys = lib.mkOption { type = lib.types.listOf lib.types.str; default = [ ]; description = "Nix's public keys that may sign the software: ours and the spare."; };
       releaseKeys = lib.mkOption { type = lib.types.listOf lib.types.str; default = [ ]; description = "SSH public keys that may sign release.json: ours and the spare."; };
     };
@@ -78,6 +79,9 @@ in
 
     # Reason: a release that can't even start gets two tries, one more than a power cut needs; then the last good one starts
     boot.loader.systemd-boot.bootCounting = { enable = true; tries = 2; };
+    # Reason: a service that hangs before update-check, like Postgres, would keep the front door shut for good, and the watchdog
+    # only sees a server that hangs as a whole. Nothing waits for this target once a release is known to work
+    systemd.targets.boot-complete.unitConfig = { JobTimeoutSec = cfg.patience + cfg.startup; JobTimeoutAction = "reboot"; };
     boot.kernelParams = [ "panic=10" ];
     systemd.settings.Manager.RuntimeWatchdogSec = "60s"; # a server that hangs starts again
 
