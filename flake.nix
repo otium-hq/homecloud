@@ -35,6 +35,7 @@
       # What CI runs on every push: each check below that starts no virtual machine
       packages.x86_64-linux.quick-checks = pkgs.linkFarm "quick-checks" (nixpkgs.lib.filterAttrs (_: check: !(check ? driver)) self.checks.x86_64-linux);
       checks.x86_64-linux.router = pkgs.testers.runNixOSTest (import ./router/test.nix routers);
+      checks.x86_64-linux.router-update = pkgs.testers.runNixOSTest (import ./router/test-update.nix routers);
       checks.x86_64-linux.backup = pkgs.testers.runNixOSTest ./tests/backup.nix;
       checks.x86_64-linux.backup-drive = pkgs.testers.runNixOSTest ./tests/backup-drive.nix;
       checks.x86_64-linux.agent-door = pkgs.testers.runNixOSTest (import ./tests/agent-door.nix agents);

@@ -1,0 +1,22 @@
+#!/bin/sh /etc/rc.common
+# An update brings the old image along, in /etc/otium-update. The home server deletes it once the new one has proven itself.
+# Not deleted when the time is up, or at the third start: the old one goes back on, with the settings from before
+START=01 # Reason: before the drivers and the network, so a new image that hangs or crashes there still goes back
+D=/etc/otium-update
+
+go_back() {
+	echo "otium-update: nobody confirmed this image, going back to the old one" > /dev/kmsg
+	cp $D/old /tmp/old && cp $D/settings.tgz /tmp/settings.tgz && sysupgrade -f /tmp/settings.tgz /tmp/old
+}
+
+start() {
+	[ -s $D/old ] || return 0
+	# Reason: a power cut just before the flashing leaves all this on the old image, which has nothing to go back to
+	grep -q "\"build\":$(cat $D/build)," /www/otium-router.json || { rm -rf $D; return 0; }
+	starts=$(($(cat $D/starts 2> /dev/null) + 1))
+	echo $starts > $D/starts
+	sync
+	# Reason: one that keeps crashing never gets to the end of the wait. One or two power cuts do no harm
+	[ $starts -lt 3 ] || { go_back; return 0; }
+	( sleep "$(cat $D/patience)"; [ ! -s $D/old ] || go_back ) > /dev/null 2>&1 &
+}

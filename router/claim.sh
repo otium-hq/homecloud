@@ -1,6 +1,5 @@
 # Sets up the router this server is plugged into, if it's one of ours. Runs every few minutes (claim.nix).
-# Reads LAN (interface name, a trailing + matches any ending), ZONES (tzdata's zone.tab) and SETTINGS (settings.sh)
-home=/var/lib/otium/home.json
+# Comes after gateway.sh. Reads ZONES (tzdata's zone.tab) and SETTINGS (settings.sh)
 password=/var/lib/otium/router-password
 answer=/run/otium/router.json # for the page beside the power button: {"internet": "public" | "private" | "shared" | "none"}
 # Reason: the page takes the file as true, so it only stays when this run ends with a fresh one
@@ -9,19 +8,7 @@ trap '[[ -n $fresh ]] || rm -f "$answer" "$answer.tmp"' EXIT
 
 if [[ ! -e /run/otium/home.env ]]; then exit 0; fi # no home on this server yet (server/values.nix)
 
-gateway="" interface=""
-while read -r address device; do
-  # shellcheck disable=SC2053 # the pattern is meant to match
-  if [[ $device == ${LAN/%+/*} ]]; then gateway=$address interface=$device; break; fi
-done < <(ip -4 -j route show default | jq -r '.[] | select(.gateway) | "\(.gateway) \(.dev)"')
-if [[ -z $gateway ]]; then exit 0; fi
-
-# Reason: anyone else's router must never see a sign-in from us, so ask it first what it is. This proves nothing: it only
-# keeps us off routers that aren't ours
-if ! curl -sf --noproxy '*' --max-time 5 --max-filesize 4096 "http://$gateway/otium-router.json" 2>/dev/null \
-  | jq -e '.name == "otium-router"' > /dev/null 2>&1; then exit 0; fi
-
-key=$RUNTIME_DIRECTORY/key
+if ! find_router; then exit 0; fi
 jq -r .router_ssh_key "$home" > "$key"
 # Reason: on a line of its own, so an unusable key stops us here. Without a key on it, a claimed router would lock us out
 public=$(ssh-keygen -y -f "$key")
@@ -45,10 +32,7 @@ settings() {
   cat "$SETTINGS"
 }
 
-# Reason: a fresh router lets root in without a key or password, a claimed one only with our key; this one call does both.
-# A reset makes a new host key, so there's none to remember
-if ! said=$(settings | ssh -F /dev/null -i "$key" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10 \
-  -o LogLevel=ERROR -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "root@$gateway" sh -s); then
+if ! said=$(settings | on_router sh -s); then
   echo "the router at $gateway is an OTIUM router but couldn't be set up. If it belonged to another home, reset it" >&2
   exit 1
 fi

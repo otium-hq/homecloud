@@ -57,11 +57,40 @@ Not tried on a real one yet. You need a computer with a network cable. It comes 
 2. Go to System, then Backup / Flash Firmware, and flash our `…openwrt_one-squashfs-sysupgrade.itb` without keeping settings.
 3. Plug the home server into the 1G port, and the internet into the 2.5G port. The Wi-Fi comes on within a few minutes.
 
+## Updates
+
+At 05:15 the home server puts the newest published image on the router. The router can undo that by itself.
+
+```mermaid
+sequenceDiagram
+    participant internet
+    participant router
+    participant home_server
+
+    home_server ->> internet: are you there? If not, not tonight
+    home_server ->> router: the new image, and the old one with today's settings as luggage
+    router ->> router: writes the new one and starts it
+    alt Wi-Fi and internet work, and it has run for 5 minutes
+        home_server ->> router: you're good, drop the luggage
+    else nobody says so within 10 minutes, or it's the third start
+        router ->> router: puts the old one back, with the settings from before
+    end
+```
+
+- Expect a few minutes without Wi-Fi and internet, and about 15 when an image is bad.
+- The way back needs nobody: not the home server, not the internet. The new image only has to start far enough to run a script.
+- What it can't undo: a power cut while the flash is written, or an image that doesn't start at all. Then it's up to the model's boot loader. Models that can't rescue themselves stay out of the published images.
+- Each image gets two tries, in `/var/lib/otium/router-update.json`. After that the router waits for the next image.
+- The server needs a copy of the image that's on the router now. Without one there's no way back, so it doesn't start.
+- `number` in `images.nix` goes up by one with every published image. `otium.router.images` lists them: `{"model": {"1": "/path", "2": "/path"}}`. None is published yet.
+- What happened: `journalctl -u update-router`.
+
 ## Build
 
 ```sh
 nix build .#router-bt8                       # an image; also router-flint2 and router-openwrt-one
 nix build -L .#checks.x86_64-linux.router    # the test, with virtual routers
+nix build -L .#checks.x86_64-linux.router-update    # good and bad updates, about 15 minutes
 ```
 
 OpenWrt rebuilds a release's packages almost daily and deletes the old ones, so:
