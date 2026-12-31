@@ -8,7 +8,8 @@ use matrix_sdk::config::SyncSettings;
 use matrix_sdk::room::MessagesOptions;
 use matrix_sdk::ruma::events::relation::Reply;
 use matrix_sdk::ruma::events::room::message::{Relation, RoomMessageEventContent};
-use matrix_sdk::ruma::{OwnedEventId, UInt};
+use matrix_sdk::ruma::events::receipt::{ReceiptThread, ReceiptType};
+use matrix_sdk::ruma::{EventId, OwnedEventId, UInt, UserId};
 use serde_json::{Value, json};
 
 use crate::admin::Admin;
@@ -24,6 +25,8 @@ pub const OFF_SINCE: &str = "off-since";
 const SEEN_WITHIN_MS: u64 = 120_000;
 const ENGLISH: &str = "I was off and missed this. Please send it again.";
 const SPANISH: &str = "Estaba sin conexión y me perdí esto. Por favor, envíalo de nuevo.";
+const ENGLISH_MORE: &str = "I was off and missed this and what came right after it. Please send it again.";
+const SPANISH_MORE: &str = "Estaba sin conexión y me perdí esto y lo que vino justo después. Por favor, envíalo de nuevo.";
 
 /// A new device for OpenClaw in K/openclaw-device.json; every other device but K, and OpenClaw's state for the
 /// account, go. Locked when K/../LOGIN.recovery can't give OpenClaw the account's keys.
@@ -64,24 +67,30 @@ pub async fn new_device(args: &Args) -> Result<()> {
 /// Once the gateway is up: per chat of two, a reply to the first message from someone else since K/off-since (less
 /// Synapse's two minutes) and before the start, with nothing from the agent after it. Then off-since goes.
 pub async fn missed(args: &Args) -> Result<()> {
-    let (Some(keys), Some(started)) = (&args.keys, args.started) else { return Err("needs --keys and --started".into()) };
+    let (Some(keys), Some(started), Some(ready)) = (&args.keys, args.started, args.ready) else {
+        return Err("needs --keys, --started and --ready".into());
+    };
     let off = keys.join(OFF_SINCE);
     let Ok(since) = std::fs::read_to_string(&off) else { return Ok(()) };
     let since: u64 = since.trim().parse()?;
     let device = keys::ready(args).await?;
     device.client.sync_once(SyncSettings::default()).await?;
-    let me = device.client.user_id().ok_or("not signed in")?.to_string();
+    let me = device.client.user_id().ok_or("not signed in")?.to_owned();
     // Reason: in a chat of more than two an agent only answers when it's mentioned, and "someone else" could be
     // another agent or the home's own notices
     for room in device.client.joined_rooms() {
         if room.members(RoomMemberships::JOIN).await?.len() != 2 {
             continue;
         }
-        let Some(first) = first_unanswered(&room, &me, since.saturating_sub(SEEN_WITHIN_MS), started).await? else {
+        let left = unanswered(&room, me.as_str(), since.saturating_sub(SEEN_WITHIN_MS), started, ready).await?;
+        let Some(first) = left.first() else { continue };
+        if taken(&room, &me, first, started).await? {
             continue;
-        };
-        let mut ask = RoomMessageEventContent::text_plain(talk::language(args, ENGLISH, SPANISH));
-        ask.relates_to = Some(Relation::Reply(Reply::with_event_id(first)));
+        }
+        // Reason: no number, since near the start nobody knows how many OpenClaw got
+        let (english, spanish) = if left.len() > 1 { (ENGLISH_MORE, SPANISH_MORE) } else { (ENGLISH, SPANISH) };
+        let mut ask = RoomMessageEventContent::text_plain(talk::language(args, english, spanish));
+        ask.relates_to = Some(Relation::Reply(Reply::with_event_id(first.clone())));
         // Reason: a run cut off after Synapse took it sends the same transaction again, which Synapse drops
         let room_id: String = room.room_id().as_str().chars().filter(char::is_ascii_alphanumeric).collect();
         room.send(ask).with_transaction_id(format!("missed-{since}-{room_id}").into()).await?;
@@ -90,11 +99,13 @@ pub async fn missed(args: &Args) -> Result<()> {
     talk::done(device).await
 }
 
-/// The oldest message from someone else in [from, until) with nothing from `me` after it. A reply this program
-/// sent counts as the agent's, so a second run asks nothing more.
-async fn first_unanswered(room: &Room, me: &str, from: u64, until: u64) -> Result<Option<OwnedEventId>> {
+/// Messages from someone else in [from, until), oldest first, that the agent hadn't answered before the gateway
+/// started. What it says after that answers what OpenClaw got live, never what it dropped, and that includes this
+/// program's own asks: a second run gets the same list, and only the transaction id keeps it from asking again.
+async fn unanswered(room: &Room, me: &str, from: u64, started: u64, until: u64) -> Result<Vec<OwnedEventId>> {
     let mut newest_first: Vec<Value> = Vec::new();
     let mut from_token = None;
+    let ts = |e: &Value| e["origin_server_ts"].as_u64().unwrap_or(0);
     loop {
         let mut options = MessagesOptions::backward().from(from_token.as_deref());
         options.limit = UInt::from(50u32);
@@ -103,15 +114,21 @@ async fn first_unanswered(room: &Room, me: &str, from: u64, until: u64) -> Resul
         for event in &page.chunk {
             newest_first.push(serde_json::from_str(event.raw().json().get())?);
         }
-        let older = newest_first.last().is_some_and(|e| e["origin_server_ts"].as_u64().unwrap_or(0) < from);
         match page.end {
-            Some(end) if !older && !page.chunk.is_empty() => from_token = Some(end),
+            Some(end) if !newest_first.last().is_some_and(|e| ts(e) < from) && !page.chunk.is_empty() => from_token = Some(end),
             _ => break,
         }
     }
-    let unanswered = newest_first.iter().take_while(|e| e["sender"] != me);
-    let first = unanswered.filter(|e| (from..until).contains(&e["origin_server_ts"].as_u64().unwrap_or(0))).last();
-    Ok(first.and_then(|e| e["event_id"].as_str()).map(OwnedEventId::try_from).transpose()?)
+    let answer = newest_first.iter().position(|e| e["sender"] == me && ts(e) < started).unwrap_or(newest_first.len());
+    let left = newest_first[..answer].iter().rev().filter(|e| e["sender"] != me && (from..until).contains(&ts(e)));
+    Ok(left.map(|e| OwnedEventId::try_from(e["event_id"].as_str().unwrap_or(""))).collect::<std::result::Result<_, _>>()?)
+}
+
+/// Whether OpenClaw took it: it sends a read receipt for each message it takes. Only one on exactly this message,
+/// sent after the start, says so: OpenClaw may have dropped this one and taken the next.
+async fn taken(room: &Room, me: &UserId, event: &EventId, started: u64) -> Result<bool> {
+    let receipt = room.load_user_receipt(ReceiptType::Read, &ReceiptThread::Unthreaded, me).await?;
+    Ok(receipt.is_some_and(|(id, r)| id == event && r.ts.is_some_and(|ts| u64::from(ts.0) > started)))
 }
 
 /// OpenClaw's folder for the account, S/matrix/accounts/LOGIN. Only a login OpenClaw keeps as it is, so the
