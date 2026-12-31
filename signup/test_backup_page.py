@@ -1,12 +1,15 @@
-"""The backup pages. The door itself, the QR code and a real restore are in tests/backup-page.nix."""
+"""The backup pages. The door itself, the QR code and a real restore are in tests/backup-page.nix, Backblaze in tests/backup-online.nix."""
 
+import base64
+import re
 from collections.abc import Callable
 
 import pytest
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.testclient import TestClient
 
-from backup_page import restore_routes, setup_routes
+from backup_page import PATH, owner_routes, restore_routes, setup_routes
+from sign_in import SignIn
 
 SHEET = "RESTIC_REPOSITORY=s3:https://s3.example.com/home\nAWS_SECRET_ACCESS_KEY=abcd/fgh+==\nRESTIC_PASSWORD=0123456789"
 
@@ -69,7 +72,59 @@ def test_an_agents_proposal_shows_its_whole_address() -> None:
     assert 'value="s3.mine.example"' in second
 
 
-@pytest.mark.parametrize("path", ["use", "use-drive", "sheet"])
+def _phone(root: Root) -> TestClient:
+    """The owner's phone, at openclaw.<domain>."""
+    app = FastAPI()
+    app.include_router(owner_routes(SignIn("five words", (PATH,), wait=0), root))
+    return TestClient(app, base_url="https://openclaw.example.org")
+
+
+def test_the_homes_password_opens_the_page_and_a_master_key_gives_the_sheet() -> None:
+    """Nothing is asked of the server before; afterwards the key goes there once, without the spaces of a paste."""
+    # Arrange
+    root = Root("no: no backup is set up", "", "yes: it can write there", SHEET)
+    phone = _phone(root)
+    key = {"master_id": "id ", "master_key": "ma ster\n"}
+    strangers = [phone.get("/backup").text, *(phone.post(f"/backup/{path}", data=key).text for path in ("backblaze", "use", "use-drive", "sheet"))]
+
+    # Act
+    asked_by_strangers = list(root.asked)
+    first = phone.post("/backup/sign-in", data={"password": "five words"}).text
+    sheet = phone.post("/backup/backblaze", data=key).text
+
+    # Assert
+    assert asked_by_strangers == [] and all('type="password"' in page for page in strangers)
+    assert 'name="master_key"' in first
+    assert root.asked[2] == ("use backblaze", "id", "master")
+    assert "0123 4567 89" in sheet
+
+
+def test_a_refused_master_key_is_not_shown_again() -> None:
+    """Its ID is, so the owner only pastes the other one."""
+    # Arrange
+    root = Root("no: the storage service refused the key", "")
+
+    # Act
+    page = _client(root).post("/backup/backblaze", data={"code": "the-code", "master_id": "my-id", "master_key": "hush"}).text
+
+    # Assert
+    assert "The storage service refused the key" in page and 'value="my-id"' in page and "hush" not in page
+
+
+def test_the_phone_can_keep_the_sheet_as_a_file() -> None:
+    """It opens years later, without this home: the picture, the text, and its accents."""
+    # Arrange
+    page = _client(Root(SHEET)).post("/backup/sheet", data={"code": "the-code"}, headers={"accept-language": "es"}).text
+
+    # Act
+    file = base64.b64decode(re.findall(r'href="data:text/html;base64,(.+?)"', page)[0]).decode()
+
+    # Assert
+    assert "<svg" in file and "0123 4567 89" in file and "recuperación" in file
+    assert '<meta charset="utf-8">' in file and "href=" not in file
+
+
+@pytest.mark.parametrize("path", ["backblaze", "use", "use-drive", "sheet"])
 def test_a_website_cannot_ask_for_anything(path: str) -> None:
     """It can make a browser post here, but it doesn't know the code."""
     # Arrange

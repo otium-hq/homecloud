@@ -1,6 +1,6 @@
+# otium-backup use backblaze             back up to a new storage at Backblaze; the master key's id and the key on stdin, a line each
 # otium-backup use s3 ENDPOINT BUCKET    back up to an S3-style service from now on; its key id and secret on stdin, a line each
 # otium-backup use drive                 back up to the USB drive that's plugged in, whenever it is
-# otium-backup accept                    say yes to the place an agent proposed, and type its key; for a server without the page
 # otium-backup now                       back up now, and wait for it
 # otium-backup status                    when it last worked, or what's wrong
 # otium-backup sheet                     print the recovery sheet: whoever has it can read the backup
@@ -73,13 +73,25 @@ use() { # new for a drive that may hold no backup yet, then the sheet's lines wi
   rm -f "${dir:?}"/{last-good,problem,warned,damaged,damage-told,read-back,proposal,photos-{good,problem,warned,most,left,read-back}}
   # Reason: an owner who keeps the originals waits to hear that all photos are there, and at the new place none are yet
   if [[ -e $dir/photos-told ]]; then touch $dir/photos-behind; else rm -f $dir/photos-behind; fi
-  systemctl start --no-block restic-backups-home.service
+  touch $dir/moved
+  systemctl start --no-block restic-backups-home.service backup-watch.service
   echo "yes: it can write there and read it back. The first backup is running."
 }
 
+keys() { # an id and a secret, on stdin
+  { read -r id && read -r secret; } || no "it needs a key id and a secret, a line each"
+  [[ $id$secret =~ ^[A-Za-z0-9/+=_.-]+$ ]] || no "the storage service refused the key"
+}
+
 case "${1:-} ${2:-}" in
+  "use backblaze")
+    keys
+    alone # Reason: a double click would make two storages
+    make_storage
+    use "" "RESTIC_REPOSITORY=s3:$url" "AWS_ACCESS_KEY_ID=$id" "AWS_SECRET_ACCESS_KEY=$secret"
+    ;;
   "use s3")
-    { read -r id && read -r secret; } || no "it needs a key id and a secret, a line each"
+    keys
     url=$3
     [[ $url =~ ^(https?://)?[A-Za-z0-9.-]+(:[0-9]+)?/?$ ]] || no "that isn't an address of a storage service"
     [[ $4 =~ ^[A-Za-z0-9.-]+$ ]] || no "that isn't a bucket's name"
@@ -87,7 +99,7 @@ case "${1:-} ${2:-}" in
     [[ $url == http*://* ]] || url=https://$url
     use "" "RESTIC_REPOSITORY=s3:$url/$4" "AWS_ACCESS_KEY_ID=$id" "AWS_SECRET_ACCESS_KEY=$secret"
     ;;
-  "propose "*) # an agent's idea; the owner says yes on the page or with accept, and types the key there
+  "propose "*) # an agent's idea; the owner says yes on the page, and types the key there
     # Reason: no address inside the home, or a tricked agent could have the owner's yes knock on its doors
     [[ ${2,,} =~ ^(https://)?([a-z0-9-]+\.)+[a-z]{2,}$ && ! ${2,,} =~ \.(local|localdomain|lan|internal|home|arpa)$ ]] \
       || no "that isn't a public address of a storage service"
@@ -96,22 +108,7 @@ case "${1:-} ${2:-}" in
     mv $dir/proposal.new $dir/proposal
     echo "yes: proposed. The owner has a day to agree."
     ;;
-  "accept ")
-    mapfile -t plan < <("$0" plan)
-    [[ -n ${plan[2]:-} ]] || no "no agent has suggested a place in the last day"
-    [[ -z ${plan[0]} ]] || echo "Now your backup goes to ${plan[0]}. A new one starts at the new place, and the old one stays where it is."
-    echo "One of your agents suggests https://${plan[1]}/${plan[2]}."
-    read -rp "Is that your own account? yes or no: " answer
-    [[ $answer == yes ]] || no "nothing changed"
-    read -rp "Key ID: " id
-    read -rsp "Secret key (you won't see it as you type): " secret
-    echo
-    # Reason: a pasted key often brings a space along
-    "$0" use s3 "${plan[1]}" "${plan[2]}" <<< "${id//[[:space:]]/}"$'\n'"${secret//[[:space:]]/}" || exit
-    printf '\nThis is your recovery sheet. Print it and keep it somewhere else than your home. Anyone who has it can read your backup; without it nobody can open the backup, not even us.\n\n'
-    "$0" sheet
-    ;;
-  "plan ") # for the page and accept: where the backup is now, then the proposed address and bucket
+  "plan ") # for the page: where the backup is now, then the proposed address and bucket
     sed -n s/^RESTIC_REPOSITORY=//p $sheet 2>/dev/null || echo
     [[ -z $(find $dir/proposal -mmin -1440 2>/dev/null) ]] || cat $dir/proposal
     ;;

@@ -19,15 +19,14 @@ in_spanish() { # a reason, an answer of otium-backup without its "yes:" or "no:"
     "no backup is set up. If"*) echo "no hay ninguna copia configurada. Si este disco falla, se pierde todo." ;;
     "it can write there and read it back. The first"*) echo "puede escribir ahí y volver a leerlo. La primera copia está en marcha." ;;
     "it needs a key id and a secret, a line each") echo "necesita un ID de clave y una clave secreta, cada uno en su línea" ;;
+    "that key can't make a storage; it has to be the master key") echo "esa clave no puede crear un almacenamiento; tiene que ser la clave maestra" ;;
+    "Backblaze says: "*) echo "Backblaze dice: ${1#*: }" ;;
     "that isn't an address of a storage service") echo "esa no es la dirección de un servicio de almacenamiento" ;;
     "that isn't a public address of a storage service") echo "esa no es la dirección pública de un servicio de almacenamiento" ;;
     "that isn't a bucket's name") echo "ese no es el nombre de un bucket" ;;
-    "no agent has suggested a place in the last day") echo "ningún asistente ha propuesto un sitio en el último día" ;;
-    "nothing changed") echo "no ha cambiado nada" ;;
     "proposed. The owner has a day to agree.") echo "propuesto. El dueño tiene un día para aceptarlo." ;;
     "more than one drive is plugged in") echo "hay más de un disco conectado" ;;
     "no backup drive is plugged in, or"*) echo "no hay ningún disco de copias conectado, o este servidor no puede leerlo" ;;
-    "first press the power button on the server") echo "pulsa primero el botón de encendido del servidor" ;;
     *" has a character it can't have") echo "${1%% *} tiene un carácter que no puede tener" ;;
     "the sheet needs RESTIC_REPOSITORY and RESTIC_PASSWORD") echo "a la hoja le falta RESTIC_REPOSITORY o RESTIC_PASSWORD" ;;
     "this server already has a home") echo "este servidor ya tiene una casa" ;;

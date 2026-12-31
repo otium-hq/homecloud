@@ -206,9 +206,10 @@ sequenceDiagram
     participant home_server
     participant storage
 
-    owner ->> home_server: press the power button, open otium.local:8788/backup: a storage service and its key, or a USB drive
+    owner ->> home_server: open openclaw.DOMAIN/backup, sign in with the home's password: Backblaze's master key, or a USB drive
+    home_server ->> storage: at Backblaze: make a bucket, and a key that can't delete for good. Then forget the master key
     home_server ->> storage: write a file, read it back, only then switch to it
-    home_server -->> owner: the recovery sheet
+    home_server -->> owner: the recovery sheet, and a chat message: backups go here now
     loop every hour, and when the drive is plugged in
         home_server ->> home_server: otium-copy: databases, calendars and agents, while every app runs
         home_server ->> storage: restic sends what changed, encrypted, keeps 24 hours, 30 days, 52 weeks
@@ -217,7 +218,7 @@ sequenceDiagram
     home_server ->> owner: one chat message if it stops (3 days, 30 for a drive), one when it works again
 
     Note over owner,storage: the drive dies
-    owner ->> home_server: a new server with no home yet, the same button and page, and the sheet
+    owner ->> home_server: a new server with no home yet: press the power button, open otium.local:8788/backup, type the sheet
     storage ->> home_server: everything but the photos, otium-home.json included
     home_server ->> home_server: put it in place, start every app, each upgrades its own data
     storage ->> home_server: the photos, while the home is in use. Immich opens when they're all in
@@ -234,9 +235,24 @@ The recovery sheet is the env file restic runs on: where the backup is, its keys
 - A restore marks the backup as the new server's. The old one, switched on again, stops backing up; it should still stay off, because both would answer to the home's address.
 - A restore onto an older release is refused. Onto a newer one, each app upgrades its data at its first start. That has a limit: Paperless 3 only takes data from 2.20.15 or later. Before a release raises such a limit, homes that skipped updates need a way through the version in between.
 - When part of a backup is damaged, a restore goes on without the files it can't read, and one chat message names them. The passwords, databases and sign-up's data must be whole; without them it stops, and the page says why and takes another sheet. The home then calls its backup damaged until the owner chooses a new place.
-- The server's own key can delete old copies, so a backup doesn't protect against someone who has taken over the server. Bucket versioning or object lock would.
+- At Backblaze, someone who has taken over the server can't destroy the backup: what its key deletes or overwrites stays there for 30 days, and the key can't change that (`server/backup-backblaze.sh`). Not tried against the real service yet, only against a stand-in that grants the same rights (`tests/backblaze.mjs`).
+- It has to be noticed within those 30 days. A drive that stays plugged in has no such protection, and at another storage service it's up to the owner.
+- Whoever has the key can also fill the bucket. Only a spending cap in the owner's Backblaze account limits that bill.
 
-Vulcan, the engineer agent, has one tool for this, `home_backup`: say how the backup is doing, start one (once an hour), propose a storage service, or open Immich without photos that can't come back. A proposal lasts a day and changes nothing until the owner presses the power button and types the key on the page. A server without that page, like the tower, has `sudo otium-backup accept` over SSH instead. The tool's answers say which of the two it is. No agent ever gets a key or the sheet, not even with a shell in OpenClaw's container (`server/agent-door.sh`).
+When the backup itself was deleted or overwritten, get it as it was before that. On any computer with rclone and a drive, with the recovery sheet's four lines in the file `sheet`:
+
+```sh
+when=2026-12-24T09:00:00Z drive=/media/drive # the last moment it was still good, in UTC
+set -a; . ./sheet
+place=${RESTIC_REPOSITORY#s3:https://} region=${RESTIC_REPOSITORY#*//s3.}
+RCLONE_S3_PROVIDER=Other RCLONE_S3_ENV_AUTH=true RCLONE_S3_VERSION_AT=$when
+RCLONE_S3_ENDPOINT=${place%%/*} RCLONE_S3_REGION=${region%%.*}
+rclone copy ":s3:${place#*/}" "$drive/otium-backup"
+```
+
+That drive is a backup like any other: on a new server, type the sheet with `RESTIC_REPOSITORY=/run/otium-drive/otium-backup`. Give the home a new storage afterwards, because whoever deleted it has the old key.
+
+Vulcan, the engineer agent, has one tool for this, `home_backup`: say how the backup is doing, start one (once an hour), propose another storage service than Backblaze, or open Immich without photos that can't come back. A proposal lasts a day and changes nothing until the owner types the key on the page. The tool's answers bring the link to it. No agent ever gets a key or the sheet, not even with a shell in OpenClaw's container (`server/agent-door.sh`).
 
 ### Update
 

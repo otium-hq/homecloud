@@ -88,22 +88,23 @@ in
         assert answer.startswith("yes:"), answer
         assert "Photos: all backed up 20" in home.succeed("otium-backup now", timeout=600)
         home.fail("mountpoint /run/otium-drive")
+        assert len(notices()) == 4 and "now goes to your USB drive" in notices()[3], notices()
         home.succeed("mount /dev/sda1 /mnt", "grep beach /mnt/photo.jpg", "test -d /mnt/otium-backup", "umount /mnt")
 
     with subtest("while it's away nothing fails, and after 30 days the owner hears it once"):
         pull_out()
         home.succeed("otium-backup now")
         home.succeed("touch -d '29 days ago' /var/lib/otium-backup/last-good")
-        assert len(notices()) == 3
+        assert len(notices()) == 4
         home.succeed("touch -d '31 days ago' /var/lib/otium-backup/last-good")
-        assert len(notices()) == 4 and "drive wasn't plugged in" in notices()[3], notices()
+        assert len(notices()) == 5 and "drive wasn't plugged in" in notices()[4], notices()
 
     with subtest("plugging it in backs up by itself, and the owner hears that too"):
         old = last_good()
         plug_in()
         home.wait_until_succeeds(f"test $(stat -c %Y /var/lib/otium-backup/last-good) -gt {old}", timeout=300)
         idle()
-        assert len(notices()) == 5 and "backed up again" in notices()[4], notices()
+        assert len(notices()) == 6 and "backed up again" in notices()[5], notices()
 
     with subtest("pulled out halfway, it says why and finishes the next time"):
         home.succeed("dd if=/dev/urandom of=/var/lib/paperless/media/big bs=1M count=1500")
@@ -145,7 +146,7 @@ in
         home.succeed("for f in $(find /mnt/otium-backup/data -type f); do dd if=/dev/zero of=$f bs=1k seek=1 count=1 conv=notrunc status=none; done")
         home.succeed("umount /mnt", "rm /var/lib/otium-backup/read-back", "otium-backup now || true", timeout=600)
         home.succeed("mkdir -p /var/lib/signup", "echo es > /var/lib/signup/language")  # as after a Spanish phone's sign-up
-        assert "está dañada" in notices()[-1] and len(notices()) == 6, notices()
+        assert "está dañada" in notices()[-1] and len(notices()) == 7, notices()
 
     with subtest("a new server gets the home back from the drive, then its photos, and only then uses the drive for backups"):
         whole = home.state_dir / "whole.img"

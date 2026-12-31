@@ -1,4 +1,4 @@
-# Tells the owner once when backups stop, once when they work again, and once if there were never any. Also once when the
+# Tells the owner once when backups go somewhere else, when they stop, when they work again, and if there were never any. Also once when the
 # drive is nearly full, and when the originals of their photos can go. The server says it itself, in chat, so it works when
 # no agent does. Runs every hour.
 dir=/var/lib/otium-backup
@@ -28,6 +28,13 @@ if [[ ! -e $dir/sheet ]]; then
     touch $dir/reminded
   fi
   exit
+fi
+
+if [[ -e $dir/moved ]]; then # someone chose where it goes (backup.sh)
+  to=$(sed -nE 's|^RESTIC_REPOSITORY=s3:https?://([^/]+).*|\1|p' $dir/sheet)
+  tell "moved-$(stat -c %Y $dir/moved)" "Your home's backup now goes to ${to:-your USB drive}. If you didn't choose that, choose the place again at https://openclaw.$DOMAIN/backup" \
+    "La copia de seguridad de tu casa va ahora a ${to:-tu disco USB}. Si no lo has elegido tú, elige otra vez el sitio en https://openclaw.$DOMAIN/backup"
+  rm $dir/moved
 fi
 
 # A drive that travels is away for weeks; a storage service never is

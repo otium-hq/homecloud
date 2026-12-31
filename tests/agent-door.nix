@@ -84,7 +84,7 @@ in
 
     with subtest("the owner sees a proposal on the page, for a day"):
         answer = tool(action="propose", endpoint="s3.example.com", bucket="our-home")
-        assert "presses the power button" in answer and "accept" not in answer, answer
+        assert "https://openclaw.example.org/backup" in answer, answer
         home.send_monitor_command("system_powerdown")
         page = laptop.wait_until_succeeds(f"curl -sS --fail {PAGE}", timeout=30)
         assert "https://s3.example.com/our-home" in page, page
@@ -94,7 +94,7 @@ in
 
     with subtest("it can't keep the server busy, and an odd failure tells it no details"):
         answer = tool(action="now")
-        assert "no backup is set up" in answer and "presses the power button" in answer, answer
+        assert "no backup is set up" in answer and "https://openclaw.example.org/backup" in answer, answer
         home.succeed("echo RESTIC_REPOSITORY=s3:https://s3.example.com/hidden > /var/lib/otium-backup/sheet")
         assert "yes: it's starting" in tool(action="now")
         assert "in the last hour" in shell("now")
@@ -102,6 +102,7 @@ in
                      "echo 'restic says: Fatal: hidden' > /var/lib/otium-backup/problem")
         answer = tool(action="status")
         assert "something unexpected" in answer and "hidden" not in answer, answer
+        assert "https://openclaw.example.org/backup" in answer, answer  # a broken backup needs a new place
 
     with subtest("looking at an update starts nothing"):
         assert "not switched on" in tool(name="home_update", what="home", action="start")

@@ -63,13 +63,10 @@ in
     home.wait_for_unit("owner-accounts.service", timeout=600)
     home.wait_until_succeeds("curl -sf http://127.0.0.1:${toString cfg.openclaw.port}/readyz", timeout=300)
 
-    with subtest("sign-up, which answers the internet, can't open the socket; the page can, but gets no keys before a press"):
+    with subtest("sign-up, which answers the internet, can't open the socket; the page can"):
         refused = ask(home, "signup", "status")
         assert "Permission denied" in refused, refused
         assert "no backup is set up" in ask(home, "code-page", "status")
-        for words in ["sheet", "use drive", "use s3", "restore"]:
-            answer = ask(home, "code-page", words)
-            assert "press the power button" in answer, answer
 
     with subtest("sign-up can't get there through the page either"):
         lan = "${nodes.home.networking.primaryIPAddress}"
