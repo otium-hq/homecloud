@@ -5,7 +5,7 @@
 //!   identity LOGIN [--start-over]        the account's identity and key backup, locked with D/LOGIN
 //!   new-phrase LOGIN                     locks them with D/LOGIN where D/LOGIN.old locked them
 //!   say LOGIN ROOM                       stdin into the room
-//!   notice LOGIN ROOM ID ENGLISH SPANISH once per ID, in the owner's language
+//!   notice LOGIN ROOM ID ENGLISH SPANISH once per ID, in the owner's language (--language-file F)
 //!   read LOGIN ROOM [--limit N]          the room's last messages, one JSON line each
 //! --keys K keeps this device's keys in K; without it, the device lasts for this run only.
 //! Exit: 0 done, 1 failed (try again), 2 wrong use, 4 the keys are locked with something the home doesn't have.
@@ -24,6 +24,8 @@ use std::time::Duration;
 const DEADLINE: Duration = Duration::from_secs(50);
 const HOMESERVER: &str = "http://127.0.0.1:8008";
 const DIR: &str = "/var/lib/otium/matrix";
+/// Sign-up keeps what the newest phone speaks here; before the first phone there's none, and it's English
+const LANGUAGE: &str = "/var/lib/signup/language";
 
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
 pub type Result<T> = std::result::Result<T, Error>;
@@ -51,11 +53,13 @@ pub struct Args {
     pub homeserver: String,
     pub start_over: bool,
     pub limit: usize,
+    pub language: PathBuf,
 }
 
 fn parse(mut args: impl Iterator<Item = String>) -> std::result::Result<Args, String> {
     let mut words = Vec::new();
     let (mut keys, mut dir, mut homeserver, mut start_over, mut limit) = (None, DIR.into(), HOMESERVER.into(), false, 20);
+    let mut language = PathBuf::from(LANGUAGE);
     while let Some(arg) = args.next() {
         let mut value = || args.next().ok_or(format!("{arg} needs a value"));
         match arg.as_str() {
@@ -63,6 +67,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> std::result::Result<Args, St
             "--dir" => dir = PathBuf::from(value()?),
             "--homeserver" => homeserver = value()?,
             "--limit" => limit = value()?.parse().map_err(|_| "--limit needs a number")?,
+            "--language-file" => language = PathBuf::from(value()?),
             "--start-over" => start_over = true,
             _ if arg.starts_with("--") => return Err(format!("unknown option {arg}")),
             _ => words.push(arg),
@@ -82,7 +87,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> std::result::Result<Args, St
     if words.len() != wanted {
         return Err(format!("{command} takes {wanted} words after LOGIN"));
     }
-    Ok(Args { command, login, words, keys, dir, homeserver, start_over, limit })
+    Ok(Args { command, login, words, keys, dir, homeserver, start_over, limit, language })
 }
 
 async fn run(args: Args) -> Result<()> {
