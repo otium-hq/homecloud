@@ -5,7 +5,7 @@
 let
   cfg = import ../cfg.nix;
   server = { nodes, ... }: {
-    imports = [ ../server/backup.nix ../server/sign-out.nix ];
+    imports = [ ../server/agent-door.nix ../server/sign-out.nix ];
     otium.openclaw.model = { baseUrl = "http://${nodes.storage.networking.primaryIPAddress}:9000/v1"; name = "test-model"; contextTokens = 32000; };
     virtualisation = { memorySize = 8192; cores = 4; diskSize = 30720; };
   };
@@ -150,5 +150,28 @@ in
         assert secret == password(new) != old
         assert new.succeed(f"curl -sS -o /dev/null -w '%{{http_code}}' {phone} {IMMICH}/users/me") == "401"
         immich(new, secret)
+
+    with subtest("photos that can't come back don't keep Immich closed for good, and their backup stays untouched"):
+        ask = "printf without-photos | ${lib.getExe pkgs.socat} -t 60 - UNIX-CONNECT:/run/agent-door/backup"
+        before = kept("/photos")
+        new.succeed("rm -rf /var/lib/otium /var/lib/otium-backup")
+        new.shutdown()
+        storage.succeed("mv /var/lib/s3/other/photos/keys /tmp/keys")
+        new.start()
+        new.wait_for_unit("multi-user.target", timeout=600)
+        bring_back()
+        new.wait_until_succeeds("(otium-backup status 2>&1 || true) | grep 'still coming back, but'", timeout=300)
+        assert "no: only when" in new.succeed(ask)  # an agent can't stop one that has only just begun
+        new.succeed("touch -d '2 days ago' /var/lib/otium-backup/photos-coming")
+        hears(new, "come back from your backup")
+        assert "yes: " in new.succeed(ask)
+        new.wait_until_succeeds("test -e /run/otium-immich-made", timeout=600)
+        immich(new, secret)
+        # Reason: it remembers for five minutes which folders it has
+        storage.succeed("mv /tmp/keys /var/lib/s3/other/photos/keys", "systemctl restart s3.service", "tc qdisc del dev eth1 root")
+        storage.wait_for_open_port(9001)
+        new.succeed("otium-backup now", timeout=600)
+        new.wait_until_succeeds("otium-backup status | grep 'yours need a new place'", timeout=120)
+        assert kept("/photos") == before
   '';
 }

@@ -58,7 +58,7 @@ in
     with subtest("nothing else is on offer, not even straight at the socket"):
         for words in ["sheet", "plan", "restore", "use drive", "use s3\ns3.example.com\nhomes\nid\nsecret", "status; sheet", ""]:
             answer = shell(words)
-            assert "only status, now and propose" in answer, answer
+            assert "only status, now, propose and without-photos" in answer, answer
         home.fail("docker exec openclaw ls /run/backup-door")
 
     with subtest("it can't point the backup into the home"):

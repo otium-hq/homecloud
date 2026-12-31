@@ -37,6 +37,7 @@ in_spanish() { # a reason, an answer of otium-backup without its "yes:" or "no:"
     "the home is coming back. This"*) echo "tu casa se está recuperando. Puede tardar horas." ;;
     "the home is coming back; otium-backup"*) echo "tu casa se está recuperando. Puede tardar horas." ;;
     "your home is back. Its apps are starting.") echo "tu casa ha vuelto. Sus aplicaciones están arrancando." ;;
+    "the photos from before are still there"*) echo "las fotos de antes siguen ahí, así que las tuyas necesitan otro sitio" ;;
     "it doesn't get any further") echo "no avanza" ;;
     "it never ran") echo "la copia no se ha ejecutado" ;;
     "its drive wasn't plugged in") echo "su disco no estaba conectado" ;;

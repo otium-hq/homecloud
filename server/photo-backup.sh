@@ -9,6 +9,13 @@ login=$(jq -r .owner_login /var/lib/otium/home.json)
 hour=3600
 export RESTIC_REPOSITORY=$RESTIC_REPOSITORY/photos RESTIC_PROGRESS_FPS=0.2
 [[ -s /var/lib/otium/immich/$login ]] || exit 0 # no account in Immich yet, so no photos
+if [[ -e $dir/photos-left ]]; then # by agent-door.sh, when the ones there couldn't come back
+  # Reason: clearing out old copies there would take those photos in time, and restic skips what it believes is there,
+  # damaged or not
+  [[ -e $dir/photos-behind ]] || touch $dir/photos-behind
+  echo "the photos from before are still there, so yours need a new place" > $dir/photos-problem
+  exit
+fi
 mkdir -p $own
 log=$own/log
 : > $log

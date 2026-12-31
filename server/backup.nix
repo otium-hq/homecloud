@@ -39,6 +39,7 @@ let
   toDrive = "${pkgs.gnugrep}/bin/grep -q ^RESTIC_REPOSITORY=/run/otium-drive"; # a sheet
   attachDrive = pkgs.writeShellScript "attach-backup-drive" "! ${toDrive} $1 || ${onServer} attach";
   attachPhotosDrive = pkgs.writeShellScript "attach-photos-drive" ''
+    [[ ! -e ${dir}/photos-left ]] || exit 0
     why=$(${attachDrive} ${dir}/photos-coming 2>&1) || { echo "$why" > ${dir}/photos-problem; exit 1; }
   '';
 in

@@ -90,8 +90,8 @@ if [[ -e $coming ]]; then
     reason=$(cat $dir/photos-problem 2> /dev/null || echo "it doesn't get any further")
     also="" ademas=""
     if [[ -e $dir/drive-busy ]]; then also=", and nothing new is backed up" ademas=" y no se copia nada nuevo"; fi
-    tell "coming-stopped-$(stat -c %Y $last)" "Your photos can't come back from your backup. Reason: $reason. Until they do, Immich stays closed, your home doesn't update itself$also. I keep trying." \
-      "Tus fotos no se pueden recuperar de tu copia de seguridad. Motivo: $(in_spanish "$reason"). Mientras tanto, Immich sigue cerrado, tu casa no se actualiza$ademas. Lo sigo intentando."
+    tell "coming-stopped-$(stat -c %Y $last)" "Your photos can't come back from your backup. Reason: $reason. Until they do, Immich stays closed, your home doesn't update itself$also. I keep trying. If that backup can't be saved, ask Mercury to open Immich without it." \
+      "Tus fotos no se pueden recuperar de tu copia de seguridad. Motivo: $(in_spanish "$reason"). Mientras tanto, Immich sigue cerrado, tu casa no se actualiza$ademas. Lo sigo intentando. Si esa copia no tiene arreglo, pídele a Mercury que abra Immich sin ella."
     touch $dir/photos-warned
   fi
 elif [[ -e $dir/photos-back ]]; then
@@ -99,6 +99,9 @@ elif [[ -e $dir/photos-back ]]; then
   if [[ $(cat $dir/photos-back) == all ]]; then
     tell "$id" "Your photos are back. If Immich on your phone asks you to sign in, do that, and check that its backup is on. Then it sends what the backup didn't have yet." \
       "Tus fotos han vuelto. Si Immich te pide en el teléfono que inicies sesión, hazlo y comprueba que su copia está activada. Así envía lo que faltaba en la copia de seguridad."
+  elif [[ $(cat $dir/photos-back) == left ]]; then
+    tell "$id" "Immich is open again. The photos in your old backup stay there untouched, and your phone sends again what it still has: open Immich on it, sign in, and check that its backup is on. Your photos aren't backed up until you pick a new place. Ask Mercury to set one up." \
+      "Immich vuelve a estar abierto. Las fotos de tu copia antigua se quedan ahí intactas, y tu teléfono vuelve a enviar las que todavía tiene: abre Immich, inicia sesión y comprueba que su copia está activada. Tus fotos no tendrán copia de seguridad hasta que elijas otro sitio. Pídele a Mercury que configure una."
   else
     tell "$id" "Your home is back, but its backup had no photos yet. Open Immich on your phone, sign in again, and check that its backup is on. Then it sends them again." \
       "Tu casa ha vuelto, pero su copia de seguridad todavía no tenía fotos. Abre Immich en el teléfono, inicia sesión de nuevo y comprueba que su copia está activada. Así las envía otra vez."

@@ -1,5 +1,6 @@
 # Runs as root for one request from the agents' container: a word, then a line per input. Any agent may be tricked into
-# asking, so the worst it can get is a status line, one more backup, or a proposal that the owner turns down.
+# asking, so the worst it can get is a status line, one more backup, a proposal that the owner turns down, or an
+# Immich without the photos that don't come back anyway.
 exec 2>&1
 request=$(head -c 1024)
 { read -r word; read -r endpoint; read -r bucket; } <<< "$request"$'\n\n' || true
@@ -27,5 +28,15 @@ case $word in
     fi
     ;;
   propose) otium-backup propose "$endpoint" "$bucket" && echo "$SETUP" ;;
-  *) echo "no: only status, now and propose" ;;
+  without-photos)
+    # Reason: photos-warned is there once the server told the owner (backup-watch.sh). Before that, they may be on their way
+    if [[ -e /var/lib/otium-backup/photos-coming && -e /var/lib/otium-backup/photos-warned ]]; then
+      touch /var/lib/otium-backup/photos-left
+      systemctl restart --no-block restore-photos.service
+      echo "yes: Immich opens in a few minutes, without the photos from before. Their backup stays as it is, and new photos need a new place"
+    else
+      echo "no: only when the photos couldn't come back for a day"
+    fi
+    ;;
+  *) echo "no: only status, now, propose and without-photos" ;;
 esac || true # it said why

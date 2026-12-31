@@ -12,8 +12,14 @@ cd /
 [[ -e $dir/coming-told ]] || systemctl start --no-block backup-watch.service
 
 code=0
-copies=$(restic snapshots --no-lock --json 2> "$log") || code=$?
-if [[ $code == 10 || ($code == 0 && $(jq length <<< "$copies") == 0) ]]; then # 10: there's no such backup
+[[ -e $dir/photos-left ]] || copies=$(restic snapshots --no-lock --json 2> "$log") || code=$?
+if [[ -e $dir/photos-left ]]; then # the owner goes on without them (agent-door.sh)
+  came=left
+  # Reason: a try that stopped halfway can leave half of Immich
+  runuser -u postgres -- dropdb --if-exists --force immich
+  runuser -u postgres -- createdb --owner=immich immich
+  rm -rf /var/lib/immich
+elif [[ $code == 10 || ($code == 0 && $(jq length <<< "$copies") == 0) ]]; then # 10: there's no such backup
   came=none
 else
   came=all

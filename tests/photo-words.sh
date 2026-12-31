@@ -53,5 +53,11 @@ hears "photos that get further, whatever happened before"
 [[ ! -e $dir/photos-warned ]] || { echo "it still counts as stopped"; exit 1; }
 touch -d "2 days ago" $dir/photos-most
 echo "part of the backup is damaged" > $dir/photos-problem # just now, by the newest try
-hears "photos that don't come back for a day" "can't come back" "is damaged" "Immich stays closed"
+hears "photos that don't come back for a day" "can't come back" "is damaged" "Immich stays closed" "ask Mercury"
 hears "once"
+
+home photos-coming photos-warned coming-told
+rm $dir/photos-coming
+echo left > $dir/photos-back
+hears "going on without them" "The photos in your old backup stay there untouched" "sends again" "new place"
+[[ ! -e $dir/photos-warned ]] || { echo "the next warning wouldn't come"; exit 1; }

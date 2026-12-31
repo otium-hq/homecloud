@@ -70,7 +70,7 @@ use() { # new for a drive that may hold no backup yet, then the sheet's lines wi
   # --no-warn, because the page shows whatever comes before the "yes:"
   systemctl stop --no-warn restic-backups-home.service photo-backup.service
   mv $sheet.new $sheet
-  rm -f "${dir:?}"/{last-good,problem,warned,damaged,damage-told,read-back,proposal,photos-{good,problem,warned,most,read-back}}
+  rm -f "${dir:?}"/{last-good,problem,warned,damaged,damage-told,read-back,proposal,photos-{good,problem,warned,most,left,read-back}}
   # Reason: an owner who keeps the originals waits to hear that all photos are there, and at the new place none are yet
   if [[ -e $dir/photos-told ]]; then touch $dir/photos-behind; else rm -f $dir/photos-behind; fi
   systemctl start --no-block restic-backups-home.service
