@@ -181,7 +181,7 @@ The recovery sheet is the env file restic runs on: where the backup is, its keys
 
 - The same hourly check sends one chat message when less than 20 GB is free on the server's drive, also in a home without a backup. It warns again only after 30 GB was free.
 - Not in a backup: notifications of the last hours, Paperless's queue and search index (it makes the index again), and what websites cache in Mercury's browser. Its logins are in it.
-- Immich's photos and videos are in it whole: the originals, their thumbnails and the copies a browser can play, so a restored home shows them at once. A first large import makes that backup long, and the hourly copies of everything else wait for it.
+- Immich's photos and videos are in it.
 - A restore marks the backup as the new server's. The old one, switched on again, stops backing up; it should still stay off, because both would answer to the home's address.
 - A restore onto an older release is refused. Onto a newer one, each app upgrades its data at its first start. That has a limit: Paperless 3 only takes data from 2.20.15 or later. Before a release raises such a limit, homes that skipped updates need a way through the version in between.
 - When part of a backup is damaged, a restore goes on without the files it can't read, and one chat message names them. The passwords, databases and sign-up's data must be whole; without them it stops, and the page says why and takes another sheet. The home then calls its backup damaged until the owner chooses a new place.
