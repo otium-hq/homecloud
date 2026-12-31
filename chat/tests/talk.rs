@@ -72,7 +72,8 @@ async fn a_notice_reaches_a_plain_chat_in_english_before_the_first_phone() {
         keys.to_str().unwrap(), "--language-file", language.to_str().unwrap()], "").await;
 
     assert_eq!(out.status.code(), Some(0), "{}", show(&out));
-    assert_eq!(plain(&home, &room).await, [(json!(home.user("home")), json!("m.notice"), json!("Welcome home"))]);
+    // an m.text, since phones stay silent for m.notice (Matrix's default push rule .m.rule.suppress_notices)
+    assert_eq!(plain(&home, &room).await, [(json!(home.user("home")), json!("m.text"), json!("Welcome home"))]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -86,6 +87,22 @@ async fn a_synapse_that_stops_answering_costs_50_seconds() {
 
     let took = start.elapsed();
     home.synapse.unpause().await.unwrap();
+    assert_eq!(out.status.code(), Some(1), "{}", show(&out));
+    assert!(took > Duration::from_secs(49) && took < Duration::from_secs(55), "took {took:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_waiting_for_another_also_ends_at_50_seconds() {
+    let home = Home::start("deadline-lock").await;
+    home.account("owner").await;
+    let other = std::fs::File::create(home.dir.join("owner.lock")).unwrap();
+    other.lock().unwrap();
+    let start = Instant::now();
+
+    let out = home.run(&["identity", "owner"], "").await;
+
+    let took = start.elapsed();
+    drop(other);
     assert_eq!(out.status.code(), Some(1), "{}", show(&out));
     assert!(took > Duration::from_secs(49) && took < Duration::from_secs(55), "took {took:?}");
 }

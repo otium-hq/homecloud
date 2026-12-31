@@ -91,9 +91,16 @@ fn parse(mut args: impl Iterator<Item = String>) -> std::result::Result<Args, St
 }
 
 async fn run(args: Args) -> Result<()> {
-    // Reason: one at a time per account, so two runs never share a device or send the same notice twice
+    // Reason: one at a time per account, so two runs never share a device or send the same notice twice. No
+    // blocking lock: the runtime waits for a thread stuck on it before it exits, past the deadline
     let lock = std::fs::File::create(args.dir.join(format!("{}.lock", args.login)))?;
-    let _lock = tokio::task::spawn_blocking(move || lock.lock().map(|()| lock)).await??;
+    loop {
+        match lock.try_lock() {
+            Ok(()) => break,
+            Err(std::fs::TryLockError::WouldBlock) => tokio::time::sleep(Duration::from_millis(200)).await,
+            Err(std::fs::TryLockError::Error(e)) => return Err(e.into()),
+        }
+    }
     match args.command.as_str() {
         "identity" => keys::identity(&args).await,
         "new-phrase" => keys::new_phrase(&args).await,
