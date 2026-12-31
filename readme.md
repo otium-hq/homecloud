@@ -245,7 +245,7 @@ The home server is a Framework Desktop (Ryzen AI Max 300), and no VM can stand i
 | `tests/` | a NixOS test per service, and one that boots the image |
 | `release/` | what we and the owner need to sign releases |
 | `router/` | one OpenWrt image per model, built with Image Builder, and the script that applies a home's values |
-| `cfg.nix` | each app's pinned image and loopback port, and what the router shares: forwarded ports, the server's local address |
+| `cfg.nix` | each app's pinned image and loopback port |
 
 ## Rules
 

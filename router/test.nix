@@ -151,8 +151,10 @@ in
         phone.wait_until_succeeds("curl -s --max-time 4 http://203.0.113.50/ | grep 'Directory listing'", timeout=30)
 
     with subtest("a password the owner changes stays, a broken forward is repaired"):
+        # The way a cut-off run leaves it: the wrong forward in use, the right one written but never committed
+        right = uci("firewall.otium_80.dest_ip")
         on_router("uci set wireless.default_radio1.key=changed-by-owner; uci set firewall.otium_80.dest_ip=192.168.73.9; uci commit")
-        server.wait_until_succeeds(f"{SSH} -i /root/key root@{OURS} 'uci get firewall.otium_80.dest_ip' | grep -v 192.168.73.9", timeout=30)
+        on_router(f"/etc/init.d/firewall reload; uci set firewall.otium_80.dest_ip={right}")
         stranger.wait_until_succeeds(f"{CURL} http://203.0.113.50/", timeout=30)
         assert uci("wireless.default_radio1.key") == "changed-by-owner"
 
