@@ -240,7 +240,7 @@ Vulcan, the engineer agent, has one tool for this, `home_backup`: say how the ba
 
 ### Update
 
-Built, but off: `server/update.nix` joins the image once the real keys and ota.otium.run exist. Routers aren't updated yet.
+Built, but off: `server/update.nix` joins the image once the real keys and ota.otium.run exist. The router's own update is in [`router/readme.md`](router/readme.md), and off as long as no image is published.
 
 ```mermaid
 sequenceDiagram
@@ -284,6 +284,13 @@ sequenceDiagram
 - Signing out a lost phone never blocks an update, and an update never lets that phone back in. The copy waits for the attempt that's running, 5 minutes at most, and none starts until the restart. After it, also after going back, the first attempt comes before the front door opens. The owner hears which apps the phone may still get into.
 - There's no update while another app gives no copy of its data, or less than 20 GB is free. After seven such nights the owner gets one chat message with the reason.
 - After an update that worked, the home keeps that release and the one before, and deletes older ones.
+
+The owner can have an update by day too, the home's or the router's: Vulcan has the tool `home_update` for that (`server/agent-door.sh`).
+
+- Looking only reads what the last nights left behind. It never starts anything, because an image for the router gets two tries, ever.
+- A start is the same as at night, with the same way back. It begins 2 minutes after the answer, so Vulcan can still say what will be away. One at a time, and none from 2:30 to 6 at night, when they start by themselves.
+- Whoever asked hears in the chat how it went, whatever the end. After a normal night the owner hears of the router only when an image didn't work or its settings are gone, once for each image (`server/router-tell.sh`).
+- A server that isn't updated this way, like the tower, says how it gets its updates.
 - To replace a signing key: publish a release that trusts the old and the new one, wait until every home has it, and only then sign with the new one. A home undoes a release that can't read the `release.json` it came with.
 - A report never says which home it's from, and none is sent until `otium.update.reports` is on.
 
@@ -314,7 +321,7 @@ The home server is a Framework Desktop (Ryzen AI Max 300), and no VM can stand i
 |---|---|
 | `flake.nix` | the image, the server's modules (the tower imports these) and the tests |
 | `server/` | one file per service, plus the disk image, first boot, phone sign-up and updates |
-| `server/backup-plugin/` | the OpenClaw plugin behind Vulcan's backup tool |
+| `server/home-plugin/` | the OpenClaw plugin with Vulcan's tools for the backup and the updates |
 | `server/start-page/` | the page at `https://<domain>`, in English and Spanish, with its fonts and icons |
 | `chat/` | `otium-chat`, the home's own Matrix client for encryption keys (Rust), with its tests against Synapse in Docker |
 | `signup/` | the code (Python, FastAPI) of phone sign-up and the owner's pages, and its unit tests |

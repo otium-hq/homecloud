@@ -1,0 +1,9 @@
+{
+  "id": "otium-home",
+  "name": "The home itself",
+  "description": "Ask the home server about its backup and its updates",
+  "categories": ["other"],
+  "contracts": { "tools": ["home_backup", "home_update"] },
+  "activation": { "onStartup": true },
+  "configSchema": { "type": "object", "additionalProperties": false }
+}

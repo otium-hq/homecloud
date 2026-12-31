@@ -11,7 +11,8 @@ let
 in
 {
   home = release: { nodes, ... }: {
-    imports = [ ../server/update.nix ../server/ntfy.nix ];
+    imports = [ ../server/agent-door.nix ../server/update.nix ../server/ntfy.nix ];
+    systemd.services."agent-door@".environment.NOW = "1200"; # by day, whenever this test runs
     otium.release = release;
     otium.update = {
       reports = true;
