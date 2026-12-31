@@ -27,7 +27,10 @@ fn builder(args: &Args) -> matrix_sdk::ClientBuilder {
         backup_download_strategy: BackupDownloadStrategy::AfterDecryptionFailure,
         ..Default::default()
     };
-    Client::builder().homeserver_url(&args.homeserver).with_encryption_settings(settings)
+    // Reason: a login's answer names Synapse's public address, which a shut front door or a router without
+    // loopback keeps the home's own programs from
+    Client::builder().homeserver_url(&args.homeserver).respect_login_well_known(false)
+        .with_encryption_settings(settings)
 }
 
 /// The device of the last run if K has one the server still knows, else a new one

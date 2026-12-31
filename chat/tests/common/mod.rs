@@ -20,6 +20,8 @@ pub const DOMAIN: &str = "example.org";
 pub const ADMIN: &str = "otium-server";
 const CONFIG: &str = r#"server_name: example.org
 report_stats: false
+# the home's Synapse names its public address, which its own programs must not follow
+public_baseurl: https://matrix.example.org/
 listeners:
   - { port: 8008, type: http, tls: false, bind_addresses: ["0.0.0.0"], resources: [{ names: [client] }] }
 database: { name: sqlite3, args: { database: /tmp/homeserver.db } }
