@@ -130,7 +130,7 @@ in
       new_vault_password() { new_password vaultwarden || [[ ! -e /run/otium-vault-open ]]; }
 
       # Reason: one broken app must not leave the lost phone in the others
-      ${lib.optionalString (config.systemd.services ? owner-pages) "sign_out \"Mercury's browser\" forget_browsers"}
+      sign_out "Mercury's browser" ${if config.systemd.services ? owner-pages then "forget_browsers" else "true" /* no page, nobody to sign out */}
       sign_out vault new_vault_password
       sign_out notifications new_ntfy_password
       sign_out chat new_password matrix
