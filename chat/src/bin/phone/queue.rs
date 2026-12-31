@@ -64,16 +64,38 @@ pub async fn report(client: Client) {
 }
 
 /// Stdin's lines into their rooms' send queues; the end of stdin ends only this
-pub fn read_stdin(client: Client) {
+pub fn read_stdin(client: Client, sync: Arc<SyncService>) {
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
     std::thread::spawn(move || std::io::stdin().lines().map_while(std::io::Result::ok).try_for_each(|l| tx.send(l)));
     tokio::spawn(async move {
         while let Some(line) = rx.recv().await {
-            if let Err(e) = send(&client, &line).await {
+            if let Err(e) = handle(&client, &sync, &line).await {
                 eprintln!("{line}: {e}");
             }
         }
     });
+}
+
+/// `!shut`: offline, as in a plane: no sync, and the queue keeps what's written. `!open MS`: back, the queue sends
+/// at once and the sync starts MS later, so what was written goes out with the device lists from before.
+async fn handle(client: &Client, sync: &Arc<SyncService>, line: &str) -> Result<()> {
+    if line == "!shut" {
+        client.send_queue().set_enabled(false).await;
+        sync.stop().await;
+        println!("{}", json!({ "kind": "shut" }));
+    } else if let Some(ms) = line.strip_prefix("!open ") {
+        let hold = Duration::from_millis(ms.parse()?);
+        client.send_queue().set_enabled(true).await;
+        let sync = sync.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(hold).await;
+            sync.start().await;
+            println!("{}", json!({ "kind": "syncing" }));
+        });
+    } else {
+        send(client, line).await?;
+    }
+    Ok(())
 }
 
 async fn send(client: &Client, line: &str) -> Result<()> {

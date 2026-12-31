@@ -145,7 +145,7 @@ After an unclean stop OpenClaw refuses its agents' crypto state, since it may ha
 
 For a week after that, a phone that was offline may still write with the agent's old device list, so only the home's own device gets the key. `otium-chat unread LOGIN --keys …` runs on a timer: its sync puts those keys in the backup, where OpenClaw finds them when it tries again, and in each chat of two it answers once to any message it can't read either: "I couldn't read this message. Please send it again." `missed` starts that week, in `unread-since`.
 
-There's no front door kept shut until the agents have new devices. Element X sends its queue as soon as the server answers again, often before it has heard of the new device, and the door made those messages arrive live, where the new device couldn't read 41 of 64 of them in a test with Element X's sync; without the door they arrive before the start, and `missed` asks for them. `otium-chat-phone` (`--features phone`) is that test phone: it syncs and sends the way Element X does, for the tests only.
+There's no front door kept shut until the agents have new devices. Element X sends its queue as soon as the server answers again, often before it has heard of the new device, and the door made those messages arrive live, where the new device couldn't read 41 of 64 of them in a test with Element X's sync; without the door they arrive before the start, and `missed` asks for them. `otium-chat-phone` (`--features phone`) is that test phone: it syncs and sends the way Element X does, for the tests only, and `!shut` and `!open MS` take it offline and back with its sync held, so it writes with the device lists from before.
 
 ```mermaid
 flowchart TD

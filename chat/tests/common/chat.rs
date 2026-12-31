@@ -1,5 +1,9 @@
 //! Chats as the home's agents see them: messages from the owner, one nobody can read, and chats of more than two.
+use matrix_sdk::Client;
+use matrix_sdk::config::SyncSettings;
+use matrix_sdk::deserialized_responses::TimelineEventKind;
 use matrix_sdk::reqwest::Method;
+use matrix_sdk::ruma::{EventId, RoomId};
 use serde_json::{Value, json};
 
 use super::{Home, lines, show};
@@ -43,4 +47,24 @@ pub async fn unreadable(home: &Home, token: &str, room: &str, name: &str) -> Str
     let path = format!("/_matrix/client/v3/rooms/{room}/send/m.room.encrypted/{name}");
     let sent = home.call(Some(token), Method::PUT, &path, Some(content)).await;
     sent["event_id"].as_str().unwrap().to_owned()
+}
+
+/// What OpenClaw's new device is after a repair: signed in afresh, with the recovery key and nothing else
+pub async fn openclaw(home: &Home) -> Client {
+    let password = std::fs::read_to_string(home.dir.join("mercury")).unwrap();
+    let client = Client::builder().homeserver_url(&home.url).respect_login_well_known(false).build().await.unwrap();
+    client.matrix_auth().login_username("mercury", &password).send().await.unwrap();
+    client.sync_once(SyncSettings::default()).await.unwrap();
+    let recovery = std::fs::read_to_string(home.dir.join("mercury.recovery")).unwrap();
+    client.encryption().recovery().recover(recovery.trim()).await.unwrap();
+    client
+}
+
+/// Whether the device opens the message, with what its sync brought and what the backup has for the room
+pub async fn opens(device: &Client, room: &str, event: &str) -> bool {
+    device.sync_once(SyncSettings::default()).await.unwrap();
+    let room = device.get_room(&RoomId::parse(room).unwrap()).unwrap();
+    device.encryption().backups().download_room_keys_for_room(room.room_id()).await.unwrap();
+    let event = room.event(&EventId::parse(event).unwrap(), None).await.unwrap();
+    !matches!(event.kind, TimelineEventKind::UnableToDecrypt { .. })
 }

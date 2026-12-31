@@ -3,35 +3,12 @@
 //! and asks once for each message in a chat of two that it can't read either.
 mod common;
 
-use common::chat::{group, now_ms, phone, say, unreadable};
+use common::chat::{group, now_ms, opens, openclaw, phone, say, unreadable};
 use common::owner::history;
 use common::{Home, show};
-use matrix_sdk::Client;
-use matrix_sdk::config::SyncSettings;
-use matrix_sdk::deserialized_responses::TimelineEventKind;
-use matrix_sdk::ruma::{EventId, RoomId};
 
 const ENGLISH: &str = "I couldn't read this message. Please send it again.";
 const WEEK_MS: u64 = 7 * 24 * 3600 * 1000;
-
-/// What OpenClaw's new device is after a repair: signed in afresh, with the recovery key and nothing else
-async fn openclaw(home: &Home) -> Client {
-    let password = std::fs::read_to_string(home.dir.join("mercury")).unwrap();
-    let client = Client::builder().homeserver_url(&home.url).respect_login_well_known(false).build().await.unwrap();
-    client.matrix_auth().login_username("mercury", &password).send().await.unwrap();
-    client.sync_once(SyncSettings::default()).await.unwrap();
-    let recovery = std::fs::read_to_string(home.dir.join("mercury.recovery")).unwrap();
-    client.encryption().recovery().recover(recovery.trim()).await.unwrap();
-    client
-}
-
-/// Whether the device opens the message with what the backup has for the room
-async fn opens(device: &Client, room: &str, event: &str) -> bool {
-    let room = device.get_room(&RoomId::parse(room).unwrap()).unwrap();
-    device.encryption().backups().download_room_keys_for_room(room.room_id()).await.unwrap();
-    let event = room.event(&EventId::parse(event).unwrap(), None).await.unwrap();
-    !matches!(event.kind, TimelineEventKind::UnableToDecrypt { .. })
-}
 
 /// The messages Mercury asked to have sent again
 async fn asks(home: &Home, room: &str) -> Vec<String> {
