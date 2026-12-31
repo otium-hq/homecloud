@@ -92,8 +92,10 @@ fn parse(mut args: impl Iterator<Item = String>) -> std::result::Result<Args, St
 
 async fn run(args: Args) -> Result<()> {
     // Reason: one at a time per account, so two runs never share a device or send the same notice twice. No
-    // blocking lock: the runtime waits for a thread stuck on it before it exits, past the deadline
-    let lock = std::fs::File::create(args.dir.join(format!("{}.lock", args.login)))?;
+    // blocking lock: the runtime waits for a thread stuck on it before it exits, past the deadline. Never emptied
+    // either: the backup takes a file with a new time in D for a changed password
+    let lock = std::fs::OpenOptions::new().write(true).create(true).truncate(false)
+        .open(args.dir.join(format!("{}.lock", args.login)))?;
     loop {
         match lock.try_lock() {
             Ok(()) => break,

@@ -9,7 +9,8 @@ use std::process::{Output, Stdio};
 
 use matrix_sdk::reqwest;
 use serde_json::{Value, json};
-use testcontainers::core::{ExecCommand, Mount, WaitFor};
+use testcontainers::bollard::models::PortBinding;
+use testcontainers::core::{ExecCommand, IntoContainerPort, Mount, WaitFor};
 use testcontainers::runners::AsyncRunner;
 use testcontainers::{ContainerAsync, GenericImage, ImageExt};
 use tokio::io::AsyncWriteExt;
@@ -17,8 +18,6 @@ use tokio::process::Command;
 
 pub const DOMAIN: &str = "example.org";
 pub const ADMIN: &str = "otium-server";
-const IMAGE: &str = "ghcr.io/element-hq/synapse";
-const TAG: &str = "v1.167.1@sha256:7349ce7195d8154b9aa1ba683cbae695d94b8eae172819bd3b372b94f2eb0550";
 const CONFIG: &str = r#"server_name: example.org
 report_stats: false
 listeners:
@@ -45,6 +44,21 @@ pub struct Home {
     http: reqwest::Client,
 }
 
+/// cfg.nix's Synapse (name, tag@digest), so the tests always run the home's version
+fn synapse() -> (String, String) {
+    let cfg = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../cfg.nix")).unwrap();
+    let entry = &cfg[cfg.find("synapse = {").expect("cfg.nix has no synapse")..];
+    let value = |key: &str| entry.split(&format!("{key} = \"")).nth(1).unwrap().split('"').next().unwrap().to_owned();
+    (value("imageName"), format!("{}@{}", value("finalImageTag"), value("imageDigest")))
+}
+
+impl Drop for Home {
+    fn drop(&mut self) {
+        // Reason: each test's files would pile up in CI's reused target folder
+        let _ = std::fs::remove_dir_all(&self.root);
+    }
+}
+
 impl Home {
     /// Starts Synapse and makes the admin account the home's script uses.
     pub async fn start(name: &str) -> Home {
@@ -52,10 +66,18 @@ impl Home {
         let dir = root.join("matrix");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(root.join("homeserver.yaml"), CONFIG).unwrap();
-        let synapse = GenericImage::new(IMAGE, TAG)
+        let (image, tag) = synapse();
+        let synapse = GenericImage::new(image, tag)
+            .with_exposed_port(8008.tcp())
             .with_wait_for(WaitFor::message_on_stderr("Synapse now listening on TCP port 8008"))
             .with_mount(Mount::bind_mount(root.join("homeserver.yaml").to_str().unwrap(), "/config/homeserver.yaml"))
             .with_env_var("SYNAPSE_CONFIG_PATH", "/config/homeserver.yaml")
+            // Reason: CI runs on the tower, whose public address Docker's published ports would answer on
+            .with_host_config_modifier(|host| {
+                let local = PortBinding { host_ip: Some("127.0.0.1".into()), host_port: Some(String::new()) };
+                host.publish_all_ports = Some(false);
+                host.port_bindings = Some([("8008/tcp".to_owned(), Some(vec![local]))].into());
+            })
             .start()
             .await
             .unwrap();

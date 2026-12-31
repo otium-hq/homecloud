@@ -16,6 +16,10 @@ serde_json = { version = "1", features = ["raw_value"] }
 testcontainers = "0.29"
 tokio = { version = "1", features = ["process", "io-util"] }
 
+# Reason: without debug info the tests' build takes a few GB instead of 15, which the tower's CI can keep
+[profile.dev]
+debug = false
+
 # Reason: a key from a phrase is 500 000 rounds of SHA-512; unoptimized, that's about 18 s each in the tests.
 # The rounds are generic code, so they compile in the crate that calls them.
 [profile.dev.package.sha2]
