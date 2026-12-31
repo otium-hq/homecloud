@@ -1,4 +1,5 @@
-# otium-paperless-account create LOGIN NAME     make the account if it's missing; safe to run at every boot
+# otium-paperless-account create LOGIN NAME     make the account if it's missing, and give it its password again if somebody
+#                                               changed it in Paperless; the phone app stays in, safe to run at every boot
 # otium-paperless-account new-password LOGIN    a new password, which signs out every device; safe to repeat after a failure
 # The password is in /var/lib/otium/paperless/LOGIN, and the token its phone app signs in with in LOGIN.token. Needs Paperless running.
 umask 077
@@ -34,8 +35,12 @@ case $command in
   create)
     save_password "$passwords/$login"
     paperless "
-if not User.objects.filter(username=login).exists():
-    User.objects.create_superuser(login, password=password, first_name=name)" < "$passwords/$login"
+user = User.objects.filter(username=login).first()
+if not user:
+    User.objects.create_superuser(login, password=password, first_name=name)
+elif not user.check_password(password):
+    user.set_password(password)
+    user.save()" < "$passwords/$login"
     ;;
   new-password)
     # Reason: saved before it's applied, so a retry after a crash applies the same one

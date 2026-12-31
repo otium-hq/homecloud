@@ -140,11 +140,14 @@ in
         assert phone.succeed(f"{code} --json '{{}}' {CLIENT}/v3/register") == "403"
         assert phone.succeed(f"{code} https://matrix.example.org/_synapse/admin/v1/server_version") == "404"
 
-    with subtest("messages survive a reboot"):
+    with subtest("messages survive a reboot, and a password changed in an app goes back to the home's"):
+        was = {"type": "m.login.password", "identifier": {"type": "m.id.user", "user": "ada"}, "password": password("ada")}
+        assert call("POST", "account/password", {"auth": was, "new_password": "my own words", "logout_devices": False}, owner) == {}
         home.shutdown()
         home.start()
         phone.wait_until_succeeds(READY, timeout=120)
         home.succeed(f"{ACCOUNT} create ada 'The ada'")  # as every boot does; it must not sign anyone out
+        assert "access_token" in login("ada", password("ada"))
         assert "top-secret-words" in messages(owner)
 
     with subtest("a new password signs the lost phone out, and the new phone still has the messages"):

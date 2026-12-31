@@ -1,4 +1,5 @@
-# otium-wger-account create LOGIN NAME      make the account if it isn't there, with the password on stdin. TZ is the home's time zone
+# otium-wger-account create LOGIN NAME      make the account if it isn't there, with the password on stdin, and give it its
+#                                           password again if somebody changed it in wger. TZ is the home's time zone
 # otium-wger-account new-password LOGIN     give it the password on stdin, which signs every device out
 # The password it has goes in /var/lib/otium/wger/LOGIN, and the token its devices and Atlas sign in with in LOGIN.token.
 # Needs wger running.
@@ -36,13 +37,12 @@ case $command in
     # Reason: a new account counts in kg, so "I weigh 180" from an owner in the US would be 180 kg. Only here, so their own choice stays
     unit=kg
     if [[ ${TZ:-} == US/* ]] || awk -v zone="${TZ:-}" '$1 == "US" && $3 == zone { found = 1 } END { exit !found }' "$ZONES"; then unit=lb; fi
-    # Reason: an undone update takes this file back and leaves wger as it is, with a password that nobody has
-    known=False
-    if [[ -s $tokens/$login ]]; then known=True password=$(cat "$tokens/$login"); fi
+    if [[ -s $tokens/$login ]]; then password=$(cat "$tokens/$login"); fi
     wger "
 from wger.measurements.models import Category
 user = User.objects.filter(username=login).first()
-if user and not $known:
+# Also after an undone update, which takes the home's file back and leaves wger as it is
+if user and not user.check_password(password):
     user.set_password(password)
     user.save()
 if not user:

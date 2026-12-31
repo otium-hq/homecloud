@@ -1,4 +1,5 @@
-# otium-matrix-account create LOGIN NAME     make the account if it's missing; safe to run at every boot
+# otium-matrix-account create LOGIN NAME     make the account if it's missing, and give it its password again if somebody
+#                                            changed it in an app; signs nobody out, safe to run at every boot
 # otium-matrix-account picture LOGIN PNG     its picture, if it doesn't have this one yet
 # otium-matrix-account new-password LOGIN    a new password, which signs out every device; safe to repeat after a failure
 # otium-matrix-account notice LOGIN ID ENGLISH SPANISH  a message from the server itself, once per ID, in the owner's language
@@ -53,7 +54,11 @@ case $command in
   create)
     save_password "$passwords/$login"
     found=$(curl -sS -o /dev/null -w '%{http_code}' -H @"$auth" "$api/_synapse/admin/v2/users/$user")
-    [[ $found == 200 ]] && exit
+    if [[ $found == 200 ]]; then
+      jq -R '{ new_password: ., logout_devices: false }' "$passwords/$login" \
+        | call POST "/_synapse/admin/v1/reset_password/$user" > /dev/null
+      exit
+    fi
     [[ $found == 404 ]]
     jq -R --arg name "$3" '{ password: ., displayname: $name, admin: false }' "$passwords/$login" \
       | call PUT "/_synapse/admin/v2/users/$user" > /dev/null

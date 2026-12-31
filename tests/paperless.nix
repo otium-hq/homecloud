@@ -55,11 +55,14 @@ in
         )
 
     with subtest("it's still there after a reboot, and the phone is still signed in"):
+        # The owner had changed the password in Paperless
+        home.succeed("docker exec -u $(id -u paperless) paperless python3 manage.py shell -c \"from django.contrib.auth.models import User; user = User.objects.get(username='ada'); user.set_password('my own words'); user.save()\"")
+        assert "token" not in sign_in(password())
         home.shutdown()
         home.start()
         phone.wait_until_succeeds(READY, timeout=200)
         home.succeed(f"{ACCOUNT} create ada 'Ada Lovelace'")  # as every boot does
-        assert app_token() == token
+        assert app_token() == token and "token" in sign_in(password())
         assert '"count":1' in find(token)
 
     with subtest("a new password signs the lost phone out, and the new phone has the documents"):

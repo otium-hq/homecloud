@@ -136,12 +136,17 @@ in
         phone.succeed(f"{CURL} --fail -o /dev/null {pictures['results'][0]['image']}")
 
     with subtest("everything is still there after a reboot, and the phone is still signed in"):
+        # Eva had changed her password in wger
+        home.succeed("docker exec wger python3 manage.py shell -c \"from django.contrib.auth.models import User; user = User.objects.get(username='eva'); user.set_password('my own words'); user.save()\"")
+        assert not signs_in("eva", SECOND)
         home.shutdown()
         home.start()
         phone.wait_until_succeeds(READY, timeout=300)
         account("create ada 'Ada Lovelace'", "another one entirely")  # as every boot does
+        account("create eva 'Eva Luna'", "another one entirely", "Europe/Madrid")
+        assert signs_in("eva", SECOND)
         assert app_token() == token
-        assert call("GET", "weightentry/", token)["count"] == 1
+        assert call("GET", "weightentry/", token)["count"] == 1 and weights(spanish) == ["81.40"]
         assert "access_token" in app_stays_in(app)["data"]
 
     with subtest("a new password signs the lost phone out, and the new phone has the readings"):
