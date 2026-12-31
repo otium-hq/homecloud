@@ -18,7 +18,7 @@ let
   });
   virtual = { inherit pkgs release cachePath; target = "x86"; variant = "64"; profile = "generic"; };
 in
-pkgs.lib.genAttrs [ "asus_zenwifi-bt8" "glinet_gl-mt6000" "openwrt_one" ] (model: build (profiles.identifyProfile model) model [ ])
+pkgs.lib.genAttrs [ "asus_zenwifi-bt8" "glinet_gl-mt6000" "openwrt_one" "linksys_e8450-ubi" ] (model: build (profiles.identifyProfile model) model [ ])
 // {
   # For the test only: a virtual router with simulated radios, and somebody else's plain OpenWrt router
   virtual = build virtual "virtual" [ "kmod-mac80211-hwsim" "wpad-basic-mbedtls" ];
