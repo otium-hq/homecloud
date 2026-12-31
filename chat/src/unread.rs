@@ -4,7 +4,6 @@
 use std::collections::HashSet;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use matrix_sdk::config::SyncSettings;
 use matrix_sdk::deserialized_responses::TimelineEventKind;
 use matrix_sdk::ruma::OwnedEventId;
 use matrix_sdk::ruma::events::relation::Reply;
@@ -30,7 +29,7 @@ pub async fn unread(args: &Args) -> Result<()> {
         return Ok(());
     }
     let device = keys::ready(args).await?;
-    let synced = device.client.sync_once(SyncSettings::default()).await?.next_batch;
+    let synced = talk::catch_up(&device).await?;
     let me = device.client.user_id().ok_or("not signed in")?.to_string();
     for room in device.client.joined_rooms() {
         // Reason: as in missed: in a chat of more than two an agent only answers when it's mentioned

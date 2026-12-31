@@ -6,6 +6,8 @@ mod common;
 use common::chat::{group, now_ms, opens, openclaw, phone, say, unreadable};
 use common::owner::history;
 use common::{Home, show};
+use matrix_sdk::reqwest::Method;
+use serde_json::json;
 
 const ENGLISH: &str = "I couldn't read this message. Please send it again.";
 const WEEK_MS: u64 = 7 * 24 * 3600 * 1000;
@@ -56,4 +58,26 @@ async fn after_a_repair_k_saves_what_only_it_can_read_and_asks_once_for_the_rest
     assert_eq!(asks(&home, &three).await, Vec::<String>::new(), "a chat of three");
     assert_eq!(late.status.code(), Some(0), "{}", show(&late));
     assert!(!keys.join("unread-since").exists(), "the week is over");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_key_behind_more_than_a_sync_brings_still_opens_its_message() {
+    // Arrange: months of keys wait for K, Synapse hands out 100 a sync, and the newest message's key comes last
+    let home = Home::start("unread-backlog").await;
+    let room = history(&home, "Hello").await;
+    let keys = home.keys("mercury");
+    let owner = home.puppet("owner").await;
+    for n in 0..120 {
+        let body = json!({ "messages": { home.user("mercury"): { "*": { "n": n } } } });
+        home.call(Some(&owner), Method::PUT, &format!("/_matrix/client/v3/sendToDevice/org.otium.waiting/{n}"), Some(body)).await;
+    }
+    std::fs::write(keys.join("unread-since"), now_ms().to_string()).unwrap();
+    say(&home, "owner", "phone", &room, "Behind them").await;
+
+    // Act
+    let out = home.run(&["unread", "mercury", "--keys", keys.to_str().unwrap()], "").await;
+
+    // Assert
+    assert_eq!(out.status.code(), Some(0), "{}", show(&out));
+    assert_eq!(asks(&home, &room).await, Vec::<String>::new(), "K reads it, once every key is in");
 }
