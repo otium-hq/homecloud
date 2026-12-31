@@ -26,7 +26,7 @@ sequenceDiagram
 - A reset or a new router gets the values from `otium-home.json` again, so the Wi-Fi password on the label works.
 - A home server restored from its backup has the same key and takes over by itself. A new home without a restore has another key: reset the router.
 - After a reset the Wi-Fi stays off until the home server is on. Until then, use a cable.
-- `/run/otium/router.json` says how the internet line is doing: `{"internet": "public"}`, `"private"` (usually another router is in front), `"shared"` (the provider gives several customers one address) or `"none"`. No file: no OTIUM router, or it doesn't answer.
+- `/run/otium/router.json` says how the internet line is doing: `{"internet": "public"}`, `"private"` (usually another router is in front), `"shared"` (the provider gives several customers one address) or `"none"`. `"not-ours"` is a router that another home has set up: it has to be reset before this one can. No file: no OTIUM router, or it doesn't answer.
 - The same file says which image the router has: `{"image": 1, "newest": 2, "update": true}`. `update` is whether the server would put the newest on.
 - The router's own password is in `/var/lib/otium/router-password`.
 - A time zone without a country, like `Etc/UTC`, leaves 6 GHz off: the rules for it differ per country.
