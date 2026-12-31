@@ -3,7 +3,7 @@ use std::io::Read;
 
 use matrix_sdk::Room;
 use matrix_sdk::config::SyncSettings;
-use matrix_sdk::deserialized_responses::TimelineEventKind;
+use matrix_sdk::deserialized_responses::{TimelineEvent, TimelineEventKind};
 use matrix_sdk::room::MessagesOptions;
 use matrix_sdk::ruma::events::room::message::RoomMessageEventContent;
 use matrix_sdk::ruma::{RoomId, UInt};
@@ -69,6 +69,25 @@ pub async fn read(args: &Args) -> Result<()> {
         println!("{line}");
     }
     done(device).await
+}
+
+/// The room's messages newest first, back to `from` (ms) and at most a page beyond
+pub async fn since(room: &Room, from: u64) -> Result<Vec<TimelineEvent>> {
+    let mut newest_first = Vec::new();
+    let mut token = None;
+    loop {
+        let mut options = MessagesOptions::backward().from(token.as_deref());
+        options.limit = UInt::from(50u32);
+        options.filter.types = Some(vec!["m.room.message".to_owned(), "m.room.encrypted".to_owned()]);
+        let page = room.messages(options).await?;
+        let older = page.chunk.last().is_some_and(|e| e.raw().get_field::<u64>("origin_server_ts").ok().flatten() < Some(from));
+        let empty = page.chunk.is_empty();
+        newest_first.extend(page.chunk);
+        match page.end {
+            Some(end) if !older && !empty => token = Some(end),
+            _ => return Ok(newest_first),
+        }
+    }
 }
 
 /// The owner's language, from the file sign-up keeps: English unless it says Spanish
