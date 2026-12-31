@@ -28,7 +28,8 @@ pub async fn verified(home: &Home, login: &str) -> Vec<String> {
 
 /// The owner on another device, as Element X would be
 pub async fn element(home: &Home, login: &str) -> matrix_sdk::Client {
-    let client = matrix_sdk::Client::builder().homeserver_url(&home.url).build().await.unwrap();
+    let builder = matrix_sdk::Client::builder().homeserver_url(&home.url).respect_login_well_known(false);
+    let client = builder.build().await.unwrap();
     let password = std::fs::read_to_string(home.dir.join(login)).unwrap();
     client.matrix_auth().login_username(login, password.trim()).initial_device_display_name("Element X").send().await.unwrap();
     client.sync_once(SyncSettings::default()).await.unwrap();
