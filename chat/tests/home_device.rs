@@ -1,12 +1,12 @@
 //! The home's own device for a person ("OTIUM home"): what an agent writes while no phone is signed in reaches the
 //! next phone, and however its runs are cut, the account has that one device, verified, its id in K/device-id. Once
-//! the home can't sign it, it goes.
+//! the home can't sign the owner's, `forget` takes it; an agent's keeps what it knew through `--start-over`.
 mod common;
 
 use std::time::Duration;
 
 use common::chat::{fresh, opens, say};
-use common::owner::{element, reset_elsewhere, verified};
+use common::owner::{element, history, reset_elsewhere, verified};
 use common::{Home, lines, show};
 use matrix_sdk::reqwest::Method;
 
@@ -85,7 +85,7 @@ async fn however_its_runs_are_cut_the_account_keeps_one_home_device() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn once_the_owner_resets_their_identity_elsewhere_the_home_device_goes() {
+async fn once_the_owner_resets_their_identity_elsewhere_forget_takes_the_home_device() {
     // Arrange: the home's device, then the owner's own new identity, which the home can't open or sign with
     let home = Home::start("home-device-reset").await;
     home.account("owner").await;
@@ -95,8 +95,10 @@ async fn once_the_owner_resets_their_identity_elsewhere_the_home_device_goes() {
     run(&home, &args).await;
     reset_elsewhere(&home, "owner").await;
 
-    // Act: this start, and the next
-    let outs = [home.run(&args, "").await, home.run(&args, "").await];
+    // Act: this start, the script's answer to its exit 4, and the next start
+    let first = home.run(&args, "").await;
+    run(&home, &["forget", "owner", "--keys", keys.to_str().unwrap()]).await;
+    let outs = [first, home.run(&args, "").await];
 
     // Assert: locked, and no unsigned device of theirs is left to hold back their phone's messages
     for out in &outs {
@@ -104,4 +106,24 @@ async fn once_the_owner_resets_their_identity_elsewhere_the_home_device_goes() {
     }
     assert_eq!(home_devices(&home, "owner").await, Vec::<String>::new());
     assert!(!keys.join("device-id").exists());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_started_over_keeps_what_its_home_device_knew() {
+    // Arrange: Mercury's home device knows an old message's key; then its identity is reset elsewhere
+    let home = Home::start("home-device-agent").await;
+    let room = history(&home, "Before the reset").await;
+    let said = lines(&run(&home, &["read", "owner", &room, "--keys", home.keys("phone").to_str().unwrap()]).await);
+    let event = said.last().unwrap()["event_id"].as_str().unwrap().to_owned();
+    reset_elsewhere(&home, "mercury").await;
+    let keys = home.keys("mercury");
+    let args = ["identity", "mercury", "--keys", keys.to_str().unwrap()];
+
+    // Act: as the home's script does it after exit 4
+    assert_eq!(home.run(&args, "").await.status.code(), Some(4));
+    run(&home, &[&args[..], &["--start-over"]].concat()).await;
+    run(&home, &args).await;
+
+    // Assert: the new backup has what the home device knew
+    assert!(opens(&fresh(&home, "mercury").await, &room, &event).await);
 }
