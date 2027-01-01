@@ -32,7 +32,7 @@ http.createServer((req, res) => {
     const last = said.at(-1);
     const start = said.findLastIndex((message) => message.role === "user");
     const first = text(said[start]?.content).match(/but first say (.*)/)?.[1] ?? null;
-    const waits = text(last?.content).startsWith("Not done yet: "); // number-first-plugin stopped the tool, so the words go out alone
+    const waits = text(last?.content).startsWith("This call hasn't run"); // number-first-plugin stopped the tool, so the words go out alone
     const call = !waits && asked(text(said[start]?.content), tools.map((tool) => tool.function.name))[said.length - 1 - start];
     const says = call
       ? { role: "assistant", content: first, tool_calls: [{ index: 0, id: `call_${messages.length}`, type: "function", function: call }] }

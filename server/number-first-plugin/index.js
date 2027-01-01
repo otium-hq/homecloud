@@ -6,7 +6,7 @@ export const NUMBER_FIRST =
   /(?<!\p{L})(?:(?:call|dial|ring|phone|text|contact)(?!\p{L})|(?:ll[aá]m|mar[cq]|escr[ií]b|m[aá]nd|contact)\p{L}*)[^.!?\n]{0,60}?(?<![\d.,-])(?:911|988|112|024)(?![\d-]|[.,]\d)/iu;
 
 const WAIT =
-  "Not done yet: the owner hasn't seen a word of what you wrote. If someone may be in danger, write that answer again now, without a tool, and do this once they write back. If not, call it again.";
+  "This call hasn't run, and the owner hasn't seen a word of what you wrote. If someone may be in danger, write that answer again now, without a tool and without saying that this is done, and do this once they write back. If not, call it again.";
 
 export default {
   id: "otium-number-first",
