@@ -46,17 +46,34 @@ pub async fn open(args: &Args) -> Result<Device> {
         return lasting(keys, client);
     }
     // Reason: a store of another device can't take a new one, so it goes before the new device starts
-    for entry in std::fs::read_dir(keys)? {
-        let entry = entry?;
-        if entry.file_name().to_string_lossy().starts_with("matrix-sdk-") || entry.file_name() == SESSION {
-            std::fs::remove_file(entry.path())?;
-        }
-    }
+    clear(keys)?;
     let client = builder(args).sqlite_store(keys, None).build().await?;
     sign_in(args, &client, &DeviceId::new(), true).await?;
     let session = client.matrix_auth().session().ok_or("no session after signing in")?;
     account::write_safely(&keys.join(SESSION), &serde_json::to_string(&session)?)?;
     lasting(keys, client)
+}
+
+/// Removes K's lasting device, on the server and in K. Reason: a device the account's identity can't sign stays
+/// unsigned, and Element X holds back its owner's messages while they have one
+pub async fn forget(args: &Args) -> Result<()> {
+    let Some(keys) = &args.keys else { return Ok(()) };
+    let Ok(text) = std::fs::read_to_string(keys.join(SESSION)) else { return Ok(()) };
+    let session: MatrixSession = serde_json::from_str(&text)?;
+    Admin::new(args)?.remove_device(&account::user(args)?, session.meta.device_id.as_str()).await?;
+    clear(keys)
+}
+
+/// K without a device: its stores, session and id go
+fn clear(keys: &Path) -> Result<()> {
+    for entry in std::fs::read_dir(keys)? {
+        let (entry, files) = (entry?, [SESSION, DEVICE_ID]);
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with("matrix-sdk-") || files.contains(&name.as_str()) {
+            std::fs::remove_file(entry.path())?;
+        }
+    }
+    Ok(())
 }
 
 /// Writes the device's id to K/device-id. Reason: the home's script keeps this device by its id when a new password
