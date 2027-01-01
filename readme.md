@@ -309,7 +309,7 @@ sequenceDiagram
 
 ## Check
 
-On every push, CI runs the quick checks: every script and unit of a home is built, and all that needs no virtual machine is tested. Only a green `main` goes to GitHub. The tests in virtual machines stay by hand. Before every push, run `home` (the image a home gets, booted with no internet) and any test your change touches, on a NixOS box with KVM:
+On every push, CI runs the quick checks: every script and unit of a home is built, and all that needs no virtual machine is tested. Only a green `main` goes to GitHub. The tests in virtual machines stay by hand, except `chat-power-cut`, which runs every day. Before every push, run `home` (the image a home gets, booted with no internet) and any test your change touches, on a NixOS box with KVM:
 
 ```sh
 nix build -L .#quick-checks                # what CI runs, in about a minute and without KVM. Run it first
