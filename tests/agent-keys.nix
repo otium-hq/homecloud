@@ -13,8 +13,8 @@ let
     runtimeInputs = [ pkgs.coreutils pkgs.curl pkgs.gnugrep pkgs.jq pkgs.systemd ];
     text = ''
       send() { # agent, words
-        curl -sS --fail -X PUT -H "Authorization: Bearer $TOKEN" --json "{\"msgtype\":\"m.text\",\"body\":\"$2\"}" \
-          "$MATRIX/rooms/$(cat "/var/lib/otium/matrix/$1.room")/send/m.room.message/$2" | jq -r .event_id >> "/tmp/sent-$1"
+        curl -sS --fail -X PUT -H "Authorization: Bearer $TOKEN" --json "{\"msgtype\":\"m.text\",\"body\":\"$1-$2.\"}" \
+          "$MATRIX/rooms/$(cat "/var/lib/otium/matrix/$1.room")/send/m.room.message/$2" | jq -r ".event_id + \" $1-$2.\"" >> "/tmp/sent-$1"
       }
       for words in one two; do send minerva "while-off-$words"; done
       journalctl -f -n 0 -o cat -u docker-openclaw.service | grep --line-buffered -oP '\[\K(atlas|vulcan)(?=\] starting provider)' |
@@ -60,6 +60,24 @@ in
         write(agent, words)
         retry(lambda _last_try: any(f"heard: {words}" in json.dumps(content) for content in said(agent)), timeout_seconds=180)
 
+    def taken(agent: str) -> list[str]:
+        """The messages OpenClaw has taken since it started (taken-plugin)."""
+        return [event for login, event in map(str.split, home.succeed("cat /var/lib/openclaw/state/otium-taken").splitlines()) if login == agent]
+
+    def settled(agent: str, wrote: dict[str, str]) -> list[str]:
+        """These messages, oldest first, by ID: each one reached the model, or the agent asked for it. Returns what OpenClaw took."""
+        home.wait_until_succeeds(f"test ! -e /var/lib/otium-chat/{agent}/off-since", timeout=120)
+        noted = [event for event in wrote if event in taken(agent)]
+        left = [event for event in wrote if event not in noted]
+        asked = [c for c in said(agent) if "I was off" in c["body"] and c["m.relates_to"]["m.in_reply_to"]["event_id"] in wrote]
+        print(f"MEASURED {agent}: OpenClaw took {[wrote[e] for e in noted]}, asked again for {[wrote[c['m.relates_to']['m.in_reply_to']['event_id']] for c in asked]}")
+        assert left == list(wrote)[:len(left)], (agent, "a gap", left)
+        assert [c["m.relates_to"]["m.in_reply_to"]["event_id"] for c in asked] == left[:1], (agent, asked, left)
+        assert all(("what came right after it" in c["body"]) == (len(left) > 1) for c in asked), (agent, asked, left)
+        for event in noted:  # several can end up in one answer, so only the model's requests show each
+            home.wait_until_succeeds(f"grep -qF {shlex.quote(wrote[event])} /var/log/provider", timeout=120)
+        return noted
+
     home.wait_for_unit("agent-accounts.service", timeout=900)
     owner = sign_in()
     up("first start")
@@ -88,25 +106,22 @@ in
             ask(agent, f"still there {agent}")
         home.fail("journalctl -b -u docker-openclaw.service | grep 'refusing another owner'")
         for agent in AGENTS:
-            home.wait_until_succeeds(f"test ! -e /var/lib/otium-chat/{agent}/off-since", timeout=120)
-            wrote = home.succeed(f"cat /tmp/sent-{agent}").split()
-            asked = [c["m.relates_to"]["m.in_reply_to"]["event_id"] for c in said(agent) if "I was off" in c["body"]]
-            answered = [c["body"] for c in said(agent) if any(words in c["body"] for words in ["just-now", "right-after", "during-", "while-off-"])]
-            several = [c["body"] for c in said(agent) if "what came right after it" in c["body"]]
-            print(f"MEASURED {agent}: {len(wrote)} messages, answered {answered}, asked again for {asked}")
-            if agent == "mercury":
-                assert asked == wrote[:1] and several and answered, (asked, answered, wrote)
-            elif agent == "minerva":
-                assert asked == wrote[:1] and several and not answered, (asked, answered, wrote)
-            else:  # the first is answered or asked for, and never both, whatever came after it
-                assert (asked == wrote[:1]) != any("just-now" in body for body in answered), (agent, asked, answered, wrote)
-                assert agent != "atlas" or any("right-after" in body for body in answered), (asked, answered)
+            noted = settled(agent, dict(line.split() for line in home.succeed(f"cat /tmp/sent-{agent}").splitlines()))
+            # OpenClaw never takes what came while it was off, and takes what came once it ran. Vulcan's one is right between
+            assert agent == "vulcan" or bool(noted) == (agent != "minerva"), (agent, noted)
 
     with subtest("one that can't get a device stays out, the others chat, and the owner hears about it"):
         password, state = "/var/lib/otium/matrix/vulcan", "/var/lib/openclaw/state/matrix/accounts/vulcan"
+        # Minerva is cut off in the middle of an answer, with two more messages behind it
+        busy = {write("minerva", words): words for words in ["take 60 seconds over this.", "behind-one.", "behind-two."]}
+        start = time.monotonic()
+        retry(lambda _last_try: set(busy) <= set(taken("minerva")), timeout_seconds=30)
+        print(f"MEASURED behind a long answer: OpenClaw had taken all three after {time.monotonic() - start:.0f}s")
         home.succeed("systemctl kill -s KILL docker-openclaw.service; docker kill openclaw || true", f"mv {password} {password}.away && mkdir {password}",
                      f"rm -r {state}")  # so what's there afterwards OpenClaw has made itself
+        home.succeed(": > /var/log/provider")
         up("without Vulcan")
+        settled("minerva", busy)
         ask("minerva", "who is there")
         retry(lambda _last_try: any("Vulcan can't chat right now" in content["body"] for content in said("otium")), timeout_seconds=120)
         home.fail(f"test -e {state}")
