@@ -45,14 +45,16 @@ pub async fn element(home: &Home, login: &str) -> matrix_sdk::Client {
     client
 }
 
-/// The owner resets their identity in their app, as Element X offers when they've lost their key
-pub async fn reset_elsewhere(home: &Home, login: &str) {
+/// The owner resets their identity in their app, as Element X offers when they've lost their key. Nobody has a recovery
+/// key for it until the app makes one
+pub async fn reset_elsewhere(home: &Home, login: &str) -> matrix_sdk::Client {
     let app = element(home, login).await;
     let handle = app.encryption().recovery().reset_identity().await.unwrap().unwrap();
     let CrossSigningResetAuthType::Uiaa(uiaa) = handle.auth_type() else { panic!("no password step") };
     let who = UserIdentifier::Matrix(MatrixUserIdentifier::new(home.user(login)));
     let password = std::fs::read_to_string(home.dir.join(login)).unwrap();
     handle.reset(uiaa.as_password_auth_data(who, password.trim().to_owned())).await.unwrap();
+    app
 }
 
 /// A new password the way the home's script gives one: the old one kept in D/LOGIN.old, then the server's
