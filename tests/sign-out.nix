@@ -3,7 +3,7 @@
 { pkgs, ... }:
 let
   ports = import ../cfg.nix;
-  lan = import ./lan.nix { inherit pkgs; sites = [ "matrix" "ntfy" "paperless" "radicale" "signup" "vault" "wger" ]; };
+  lan = import ./lan.nix { inherit pkgs; sites = [ "immich" "matrix" "ntfy" "paperless" "radicale" "signup" "vault" "wger" ]; };
 in
 {
   name = "sign-out";
@@ -103,6 +103,7 @@ in
         "matrix_url": "https://matrix.example.org", "matrix_user": "ada", "matrix_password": first["matrix"],
         "paperless_url": "https://paperless.example.org", "paperless_token": first["paperless_token"],
         "radicale_url": "https://radicale.example.org", "radicale_user": "ada", "radicale_password": first["radicale"],
+        "immich_url": "https://immich.example.org", "immich_user": "ada@example.org", "immich_password": one_password(),
         "vaultwarden_url": "https://vault.example.org", "vaultwarden_user": "ada@example.org", "vaultwarden_password": one_password(),
         "wger_url": "https://wger.example.org", "wger_token": first["wger_token"],
     }, sign_ins.keys()

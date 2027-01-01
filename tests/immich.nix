@@ -134,8 +134,12 @@ in
         # A new phone needs no photos to be set up. Immich learns the new password before it opens
         new.succeed("otium-phone sign-out", timeout=300)
         new.succeed("test -e /var/lib/otium-backup/photos-coming")
+        # That phone gets nothing about Immich until it's open, or it would be refused with a password that's right
+        new.wait_for_unit("signup.service")
+        new.fail("grep immich_password /run/signup/settings.json")
         storage.succeed("tc qdisc del dev eth1 root")
         new.wait_until_succeeds("test -e /run/otium-immich-made", timeout=900)
+        new.wait_until_succeeds("grep immich_password /run/signup/settings.json", timeout=60)
         auth = sign_in(new, "curl -sS", LOCAL, new.succeed("cat /var/lib/otium/password").strip())
         # Reason: at once, with no waiting: a restored home has them, it doesn't make them again
         for asset in [photo, video]:
