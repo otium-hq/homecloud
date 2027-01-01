@@ -25,7 +25,8 @@ path = "src/bin/phone/main.rs"
 required-features = ["phone"]
 
 [dev-dependencies]
-testcontainers = "0.29"
+# Reason: a cancelled or timed-out CI job gets SIGTERM, and without the watchdog the tests die with their Synapse still up
+testcontainers = { version = "0.29", features = ["watchdog"] }
 tokio = { version = "1", features = ["process", "io-util", "sync"] }
 
 # Reason: without debug info the tests' build takes a few GB instead of 15, which the tower's CI can keep
