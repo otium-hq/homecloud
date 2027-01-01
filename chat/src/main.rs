@@ -64,13 +64,15 @@ pub struct Args {
     pub started: Option<u64>,
     /// When the gateway first answered, in ms
     pub ready: Option<u64>,
+    /// Where OpenClaw notes each message it takes since its start
+    pub taken: Option<PathBuf>,
     pub language: PathBuf,
 }
 
 fn parse(mut args: impl Iterator<Item = String>) -> std::result::Result<Args, String> {
     let mut words = Vec::new();
     let (mut keys, mut dir, mut homeserver, mut start_over, mut limit) = (None, DIR.into(), HOMESERVER.into(), false, 20);
-    let (mut language, mut state, mut started, mut ready) = (PathBuf::from(LANGUAGE), None, None, None);
+    let (mut language, mut state, mut started, mut ready, mut taken) = (PathBuf::from(LANGUAGE), None, None, None, None);
     while let Some(arg) = args.next() {
         let mut value = || args.next().ok_or(format!("{arg} needs a value"));
         match arg.as_str() {
@@ -82,6 +84,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> std::result::Result<Args, St
             "--language-file" => language = PathBuf::from(value()?),
             "--started" => started = Some(value()?.parse().map_err(|_| "--started needs ms")?),
             "--ready" => ready = Some(value()?.parse().map_err(|_| "--ready needs ms")?),
+            "--taken" => taken = Some(PathBuf::from(value()?)),
             "--start-over" => start_over = true,
             _ if arg.starts_with("--") => return Err(format!("unknown option {arg}")),
             _ => words.push(arg),
@@ -110,7 +113,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> std::result::Result<Args, St
     if command == "unread" && keys.is_none() {
         return Err("unread needs --keys".into());
     }
-    Ok(Args { command, login, words, keys, dir, state, homeserver, start_over, limit, started, ready, language })
+    Ok(Args { command, login, words, keys, dir, state, homeserver, start_over, limit, started, ready, taken, language })
 }
 
 async fn run(args: Args) -> Result<()> {
