@@ -4,6 +4,7 @@
 #![allow(dead_code)]
 mod api;
 pub mod chat;
+pub mod missed;
 pub mod owner;
 #[cfg(feature = "phone")] pub mod phone;
 
