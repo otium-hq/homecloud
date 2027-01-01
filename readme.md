@@ -161,7 +161,7 @@ flowchart TD
 
 After a clean stop OpenClaw goes on by itself with everything: the answer it was writing, what waits behind it, and the work of helpers. It does so only for the owner, and only because the Matrix plugin is in its own folder (`server/agents.nix`). After a power cut it goes on with the helpers' work alone: as of 2026.12.25 it saves who asked for a chat answer only while it stops, and without that refuses to go on ("The original requester's sign-in was not saved"), though its docs ("Restart recovery") promise otherwise. Check that with each new version, because once it's fixed, `missed` has less to ask for. The plugin also notes when OpenClaw goes on, and then `missed` asks only for what came in while it was off.
 
-Only a gateway that ended by itself leaves the note, `/var/lib/otium-chat/agents-stopped`, and every start takes it away first (`server/agent-keys.sh`, `server/agents-back.sh`).
+Only a gateway that ended by itself and said "completed cleanly" in that run leaves the note, `/var/lib/otium-chat/agents-stopped`. Its exit code can't say it: 143 comes with everything saved and without. Every start takes the note away first (`server/agent-keys.sh`, `server/agents-back.sh`).
 
 ### Mercury's browser
 
