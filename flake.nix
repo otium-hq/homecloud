@@ -58,6 +58,7 @@
       checks.x86_64-linux.update-hang = pkgs.testers.runNixOSTest ./tests/update-hang.nix;
       checks.x86_64-linux.update-broken = pkgs.testers.runNixOSTest ./tests/update-broken.nix;
       checks.x86_64-linux.update-lost-phone = pkgs.testers.runNixOSTest ./tests/update-lost-phone.nix;
+      checks.x86_64-linux.update-keys = pkgs.testers.runNixOSTest ./tests/update-keys.nix;
       # Every script and unit of a home, built with its own checks. Quick, because the apps' images are empty here
       checks.x86_64-linux.scripts = (self.nixosConfigurations.server.extendModules {
         modules = [ { nixpkgs.overlays = [ (_: old: { dockerTools = old.dockerTools // { pullImage = _: old.emptyFile; }; }) ]; } ];
