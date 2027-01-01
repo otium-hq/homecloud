@@ -52,12 +52,14 @@ in
             start = time.monotonic()
             home.succeed("systemctl stop docker-openclaw.service")
             clean = home.execute("test -e /var/lib/otium-chat/agents-stopped")[0] == 0
+            said = home.succeed("journalctl -u docker-openclaw.service -o cat -n 1 -g '\\[shutdown\\] completed'")
+            assert clean == ("cleanly" in said), said
             print(f"MEASURED stop {after}s into an answer: {time.monotonic() - start:.0f}s, clean: {clean}")
             enter(f"{ROOM['mercury']} while you were off {after}")
             home.succeed("systemctl start docker-openclaw.service")
             up("after that stop")
             assert how(words) == "answered"
-            # Reason: now and then OpenClaw ends with 143 after it has saved everything, and then gets a new device, as after a power cut
+            # Reason: now and then OpenClaw stops with a warning, and then it gets a new device, as after a power cut
             assert how(f"while you were off {after}") == "answered" or not clean
 
     with subtest("a message nobody can read doesn't hold up the next one, not even after a restart"):

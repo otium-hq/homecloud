@@ -106,13 +106,17 @@ in
             ask(agent, f"hello {agent}")
 
     with subtest("after a clean stop they keep it"):
-        home.succeed("systemctl stop docker-openclaw.service")
-        # Reason: now and then OpenClaw ends with 143 after it has saved everything, and the home takes that for a power cut
-        clean = home.execute("test -e /var/lib/otium-chat/agents-stopped")[0] == 0
-        home.succeed("systemctl start docker-openclaw.service")
-        up(f"clean stop: {clean}")
-        assert (devices() == first) == clean
+        home.succeed("systemctl stop docker-openclaw.service", "systemctl start docker-openclaw.service")
+        up("clean stop")
+        assert devices() == first
         ask("mercury", "back so soon")
+
+    with subtest("a run that ends without a word is no clean stop, not even right after one"):
+        home.succeed("systemctl restart docker-openclaw.service")
+        home.wait_until_succeeds("docker kill -s TERM openclaw", timeout=60)  # OpenClaw doesn't listen for it yet
+        up("no word")
+        kept = devices()
+        assert not set(kept.values()) & set(first.values()), (first, kept)
 
     with subtest("and go on with what they were at, and Mercury gets what he waits for from Vulcan"):
         hand_over("the stop")
@@ -133,10 +137,11 @@ in
             home.start()
             home.wait_for_unit("agent-accounts.service", timeout=900)
             up(name)
+            first, kept = kept, devices()  # the first cut comes after a clean stop and a start
+            assert not set(kept.values()) & set(first.values()), (first, kept)
             retry(lambda _last_try: came("mercury", f"for {name}"), timeout_seconds=300)
         home.wait_until_succeeds("systemctl show -P SubState agents-back.service | grep -x dead", timeout=120)
         assert came("mercury", "for the stop") and came("atlas", "heard: take 60 seconds over that.")
-        first = devices()
 
     with subtest("after a power cut each gets a new one, asks once for what it missed, and answers"):
         home.crash()
@@ -146,7 +151,7 @@ in
         up("power cut")
         home.succeed("sleep 20", "systemctl stop phone.service")
         second = devices()
-        assert not set(second.values()) & set(first.values()), (first, second)
+        assert not set(second.values()) & set(kept.values()), (kept, second)
         for agent in AGENTS:
             ask(agent, f"still there {agent}")
         home.fail("journalctl -b -u docker-openclaw.service | grep 'refusing another owner'")
