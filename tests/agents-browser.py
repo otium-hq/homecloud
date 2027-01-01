@@ -4,6 +4,10 @@ with part("Mercury signs in to a website in his browser, and still is after the 
     assert "Who are you?" in use("mercury", "browser", action="snapshot", targetId="shop"), shown
     use("mercury", "browser", action="act", kind="type", targetId="shop", selector="input", text="ada", submit=True)
     assert "Welcome back, ada" in use("mercury", "browser", action="snapshot", targetId="shop")
+    # He hears that nobody would see OpenClaw's card for a login, and his browser goes on working
+    refused = use("mercury", "browser", action="requestLogin", target="host", targetId="shop")
+    assert "The owner can't see this card" in refused, refused
+    assert "Welcome back, ada" in use("mercury", "browser", action="snapshot", targetId="shop")
     # No code of his own in a page: not on offer, and not when he tries
     offered = json.dumps(next(tool for tool in requests()[-1]["request"]["tools"] if tool["function"]["name"] == "browser"))
     assert '"snapshot"' in offered and '"evaluate"' not in offered, offered
