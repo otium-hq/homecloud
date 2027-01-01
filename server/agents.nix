@@ -43,6 +43,7 @@ let
     matrix = plugin "matrix" "sha512-ROs82S/H7HjzKkoDeNNZVfPpHXHZKufjgLADwYhJomQHhJvCWuMdFVE6yLuJR0KZftB8qjfXWYFn2gz3sZeVDg==";
     duckduckgo = plugin "duckduckgo-plugin" "sha512-YapHdcrPo71+LHMh4D7zO8t34e2kI9n5n30jhwmr9Y8vKAHtua3jpse7AH1jolwHm871qJVxFiIBdsDI4yF6ZA==";
   };
+  own = [ "home-time" "number-first" ]; # our own plugins, each in NAME-plugin/
   # The skills that work in a home. A new one stays out until its name is here
   given = [ "backup" ];
   skills = id:
@@ -63,7 +64,7 @@ in
   };
 
   config = lib.mkIf (config.otium.model != null) {
-    otium.openclaw.plugins = map (name: "/plugins/${name}") (lib.attrNames plugins) ++ [ "/plugins/otium-home-time" ];
+    otium.openclaw.plugins = map (name: "/plugins/${name}") (lib.attrNames plugins) ++ map (name: "/plugins/otium-${name}") own;
     otium.openclaw.secrets = lib.mapAttrs' (_: agent: lib.nameValuePair (login agent) "/var/lib/otium/matrix/${login agent}") chatting;
     otium.openclaw.settings = {
       agents = {
@@ -89,8 +90,8 @@ in
         web.fetch.ssrfPolicy.blockedHostnames = [ "{DOMAIN}" "*.{DOMAIN}" ];
       };
       skills.allowBundled = [ ];
-      # Reason: home-time has no tool that would start it, only a hook, so OpenClaw starts it only when told to
-      plugins.entries = lib.genAttrs (lib.attrNames plugins ++ [ "otium-home-time" ]) (_: { enabled = true; });
+      # Reason: ours have no tool that would start them, only hooks, so OpenClaw starts them only when told to
+      plugins.entries = lib.genAttrs (lib.attrNames plugins ++ map (name: "otium-${name}") own) (_: { enabled = true; });
       commands = { ownerAllowFrom = [ "matrix:@{OWNER}:{DOMAIN}" ]; restart = false; };
       bindings = lib.mapAttrsToList (id: agent: { agentId = id; match = { channel = "matrix"; accountId = login agent; }; }) chatting;
       # Reason: OpenClaw sends a reminder where the owner last wrote. Before their first words that's nowhere, and it's lost
@@ -119,7 +120,7 @@ in
 
     virtualisation.oci-containers.containers.openclaw.volumes =
       lib.mapAttrsToList (name: files: "${files}:/plugins/${name}:ro") plugins
-      ++ [ "${./home-time-plugin}:/plugins/otium-home-time:ro" ]
+      ++ map (name: "${./. + "/${name}-plugin"}:/plugins/otium-${name}:ro") own
       ++ lib.concatMap (id: map (file: "${words}/workspaces/${id}/${file}:${home}/workspace-${id}/${file}:ro") (ours id)) (lib.attrNames agents);
 
     systemd.services.docker-openclaw = {
