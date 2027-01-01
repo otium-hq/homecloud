@@ -1,0 +1,8 @@
+{
+  "id": "otium-login-card",
+  "name": "Login card",
+  "description": "Refuses OpenClaw's card for a website's login, which the owner can't see",
+  "categories": ["other"],
+  "activation": { "onStartup": true },
+  "configSchema": { "type": "object", "additionalProperties": false }
+}
