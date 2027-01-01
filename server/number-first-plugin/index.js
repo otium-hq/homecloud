@@ -1,5 +1,5 @@
-// The owner sees nothing of a message that also calls a tool until the tool is done, so "call 911" with a reminder beside it would
-// come too late. Here the tool waits instead, and the agent answers first.
+// The owner never sees what an agent writes beside a tool call, only the answer after it. So "call 911" with a reminder beside it
+// would come too late or not at all. Here the tool waits instead, and the agent answers first.
 
 /** "call 911", "llama ya al 112": an order to call or text, then an emergency number in the same sentence. */
 export const NUMBER_FIRST =
