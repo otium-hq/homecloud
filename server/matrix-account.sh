@@ -1,9 +1,11 @@
 # otium-matrix-account create LOGIN NAME     make the account if it's missing, and give it its password again if somebody
 #                                            changed it in an app; signs nobody out, safe to run at every boot
 # otium-matrix-account picture LOGIN PNG     its picture, if it doesn't have this one yet
-# otium-matrix-account new-password LOGIN    a new password, which signs out every device; safe to repeat after a failure
-# otium-matrix-account keys LOGIN            a person's encryption keys, locked with their password. Keys they locked with
-#                                            something of their own stay as they are, and the home says so once
+# otium-matrix-account new-password LOGIN    a new password, which signs out every device but the home's own for them; safe to
+#                                            repeat after a failure
+# otium-matrix-account keys LOGIN            a person's encryption keys, locked with their password, and the home's own device for
+#                                            them, which keeps what's written while they have no phone. Keys they locked with
+#                                            something of their own stay as they are, without that device, and the home says so once
 # otium-matrix-account own-keys LOGIN        the same for an account that's the home's own, which starts over if nothing opens them
 # otium-matrix-account chat LOGIN OWNER      an open chat between the two, once; the owner has nothing to accept. LOGIN otium
 #                                            is "Your home", where only the home writes
@@ -89,16 +91,24 @@ case $command in
   new-password)
     # Reason: saved before it's applied, so a retry after a crash applies the same one
     save_password "$passwords/$login.new"
-    jq -R '{ new_password: ., logout_devices: true }' "$passwords/$login.new" \
+    jq -R '{ new_password: ., logout_devices: false }' "$passwords/$login.new" \
       | call POST "/_synapse/admin/v1/reset_password/$user" > /dev/null
+    # Reason: logout_devices would take the home's own device too, and with it the keys that only wait there. By its id, as
+    # whoever has the lost phone can give it any name
+    own=$(cat "$devices/$login/device-id" 2> /dev/null) || own=
+    echo | call GET "/_synapse/admin/v2/users/$user/devices" | jq --arg own "$own" '{ devices: [.devices[].device_id | select(. != $own)] }' \
+      | call POST "/_synapse/admin/v2/users/$user/delete_devices" > /dev/null
     # Reason: it still locks the keys, until `keys` has moved them to the new one and removes it
     [[ -e $passwords/$login.old ]] || ln "$passwords/$login" "$passwords/$login.old"
     mv "$passwords/$login.new" "$passwords/$login"
     ;;
   keys)
     result=0
-    { [[ ! -e $passwords/$login.old ]] || chat new-phrase "$login"; } && chat identity "$login" || result=$?
+    { [[ ! -e $passwords/$login.old ]] || chat new-phrase "$login" --keys "$devices/$login"; } &&
+      chat identity "$login" --keys "$devices/$login" || result=$?
     [[ $result == 4 ]] || exit $result
+    # Reason: their own identity can't sign it, and an app sends nothing while they have a device that isn't signed
+    chat forget "$login" --keys "$devices/$login"
     "$0" notice "$login" "keys-$(stat -c %Y "$passwords/$login")" \
       "You've locked your chats with a recovery key of your own, so your home's password doesn't open them. A new phone will ask you for that key. Keep it somewhere safe: nobody else has it, not even your home." \
       "Has protegido tus chats con una clave de recuperación propia, así que la contraseña de tu casa no los abre. Un teléfono nuevo te pedirá esa clave. Guárdala en un lugar seguro: nadie más la tiene, ni siquiera tu casa."
