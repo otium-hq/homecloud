@@ -1,6 +1,6 @@
 //! `missed`: once the gateway with the new device is up, the agent asks once per chat of two for what came between
-//! the cut and `--ready`, unless it answered that before the gateway's start or its read receipt shows OpenClaw took
-//! exactly that message.
+//! the cut and `--ready`, unless it answered that before the gateway's start or OpenClaw's plugin notes in `--taken`
+//! that it took it, which can be seconds after `--ready`.
 mod common;
 
 use common::chat::{group, now_ms, phone, say, unreadable};
@@ -47,6 +47,7 @@ async fn what_came_while_the_agent_was_off_is_asked_for_once_per_chat() {
     let (mercury, owner) = (home.puppet("mercury").await, home.puppet("owner").await);
     let since = format!("{}\n", now_ms());
     std::fs::write(keys.join("off-since"), &since).unwrap();
+    let taken = keys.join("taken");
     say(&home, "owner", "phone", &three, "To both of you").await;
     say(&home, "venus", "venus", &three, "From another agent").await;
     say(&home, "owner", "phone", &room, "Answered").await;
@@ -61,12 +62,13 @@ async fn what_came_while_the_agent_was_off_is_asked_for_once_per_chat() {
     say(&home, "owner", "phone", &room, "Live").await;
     say(&home, "mercury", "mercury", &room, "Live answer").await;
     let in_the_gap = send(&home, &owner, gap, "In the gap").await;
-    receipt(&home, &mercury, gap, &send(&home, &owner, gap, "Taken").await).await;
+    take(&taken, &send(&home, &owner, gap, "Taken").await);
     say(&home, "mercury", "mercury", gap, "Answer").await;
-    receipt(&home, &mercury, took, &send(&home, &owner, took, "Taken live").await).await;
+    take(&taken, &send(&home, &owner, took, "Taken live").await);
     let ready = now_ms().to_string();
     say(&home, "owner", "phone", one, "After ready").await;
-    let missed = ["missed", "mercury", "--keys", keys.to_str().unwrap(), "--started", &started, "--ready", &ready];
+    let (k, t) = (keys.to_str().unwrap(), taken.to_str().unwrap());
+    let missed = ["missed", "mercury", "--keys", k, "--started", &started, "--ready", &ready, "--taken", t];
 
     // Act: a second run, as after a cut before off-since went, must not ask twice
     let out = home.run(&missed, "").await;
@@ -80,9 +82,78 @@ async fn what_came_while_the_agent_was_off_is_asked_for_once_per_chat() {
     let (one_ask, more) = (|id: &str| vec![(ENGLISH.to_owned(), id.to_owned())], |id: &str| vec![(ENGLISH_MORE.to_owned(), id.to_owned())]);
     assert_eq!(asks(&home, &room).await, more(&missed_one), "two missed, one answered live");
     assert_eq!(asks(&home, one).await, one_ask(&broken), "one it can't read, and one after ready");
-    assert_eq!(asks(&home, gap).await, more(&in_the_gap), "a receipt on a later one");
-    assert_eq!(asks(&home, read_before).await, one_ask(&never_answered), "a receipt from before the start");
+    assert_eq!(asks(&home, gap).await, one_ask(&in_the_gap), "OpenClaw took the one after it");
+    assert_eq!(asks(&home, read_before).await, one_ask(&never_answered), "a receipt, but nothing in --taken");
     assert_eq!(asks(&home, took).await, vec![], "OpenClaw took it");
     assert_eq!(asks(&home, &three).await, vec![], "a chat of three");
     assert_eq!(std::fs::read_to_string(keys.join("unread-since")).unwrap(), ready, "unread goes on from ready");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_openclaw_takes_seconds_after_ready_isnt_asked_for() {
+    // Arrange: OpenClaw started between these messages' sending and --ready, so it takes them, but only seconds after
+    // missed has begun: the first, then the second. In the other chat it took nothing
+    let home = Home::start("missed-watch").await;
+    history(&home, "Hello").await;
+    let keys = home.keys("mercury");
+    let (late, dropped) = (home.room("mercury", "owner", true).await, home.room("mercury", "owner", true).await);
+    let owner = home.puppet("owner").await;
+    std::fs::write(keys.join("off-since"), format!("{}\n", now_ms())).unwrap();
+    let started = now_ms().to_string();
+    let (first, second) = (send(&home, &owner, &late, "First").await, send(&home, &owner, &late, "Second").await);
+    let gone = send(&home, &owner, &dropped, "Dropped").await;
+    let ready = now_ms().to_string();
+    let taken = keys.join("taken");
+    let (k, t) = (keys.to_str().unwrap(), taken.to_str().unwrap());
+    let missed = ["missed", "mercury", "--keys", k, "--started", &started, "--ready", &ready, "--taken", t];
+    let openclaw = async {
+        tokio::time::sleep(std::time::Duration::from_secs(8)).await;
+        take(&taken, &first);
+        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        take(&taken, &second);
+    };
+
+    // Act
+    let (out, ()) = tokio::join!(home.run(&missed, ""), openclaw);
+
+    // Assert
+    assert_eq!(out.status.code(), Some(0), "{}", show(&out));
+    assert_eq!(asks(&home, &late).await, vec![], "OpenClaw took both, just late");
+    assert_eq!(asks(&home, &dropped).await, vec![(ENGLISH.to_owned(), gone)], "nothing took it");
+}
+
+/// OpenClaw's plugin noting that it takes this message
+fn take(taken: &std::path::Path, event: &str) {
+    use std::io::Write;
+    let mut file = std::fs::OpenOptions::new().create(true).append(true).open(taken).unwrap();
+    writeln!(file, "mercury {event}").unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_openclaw_takes_up_again_after_a_cut_isnt_asked_for_though_its_receipt_is_from_before() {
+    // Arrange: cut 3 of the ten. OpenClaw had marked "On disk" read two seconds before the cut and takes it up again after
+    // its start. Synapse drops its second receipt on the same message, so only the plugin's file says so. What came
+    // behind it while the home was off, OpenClaw never saw
+    let home = Home::start("missed-cut").await;
+    history(&home, "Hello").await;
+    let keys = home.keys("mercury");
+    let room = home.room("mercury", "owner", true).await;
+    let (mercury, owner) = (home.puppet("mercury").await, home.puppet("owner").await);
+    std::fs::write(keys.join("off-since"), format!("{}\n", now_ms())).unwrap();
+    let on_disk = send(&home, &owner, &room, "On disk").await;
+    receipt(&home, &mercury, &room, &on_disk).await;
+    let behind_it = send(&home, &owner, &room, "Behind it").await;
+    let started = now_ms().to_string();
+    receipt(&home, &mercury, &room, &on_disk).await;
+    let taken = keys.join("taken");
+    take(&taken, &on_disk);
+    let ready = now_ms().to_string();
+    let (keys, taken) = (keys.to_str().unwrap(), taken.to_str().unwrap());
+
+    // Act
+    let out = home.run(&["missed", "mercury", "--keys", keys, "--started", &started, "--ready", &ready, "--taken", taken], "").await;
+
+    // Assert
+    assert_eq!(out.status.code(), Some(0), "{}", show(&out));
+    assert_eq!(asks(&home, &room).await, vec![(ENGLISH.to_owned(), behind_it)], "it took up only the first");
 }
