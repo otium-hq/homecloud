@@ -5,9 +5,8 @@ agents:
 { pkgs, lib, ... }:
 let
   shared = import ./agents-home.nix { inherit pkgs lib agents; };
-  # It writes all through the agents' start: to Mercury the whole time, and to Minerva twice before. Atlas and Vulcan get theirs
-  # right when their chat starts, which is the moment between what OpenClaw calls history and what it answers. Atlas gets a
-  # second one soon after
+  # It writes all through the agents' start: to Mercury the whole time, to Minerva twice before. Atlas (who gets a second one soon
+  # after) and Vulcan get theirs right when their chat starts, between what OpenClaw calls history and what it answers
   phone = pkgs.writeShellApplication {
     name = "phone";
     runtimeInputs = [ pkgs.coreutils pkgs.curl pkgs.gnugrep pkgs.jq pkgs.systemd ];
@@ -32,8 +31,6 @@ in
   nodes.home = shared.home;
 
   testScript = shared.script + ''
-    sent = 0
-
     def devices() -> dict[str, str]:
         """Each agent's device, once it's signed with that agent's own keys and is the only one beside the home's."""
         found = {}
@@ -47,9 +44,7 @@ in
         return found
 
     def write(agent: str, words: str) -> str:
-        global sent
-        sent += 1
-        return call("PUT", f"rooms/{room(agent)}/send/m.room.message/{sent}", {"msgtype": "m.text", "body": words}, owner)["event_id"]
+        return call("PUT", f"rooms/{room(agent)}/send/m.room.message/{time.monotonic_ns()}", {"msgtype": "m.text", "body": words}, owner)["event_id"]
 
     def said(login: str) -> list[dict]:
         """What this account wrote in its chat with the owner, newest first."""
@@ -96,6 +91,11 @@ in
         assert not any("I was off" in body or "gateway restart" in body for body in chat), chat
         return any(words in body for body in chat)
 
+    def power_cut() -> None:
+        home.crash()
+        home.start()
+        home.wait_for_unit("agent-accounts.service", timeout=900)
+
     home.wait_for_unit("agent-accounts.service", timeout=900)
     owner = sign_in()
     up("first start")
@@ -133,9 +133,7 @@ in
             if name == "the second cut":  # the task comes back with its result
                 at_model(f"<prompt-data>\\ntake 40 seconds for {name}", "assistant")
             time.sleep(10)
-            home.crash()
-            home.start()
-            home.wait_for_unit("agent-accounts.service", timeout=900)
+            power_cut()
             up(name)
             first, kept = kept, devices()  # the first cut comes after a clean stop and a start
             assert not set(kept.values()) & set(first.values()), (first, kept)
@@ -143,10 +141,29 @@ in
         home.wait_until_succeeds("systemctl show -P SubState agents-back.service | grep -x dead", timeout=120)
         assert came("mercury", "for the stop") and came("atlas", "heard: take 60 seconds over that.")
 
+    with subtest("what an agent has just done when the power fails, it doesn't do again, and it still knows of it"):
+        busy = "take 30 seconds before it."
+        _, ahead = write("minerva", busy), write("atlas", busy)
+        # Atlas makes a file, and then the model takes a minute for the answer, since the tool names the file
+        tool = 'call write {"path": "take \\u0036\\u0030 seconds over it.txt", "content": "once"}'
+        answer, begun = write("minerva", "only once."), write("atlas", tool)
+        retry(lambda _last_try: answer in taken("minerva") and begun in taken("atlas"), timeout_seconds=20)
+        # Reason: both wait on disk now. From here on only what somebody flushes gets there
+        home.succeed("sysctl -w vm.dirty_writeback_centisecs=0 vm.dirty_expire_centisecs=360000", "sync")
+        retry(lambda _last_try: came("minerva", "heard: only once."), timeout_seconds=120)
+        at_model("take 60 seconds over it.txt", "body")
+        power_cut()
+        up("right after it")
+        kept = devices()
+        assert settled("atlas", {ahead: busy, begun: tool}) == []  # it asks for both
+        home.succeed(": > /var/log/provider")
+        ask("atlas", "after it")
+        ask("minerva", "after it")
+        assert came("minerva", "heard: only once.")
+        assert home.succeed("grep -a agent=body /var/log/provider | head -n 1").count('"tool_calls":') == 1  # it knows of the first one
+
     with subtest("after a power cut each gets a new one, asks once for what it missed, and answers"):
-        home.crash()
-        home.start()
-        home.wait_for_unit("agent-accounts.service", timeout=900)
+        power_cut()
         home.succeed(f"systemd-run --unit=phone -E TOKEN={owner} -E MATRIX={MATRIX} ${lib.getExe phone}")
         up("power cut")
         home.succeed("sleep 20", "systemctl stop phone.service")
@@ -163,15 +180,13 @@ in
     with subtest("one that can't get a device stays out, the others chat, and the owner hears about it"):
         password, state = "/var/lib/otium/matrix/vulcan", "/var/lib/openclaw/state/matrix/accounts/vulcan"
         # Minerva is cut off in the middle of an answer, with two more messages behind it
-        busy = {write("minerva", words): words for words in ["take 60 seconds over this.", "behind-one.", "behind-two."]}
-        start = time.monotonic()
-        retry(lambda _last_try: set(busy) <= set(taken("minerva")), timeout_seconds=30)
-        print(f"MEASURED behind a long answer: OpenClaw had taken all three after {time.monotonic() - start:.0f}s")
+        waiting = {write("minerva", words): words for words in ["take 60 seconds over this.", "behind-one.", "behind-two."]}
+        retry(lambda _last_try: set(waiting) <= set(taken("minerva")), timeout_seconds=30)
         home.succeed("systemctl kill -s KILL docker-openclaw.service; docker kill openclaw || true", f"mv {password} {password}.away && mkdir {password}",
                      f"rm -r {state}")  # so what's there afterwards OpenClaw has made itself
         home.succeed(": > /var/log/provider")
         up("without Vulcan")
-        settled("minerva", busy)
+        settled("minerva", waiting)
         home.succeed("test -e /var/lib/otium-chat/begun")  # Vulcan asks for its own once it's back
         ask("minerva", "who is there")
         retry(lambda _last_try: any("Vulcan can't chat right now" in content["body"] for content in said("otium")), timeout_seconds=120)
