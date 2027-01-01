@@ -63,6 +63,20 @@ signup() {
   if [[ $(cat /var/lib/signup/language 2> /dev/null) == es ]]; then echo es > $copy/signup/language; fi
 }
 
+# Reason: an undone update or a restore throws the home's own devices away (put-back.sh), and with the owner's the keys still
+# waiting for it, which nobody else has while no phone is signed in. So they go into the backup, and into this copy. Only with
+# a device that's there already: a new one would be unsigned for a moment, and the owner's phone would hold back its messages
+owner_keys() {
+  local login domain keys out result=0
+  # Reason: from home.json, not home.env: the hourly backup runs with only its recovery sheet for an environment
+  login=$(jq -r .owner_login /var/lib/otium/home.json) && domain=$(jq -r .domain /var/lib/otium/home.json) &&
+    keys=/var/lib/otium-chat/$login && [[ -e $keys/session.json ]] || return 0
+  # Reason: it gives up by itself after 50 seconds, and the next copy goes on from where this one stopped
+  out=$(DOMAIN=$domain otium-chat identity "$login" --keys "$keys" 2>&1) || result=$?
+  # Exit 4: the owner locked their chats with a key of their own. Nothing to say about that every hour
+  [[ $result == 0 || $result == 4 ]] || echo "the owner's waiting chat keys aren't in this copy: ${out//$'\n'/ }" >&2
+}
+
 passwords() { rsync -a --delete /var/lib/otium/ $copy/otium/; }
 passwords_changed() { [[ -n $(rsync -ain --delete /var/lib/otium/ $copy/otium/) ]]; }
 
@@ -73,6 +87,7 @@ for _ in 1 2 3; do
   failed=
   part() { "${@:2}" || failed+="${failed:+, }$1"; }
   part passwords passwords
+  owner_keys # not a part: without it the copy is still good
   part chat database synapse --exclude-table-data=e2e_one_time_keys_json # Synapse's docs: never restore this one
   part documents database paperless
   part health database wger
