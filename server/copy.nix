@@ -1,5 +1,5 @@
 # `otium-copy`, and the paths that together are a whole home: what the backup saves and the updater puts back.
-{ lib, writeText, writeShellApplication, coreutils, curl, docker, gnutar, gzip, postgresql, rsync, sqlite, systemd, util-linux }:
+{ lib, callPackage, writeText, writeShellApplication, coreutils, curl, docker, gnutar, gzip, jq, postgresql, rsync, sqlite, systemd, util-linux }:
 let
   cfg = import ../cfg.nix;
   # Which release each app's data is from: a restore refuses data newer than itself. model-router and the agents' connectors keep none
@@ -8,7 +8,7 @@ let
 in
 writeShellApplication {
   name = "otium-copy";
-  runtimeInputs = [ coreutils curl docker gnutar gzip postgresql rsync sqlite systemd util-linux ];
+  runtimeInputs = [ coreutils curl docker gnutar gzip jq postgresql rsync sqlite systemd util-linux (callPackage ../chat/package.nix { }) ];
   runtimeEnv = { inherit VERSIONS; AGENTS = "http://127.0.0.1:${toString cfg.openclaw.port}"; };
   text = builtins.readFile ./copy.sh;
   passthru = {
