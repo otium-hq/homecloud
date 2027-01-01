@@ -62,6 +62,11 @@ def sign_out_file(db_path: Path) -> Path:
     return db_path.with_name("sign-out")
 
 
+def new_phone_file(db_path: Path) -> Path:
+    """Here when a phone has signed up, and again when it's done, until the home has seen it (server/owner-keys.nix)."""
+    return db_path.with_name("new-phone")
+
+
 def sign_out_phones(db: sqlite3.Connection, db_path: Path) -> None:
     """Refuse every phone from now on, and ask the server to change every password; systemd watches for the file."""
     db.execute("UPDATE phones SET signed_out = 1")

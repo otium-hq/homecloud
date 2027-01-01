@@ -38,9 +38,9 @@ in
         return json.loads(home.succeed(f"curl -sS --fail --json '{body}' {MATRIX}/login"))["access_token"]
 
     with subtest("what the home wrote while no phone had keys is read on the next one, after an undone update"):
-        # The owner's device at the home, as their start makes it. The phone that signed up has no keys of its own, so
-        # that device is the only one that gets the message's key: as after a lost phone
-        chat("identity ada --keys /var/lib/otium-chat/ada")
+        # The phone that signed up has no keys of its own, so the home's device for the owner is the only one that gets the
+        # message's key: as after a lost phone
+        device = home.succeed("cat /var/lib/otium-chat/ada/device-id")
         # The hourly backup's copy, which has only its recovery sheet for an environment
         complaints = home.succeed("env -u DOMAIN otium-copy 2>&1 > /dev/null")
         assert "chat keys" not in complaints, complaints
@@ -53,6 +53,11 @@ in
         update(2, "${nodes.closed.system.build.toplevel}")
         goes_back(2, to=1, seconds=0)
 
+        # The new one was there, and signed, before anything the owner wrote could reach the home
+        ready, opened = [int(home.succeed(f"systemctl show -P {what}TimestampMonotonic {unit}"))
+                         for what, unit in [("ExecMainExit", "owner-keys-first"), ("ExecMainStart", "caddy")]]
+        assert 0 < ready <= opened, (ready, opened)
+        assert home.succeed("cat /var/lib/otium-chat/ada/device-id") != device
         said = [json.loads(line) for line in chat(f"read ada {room} --keys /tmp/new-phone").splitlines()]
 
         assert "While you had no phone" in [line.get("body") for line in said], said

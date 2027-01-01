@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from signup import create_app
-from store import CODE_SECONDS, all_signed_out, connect, new_code, sign_out_file, sign_out_now
+from store import CODE_SECONDS, all_signed_out, connect, new_code, new_phone_file, sign_out_file, sign_out_now
 
 TOKEN = "t" * 32
 PHONE = "p" * 32
@@ -254,6 +254,27 @@ def test_an_emptied_database_does_not_look_like_a_signed_out_phone(tmp_path: Pat
 
         db.execute("INSERT INTO phones VALUES ('new phone', 'its code', 0)")
         assert not all_signed_out(db)
+
+
+def test_the_home_hears_of_a_new_phone_when_it_signs_up_and_when_its_done(tmp_path: Path) -> None:
+    """So it can hand over the owner's waiting chat keys (server/owner-keys.nix). A stranger can't make it."""
+    # Arrange
+    client, new_phone = home(tmp_path, {"ntfy": NTFY}), new_phone_file(tmp_path / "signup.db")
+    heard = []
+
+    # Act
+    for path, body in [
+        ("/enrol", {"token": "wrong" * 8, "phone_key": OTHER_PHONE}),
+        ("/enrol", {"token": TOKEN, "phone_key": PHONE}),
+        ("/done", {"phone_key": OTHER_PHONE}),
+        ("/done", {"phone_key": PHONE}),
+    ]:
+        client.post(path, json=body)
+        heard.append(new_phone.exists())
+        new_phone.unlink(missing_ok=True)  # server/owner-keys.nix has it
+
+    # Assert
+    assert heard == [False, True, False, True]
 
 
 def test_the_home_speaks_the_newest_phones_language(tmp_path: Path) -> None:

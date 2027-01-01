@@ -28,6 +28,7 @@ from store import (
     connect,
     hash_secret,
     language_file,
+    new_phone_file,
     phone_signed_in,
     sign_out_phones,
     sign_out_status,
@@ -109,6 +110,7 @@ def create_app(settings_path: Path, db_path: Path) -> FastAPI:
                 raise HTTPException(409, say("This phone was signed out. Get a new code to set it up again."))
             # Reason: only now, so nobody who's refused changes how the home speaks
             language_file(db_path).write_text("es" if spanish else "en")
+            new_phone_file(db_path).touch()
             working = say("Getting your sign-ins ready. This can take a minute.")
             not_yet = sign_out_status(db_path, working, spanish) or (None if settings.chat_ready else working)
             closed = {
@@ -129,7 +131,9 @@ def create_app(settings_path: Path, db_path: Path) -> FastAPI:
     @app.post("/done", status_code=204)
     def done(request: DoneRequest) -> None:
         with closing(connect(db_path)) as db, db:
-            db.execute("UPDATE deliveries SET closed = 1 WHERE phone = ?", (hash_secret(request.phone_key),))
+            closed = db.execute("UPDATE deliveries SET closed = 1 WHERE phone = ?", (hash_secret(request.phone_key),))
+            if closed.rowcount:
+                new_phone_file(db_path).touch()
 
     return app
 
