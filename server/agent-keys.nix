@@ -70,7 +70,11 @@ in
       # Only after OpenClaw has ended by itself, with everything saved. A command cut off halfway leaves its container
       postStop = lib.mkAfter ''
         docker rm -f openclaw-setup > /dev/null 2>&1 || true
-        if [[ -e $RUNTIME_DIRECTORY/agents-ready && ''${EXIT_CODE-} == exited && ''${EXIT_STATUS-} == 0 ]]; then
+        # Reason: it often ends with 143, whether everything was saved or not. So what it said last counts, newest first, and only
+        # in the run that has just ended: an older "completed cleanly" says nothing about this one
+        said=$(journalctl -q -o cat -n 2 -g 'received SIGTERM; shutting down|\[shutdown\] completed' "_SYSTEMD_INVOCATION_ID=$INVOCATION_ID" || true)
+        if [[ -e $RUNTIME_DIRECTORY/agents-ready && ''${EXIT_CODE-} == exited && ''${EXIT_STATUS-} =~ ^(0|143)$
+            && $said == *"completed cleanly"*"received SIGTERM"* ]]; then
           sync
           touch /var/lib/otium-chat/agents-stopped
           sync /var/lib/otium-chat
