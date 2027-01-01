@@ -5,8 +5,24 @@
 import fs from "node:fs";
 
 const TAKEN = "/home/node/.openclaw/otium-taken";
+// What OpenClaw itself notes: which messages it has begun, and what an agent has said and done
+const BEGUN = "/home/node/.openclaw/state/openclaw.sqlite-wal";
+const history = (agent) => `/home/node/.openclaw/agents/${agent}/agent/openclaw-agent.sqlite-wal`;
 // Reason: unflushed, the last seconds of notes are gone after a power cut
 const note = (...words) => fs.appendFileSync(TAKEN, `${words.join(" ")}\n`, { flush: true });
+const flush = (path) => {
+  let file;
+  try {
+    file = fs.openSync(path);
+  } catch (error) {
+    // Reason: OpenClaw closes an idle database and the file goes with it, so there's nothing unsaved. An error here would
+    // keep the agent from the tool
+    if (error.code === "ENOENT") return;
+    throw error;
+  }
+  fs.fsyncSync(file);
+  fs.closeSync(file);
+};
 
 export default {
   id: "otium-taken",
@@ -21,8 +37,15 @@ export default {
     api.on("subagent_progress", ({ phase, requester }) => {
       if (phase === "started" && requester?.channel === "matrix" && requester.messageId) note(requester.accountId, requester.messageId, "helper");
     });
+    // Reason: OpenClaw doesn't wait until its notes are on disk. Cut off before that, it takes the message for new and does
+    // everything again, such as a second order, and the agent doesn't know of the first
+    api.on("before_tool_call", (_event, { agentId }) => {
+      flush(BEGUN);
+      flush(history(agentId));
+    });
     // OpenClaw says this in the chat before it goes on. The answer is all the owner needs, and it has no setting for it
     api.on("message_sending", ({ content }, { channelId, accountId }) => {
+      flush(BEGUN);
       if (channelId !== "matrix" || content !== "Resumed after gateway restart.") return;
       note(accountId, "goes-on");
       return { cancel: true };
