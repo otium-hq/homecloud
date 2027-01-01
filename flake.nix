@@ -73,6 +73,7 @@
       } "cd ${./signup} && pytest -q -p no:cacheprovider && touch $out";
       checks.x86_64-linux.first-words = pkgs.runCommand "first-words" { nativeBuildInputs = [ pkgs.jq ]; } "cd ${self} && bash tests/first-words.sh ${agents} && touch $out";
       checks.x86_64-linux.home-time = pkgs.runCommand "home-time" { nativeBuildInputs = [ pkgs.nodejs ]; } "node --test ${./server/home-time-plugin}/*.test.js && touch $out";
+      checks.x86_64-linux.number-first = pkgs.runCommand "number-first" { nativeBuildInputs = [ pkgs.nodejs ]; } "node --test ${./server/number-first-plugin}/*.test.js && touch $out";
       checks.x86_64-linux.synapse = pkgs.testers.runNixOSTest ./tests/synapse.nix;
       checks.x86_64-linux.code-page = pkgs.testers.runNixOSTest ./tests/code-page.nix;
       checks.x86_64-linux.home = pkgs.testers.runNixOSTest (import ./tests/home-boot.nix self.nixosModules.home);

@@ -1,0 +1,8 @@
+{
+  "id": "otium-number-first",
+  "name": "Number first",
+  "description": "An emergency number reaches the owner before an agent does anything else",
+  "categories": ["other"],
+  "activation": { "onStartup": true },
+  "configSchema": { "type": "object", "additionalProperties": false }
+}

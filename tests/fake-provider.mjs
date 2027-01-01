@@ -31,10 +31,12 @@ http.createServer((req, res) => {
     const said = messages.filter((message) => ["user", "tool"].includes(message.role) && !note(message));
     const last = said.at(-1);
     const start = said.findLastIndex((message) => message.role === "user");
-    const call = asked(text(said[start]?.content), tools.map((tool) => tool.function.name))[said.length - 1 - start];
+    const first = text(said[start]?.content).match(/but first say (.*)/)?.[1] ?? null;
+    const waits = text(last?.content).startsWith("Not done yet: "); // number-first-plugin stopped the tool, so the words go out alone
+    const call = !waits && asked(text(said[start]?.content), tools.map((tool) => tool.function.name))[said.length - 1 - start];
     const says = call
-      ? { role: "assistant", content: text(said[start].content).match(/but first say (.*)/)?.[1] ?? null, tool_calls: [{ index: 0, id: `call_${messages.length}`, type: "function", function: call }] }
-      : { role: "assistant", content: `heard: ${text(last?.content).match(/^(?:\[[^\]]*\] )?\[cron:[^]*?(.*)\nCurrent time: /)?.[1] ?? text(last?.content).replace(/^\[[^\]]*\] (Conversation info:[^]*?\n```\n\n)?/, "").slice(-1500)}` };
+      ? { role: "assistant", content: first, tool_calls: [{ index: 0, id: `call_${messages.length}`, type: "function", function: call }] }
+      : { role: "assistant", content: waits ? first : `heard: ${text(last?.content).match(/^(?:\[[^\]]*\] )?\[cron:[^]*?(.*)\nCurrent time: /)?.[1] ?? text(last?.content).replace(/^\[[^\]]*\] (Conversation info:[^]*?\n```\n\n)?/, "").slice(-1500)}` };
     const finish_reason = says.tool_calls ? "tool_calls" : "stop";
     const chunk = (choice, object) => ({ id: "1", created: 1, model, object, choices: [{ index: 0, ...choice }] });
     if (!stream) {

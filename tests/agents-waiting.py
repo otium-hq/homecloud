@@ -15,3 +15,18 @@ with part("the owner sees that Mercury is typing, then the answer, and nothing i
     assert any(m.get("tool_calls") and "One moment." in str(m["content"]) for m in requests()[-1]["request"]["messages"])  # Mercury did say it
     assert len(since(chats["mercury"], event)) == 1, since(chats["mercury"], event)
 
+with part("an emergency number reaches the owner before the reminder they asked for is set"):
+    # Reason: number-first-plugin needs OpenClaw to keep a message before it starts the message's tools. Its docs don't promise
+    # that order, so after an update that changes it this fails
+    plan = {"action": "plan", "names": ["doctor"]}
+    tomorrow = home.succeed("TZ=America/Chicago date -d 'tomorrow 8:00' +%Y-%m-%dT%H:%M").strip()
+    job = {"name": "doctor", "schedule": {"kind": "at", "at": tomorrow}, "payload": {"kind": "agentTurn", "message": "call her doctor"}}
+    remind = f"call automations {json.dumps(plan)} call automations {json.dumps({'action': 'add', 'job': job})}"
+    listed = "docker exec openclaw node dist/index.js cron list --all --json"
+    event = say(owner, chats["mercury"], f"{remind} but first say Call 911 now.")
+    hears(chats["mercury"], event, "Call 911 now.")
+    assert since(chats["mercury"], event) == ["Call 911 now."], since(chats["mercury"], event)
+    assert "doctor" not in home.succeed(listed)
+    event = say(owner, chats["mercury"], remind)  # they wrote back
+    hears(chats["mercury"], event, "doctor")
+    assert "doctor" in home.succeed(listed)
