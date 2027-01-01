@@ -40,9 +40,12 @@ let
     rsvg-convert --width 512 --height 512 --output $out tile.svg
   '';
   plugin = name: hash: pkgs.callPackage ./openclaw-plugin.nix { inherit name hash; };
+  # By where they are in the container. Reason: after a restart OpenClaw goes on with the owner's work only if it trusts the chat
+  # plugin, and it trusts those in its own folder, where its image build puts extra ones too (OPENCLAW_EXTENSIONS)
+  matrix = "/app/dist/extensions/matrix";
   plugins = {
-    matrix = plugin "matrix" "sha512-HrJZNLepXhBpBKDawc0J8e/wLBN+7NOXfQ99tNYQ8E17InLjkMU27SxJpUx8jql+/t5hX5st70n1Jwx3frlhXQ==";
-    duckduckgo = plugin "duckduckgo-plugin" "sha512-ibTVP/8LGrqDANrG2pChe+NiWFITfyl+W6FoVxFAOj5vmq3YKuH9a8p106HplMjsRQegX86l8ystaA7KmUAK2Q==";
+    ${matrix} = plugin "matrix" "sha512-HrJZNLepXhBpBKDawc0J8e/wLBN+7NOXfQ99tNYQ8E17InLjkMU27SxJpUx8jql+/t5hX5st70n1Jwx3frlhXQ==";
+    "/plugins/duckduckgo" = plugin "duckduckgo-plugin" "sha512-ibTVP/8LGrqDANrG2pChe+NiWFITfyl+W6FoVxFAOj5vmq3YKuH9a8p106HplMjsRQegX86l8ystaA7KmUAK2Q==";
   };
   own = [ "home-time" "login-card" "number-first" "taken" ]; # our own plugins, each in NAME-plugin/
   # The skills that work in a home. A new one stays out until its name is here
@@ -65,7 +68,7 @@ in
   };
 
   config = lib.mkIf (config.otium.model != null) {
-    otium.openclaw.plugins = map (name: "/plugins/${name}") (lib.attrNames plugins) ++ map (name: "/plugins/otium-${name}") own;
+    otium.openclaw.plugins = lib.attrNames (removeAttrs plugins [ matrix ]) ++ map (name: "/plugins/otium-${name}") own;
     otium.openclaw.secrets = lib.mapAttrs' (_: agent: lib.nameValuePair (login agent) "/var/lib/otium/matrix/${login agent}") chatting;
     otium.openclaw.settings = {
       agents = {
@@ -101,7 +104,7 @@ in
       };
       skills.allowBundled = [ ];
       # Reason: ours have no tool that would start them, only hooks, so OpenClaw starts them only when told to
-      plugins.entries = lib.genAttrs (lib.attrNames plugins ++ map (name: "otium-${name}") own) (_: { enabled = true; });
+      plugins.entries = lib.genAttrs (map baseNameOf (lib.attrNames plugins) ++ map (name: "otium-${name}") own) (_: { enabled = true; });
       commands = { ownerAllowFrom = [ "matrix:@{OWNER}:{DOMAIN}" ]; restart = false; };
       bindings = lib.mapAttrsToList (id: agent: { agentId = id; match = { channel = "matrix"; accountId = login agent; }; }) chatting;
       # Reason: OpenClaw sends a reminder where the owner last wrote. Before their first words that's nowhere, and it's lost
@@ -133,7 +136,7 @@ in
     '';
 
     virtualisation.oci-containers.containers.openclaw.volumes =
-      lib.mapAttrsToList (name: files: "${files}:/plugins/${name}:ro") plugins
+      lib.mapAttrsToList (folder: files: "${files}:${folder}:ro") plugins
       ++ map (name: "${./. + "/${name}-plugin"}:/plugins/otium-${name}:ro") own
       ++ lib.concatMap (id: map (file: "${words}/workspaces/${id}/${file}:${home}/workspace-${id}/${file}:ro") (ours id)) (lib.attrNames agents);
 

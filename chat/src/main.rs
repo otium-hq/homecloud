@@ -8,7 +8,8 @@
 //!   notice LOGIN ROOM ID ENGLISH SPANISH once per ID, in the owner's language (--language-file F)
 //!   read LOGIN ROOM [--limit N]          the room's last messages, one JSON line each
 //!   new-device LOGIN --keys K --state S  after an unclean stop: a new device for OpenClaw, in K/openclaw-device.json
-//!   missed LOGIN --keys K --started MS --ready MS --taken F   once the gateway is up: asks again for what it didn't take
+//!   missed LOGIN --keys K --started MS --ready MS --taken F --begun F   once the gateway is up after an unclean stop:
+//!                                        asks again for what it didn't take or was answering, and doesn't go on with
 //!   unread LOGIN --keys K   on a timer, for a week after: K's keys into the backup, and asks for what nobody can read
 //! --keys K keeps this device's keys in K; without it, the device lasts for this run only.
 //! Exit: 0 done, 1 failed (try again), 2 wrong use, 4 the keys are locked with something the home doesn't have.
@@ -64,15 +65,18 @@ pub struct Args {
     pub started: Option<u64>,
     /// When the gateway first answered, in ms
     pub ready: Option<u64>,
-    /// Where OpenClaw notes each message it takes since its start
+    /// Where OpenClaw notes each message it takes since its start, and whether it goes on with earlier ones
     pub taken: Option<PathBuf>,
+    /// Those notes from before its start
+    pub begun: Option<PathBuf>,
     pub language: PathBuf,
 }
 
 fn parse(mut args: impl Iterator<Item = String>) -> std::result::Result<Args, String> {
     let mut words = Vec::new();
     let (mut keys, mut dir, mut homeserver, mut start_over, mut limit) = (None, DIR.into(), HOMESERVER.into(), false, 20);
-    let (mut language, mut state, mut started, mut ready, mut taken) = (PathBuf::from(LANGUAGE), None, None, None, None);
+    let (mut language, mut state) = (PathBuf::from(LANGUAGE), None);
+    let (mut started, mut ready, mut taken, mut begun) = (None, None, None, None);
     while let Some(arg) = args.next() {
         let mut value = || args.next().ok_or(format!("{arg} needs a value"));
         match arg.as_str() {
@@ -85,6 +89,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> std::result::Result<Args, St
             "--started" => started = Some(value()?.parse().map_err(|_| "--started needs ms")?),
             "--ready" => ready = Some(value()?.parse().map_err(|_| "--ready needs ms")?),
             "--taken" => taken = Some(PathBuf::from(value()?)),
+            "--begun" => begun = Some(PathBuf::from(value()?)),
             "--start-over" => start_over = true,
             _ if arg.starts_with("--") => return Err(format!("unknown option {arg}")),
             _ => words.push(arg),
@@ -107,13 +112,13 @@ fn parse(mut args: impl Iterator<Item = String>) -> std::result::Result<Args, St
     if command == "new-device" && (keys.is_none() || state.is_none()) {
         return Err("new-device needs --keys and --state".into());
     }
-    if command == "missed" && (keys.is_none() || started.is_none() || ready.is_none() || taken.is_none()) {
-        return Err("missed needs --keys, --started, --ready and --taken".into());
+    if command == "missed" && (keys.is_none() || started.is_none() || ready.is_none() || taken.is_none() || begun.is_none()) {
+        return Err("missed needs --keys, --started, --ready, --taken and --begun".into());
     }
     if command == "unread" && keys.is_none() {
         return Err("unread needs --keys".into());
     }
-    Ok(Args { command, login, words, keys, dir, state, homeserver, start_over, limit, started, ready, taken, language })
+    Ok(Args { command, login, words, keys, dir, state, homeserver, start_over, limit, started, ready, taken, begun, language })
 }
 
 async fn run(args: Args) -> Result<()> {

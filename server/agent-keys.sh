@@ -8,7 +8,12 @@ answer=$RUNTIME_DIRECTORY/setup.json
 umask 077
 
 mkdir -p $devices
-rm -f $state/otium-taken # only what OpenClaw takes from now on counts (taken-plugin)
+# What OpenClaw takes from now on goes into a new file (taken-plugin). agents-back.sh needs to know what it was answering before
+if [[ -e $state/otium-taken ]]; then
+  { cat $state/otium-taken; echo; } >> $devices/begun # a power cut can leave half a line at its end
+  sync $devices/begun
+  rm $state/otium-taken
+fi
 [[ -e $devices/agents-stopped ]] || rm -f $devices/*/openclaw-device.json
 # Reason: before OpenClaw writes anything, or the next power cut would pass for a clean stop
 rm -f $devices/agents-stopped

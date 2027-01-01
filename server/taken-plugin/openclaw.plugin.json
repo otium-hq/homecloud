@@ -1,7 +1,7 @@
 {
   "id": "otium-taken",
   "name": "Taken",
-  "description": "Writes down which chat messages OpenClaw has taken since it started",
+  "description": "Writes down which chat messages OpenClaw has taken since it started, and which it goes on with",
   "categories": ["other"],
   "activation": { "onStartup": true },
   "configSchema": { "type": "object", "additionalProperties": false }
