@@ -1,6 +1,7 @@
 //! After an unclean stop OpenClaw's crypto state can't be trusted, and upstream refuses it. Each agent gets a new
 //! device for OpenClaw instead, before the gateway starts.
 use std::collections::HashSet;
+use std::ops::Range;
 use std::path::Path;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -24,6 +25,8 @@ const SEEN_WITHIN_MS: u64 = 120_000;
 /// How long after --ready OpenClaw may still start on what it took: seen at 3 to 8 s on the tower. It counts from
 /// --ready, so a missed that starts later watches less, and never more than 30 s of main's DEADLINE
 const WATCH_MS: u64 = 30_000;
+/// Nobody waits any longer for an answer that was cut off
+const DAY_MS: u64 = 24 * 3600 * 1000;
 /// How often --taken is read again while missed watches
 const LOOK: Duration = Duration::from_millis(250);
 const ENGLISH: &str = "I was off and missed this. Please send it again.";
@@ -67,16 +70,19 @@ pub async fn new_device(args: &Args) -> Result<()> {
     Ok(())
 }
 
-/// Once the gateway is up: per chat of two, the messages from someone else since K/off-since (less Synapse's two
-/// minutes) and before --ready, with nothing from the agent after them, that OpenClaw hasn't taken by WATCH_MS after
-/// --ready (--taken). A reply to the first of them. Then off-since goes.
+/// Once the gateway is up after an unclean stop: per chat of two, the messages from someone else with nothing from the
+/// agent after them that OpenClaw was answering (--begun) or dropped, and doesn't go on with by WATCH_MS after --ready
+/// (--taken). A reply to the first of them. It drops what came since K/off-since (less Synapse's two minutes) and before
+/// --ready. Then off-since goes. After a clean stop there's none, and OpenClaw goes on with everything.
 pub async fn missed(args: &Args) -> Result<()> {
-    let (Some(keys), Some(started), Some(ready), Some(file)) = (&args.keys, args.started, args.ready, &args.taken) else {
-        return Err("needs --keys, --started, --ready and --taken".into());
+    let (Some(keys), Some(started), Some(ready)) = (&args.keys, args.started, args.ready) else {
+        return Err("needs --keys, --started and --ready".into());
     };
+    let (Some(file), Some(before)) = (&args.taken, &args.begun) else { return Err("needs --taken and --begun".into()) };
     let off = keys.join(OFF_SINCE);
     let Ok(since) = std::fs::read_to_string(&off) else { return Ok(()) };
-    let since: u64 = since.trim().parse()?;
+    let dropped = since.trim().parse::<u64>()?.saturating_sub(SEEN_WITHIN_MS)..ready;
+    let begun = notes(before, &args.login)?;
     let device = keys::ready(args).await?;
     let synced = talk::catch_up(&device).await?;
     let me = device.client.user_id().ok_or("not signed in")?.to_owned();
@@ -87,15 +93,15 @@ pub async fn missed(args: &Args) -> Result<()> {
         if room.members(RoomMemberships::JOIN).await?.len() != 2 {
             continue;
         }
-        let left = unanswered(&room, &synced, me.as_str(), since.saturating_sub(SEEN_WITHIN_MS), started, ready).await?;
+        let left = unanswered(&room, &synced, me.as_str(), started, &dropped, &begun).await?;
         open.push((room, left));
     }
     // Reason: OpenClaw takes what came after its own start, and takes up again what it kept from before the cut, both
     // up to seconds after --ready. Its read receipts can't say so: Synapse drops a second one on the same message
     loop {
-        let took = taken(file, &args.login)?;
+        let now = notes(file, &args.login)?;
         for (_, left) in &mut open {
-            left.retain(|event| !took.contains(event.as_str()));
+            left.retain(|event| !now.taken.contains(event.as_str()) && !(now.goes_on && begun.taken.contains(event.as_str())));
         }
         open.retain(|(_, left)| !left.is_empty());
         if open.is_empty() || now_ms()? >= ready + WATCH_MS {
@@ -111,7 +117,7 @@ pub async fn missed(args: &Args) -> Result<()> {
         ask.relates_to = Some(Relation::Reply(Reply::with_event_id(first.clone())));
         // Reason: a run cut off after Synapse took it sends the same transaction again, which Synapse drops
         let room_id: String = room.room_id().as_str().chars().filter(char::is_ascii_alphanumeric).collect();
-        room.send(ask).with_transaction_id(format!("missed-{since}-{room_id}").into()).await?;
+        room.send(ask).with_transaction_id(format!("missed-{started}-{room_id}").into()).await?;
     }
     // Reason: before off-since goes, so a run cut off in between writes it again
     account::write_safely(&keys.join(unread::UNREAD_SINCE), &ready.to_string())?;
@@ -119,15 +125,21 @@ pub async fn missed(args: &Args) -> Result<()> {
     talk::done(device).await
 }
 
-/// Messages from someone else in [from, until), oldest first, that the agent hadn't answered before the gateway started.
-/// What it says after that answers what OpenClaw took, never what it dropped, and that includes this program's own
-/// asks: a second run gets the same list, and only the transaction id keeps it from asking again.
-async fn unanswered(room: &Room, synced: &str, me: &str, from: u64, started: u64, until: u64) -> Result<Vec<OwnedEventId>> {
+/// Messages from someone else that OpenClaw had begun or dropped, oldest first, and that the agent hadn't answered before
+/// the gateway started. What it says after that answers what OpenClaw took, never these, and that includes this
+/// program's own asks: a second run gets the same list, and only the transaction id keeps it from asking again. Not
+/// those with a helper: OpenClaw goes on with its work after any stop, and the agent passes on what it found.
+async fn unanswered(room: &Room, synced: &str, me: &str, started: u64, dropped: &Range<u64>, begun: &Notes) -> Result<Vec<OwnedEventId>> {
+    let from = dropped.start.min(started.saturating_sub(DAY_MS));
     let ts = |e: &Value| e["origin_server_ts"].as_u64().unwrap_or(0);
+    let wanted = |e: &Value| {
+        let id = e["event_id"].as_str().unwrap_or("");
+        !begun.helped.contains(id) && (dropped.contains(&ts(e)) || ts(e) >= from && begun.taken.contains(id))
+    };
     let newest_first = talk::since(room, synced, from).await?.iter().map(|e| serde_json::from_str(e.raw().json().get()))
         .collect::<std::result::Result<Vec<Value>, _>>()?;
     let answer = newest_first.iter().position(|e| e["sender"] == me && ts(e) < started).unwrap_or(newest_first.len());
-    let left = newest_first[..answer].iter().rev().filter(|e| e["sender"] != me && (from..until).contains(&ts(e)));
+    let left = newest_first[..answer].iter().rev().filter(|e| e["sender"] != me && wanted(e));
     Ok(left.map(|e| OwnedEventId::try_from(e["event_id"].as_str().unwrap_or(""))).collect::<std::result::Result<_, _>>()?)
 }
 
@@ -135,15 +147,33 @@ fn now_ms() -> Result<u64> {
     Ok(SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis() as u64)
 }
 
-/// The messages OpenClaw took for LOGIN since its start, as its plugin notes them in FILE: a `LOGIN EVENT_ID` line as it
-/// starts on each. No file yet: none. Its last line may still be half written, so only whole lines count.
-fn taken(file: &Path, login: &str) -> Result<HashSet<String>> {
+/// What OpenClaw's plugin (taken-plugin) notes about one agent
+#[derive(Default)]
+struct Notes {
+    /// `LOGIN EVENT_ID`, as it starts on a message
+    taken: HashSet<String>,
+    /// `LOGIN EVENT_ID helper`, as it starts a helper for it
+    helped: HashSet<String>,
+    /// `LOGIN goes-on`, as it goes on with what it was answering when it stopped
+    goes_on: bool,
+}
+
+/// No file yet: nothing. Its last line may still be half written, so only whole lines count
+fn notes(file: &Path, login: &str) -> Result<Notes> {
     let text = match std::fs::read_to_string(file) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(HashSet::new()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Notes::default()),
         read => read?,
     };
-    let whole = &text[..text.rfind('\n').map_or(0, |end| end + 1)];
-    Ok(whole.lines().filter_map(|line| line.split_once(' ')).filter(|(who, _)| *who == login).map(|(_, id)| id.to_owned()).collect())
+    let mut notes = Notes::default();
+    for line in text[..text.rfind('\n').map_or(0, |end| end + 1)].lines() {
+        match line.split(' ').collect::<Vec<_>>()[..] {
+            [who, "goes-on"] if who == login => notes.goes_on = true,
+            [who, event] if who == login => _ = notes.taken.insert(event.to_owned()),
+            [who, event, "helper"] if who == login => _ = notes.helped.insert(event.to_owned()),
+            _ => {}
+        }
+    }
+    Ok(notes)
 }
 
 /// OpenClaw's folder for the account, S/matrix/accounts/LOGIN. Only a login OpenClaw keeps as it is, so the
