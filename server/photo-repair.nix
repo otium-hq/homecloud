@@ -11,7 +11,13 @@ in
   systemd.services.photo-repair = {
     description = "Give Immich again what its queue lost";
     after = [ "docker-immich.service" ];
-    serviceConfig = { Type = "oneshot"; ExecStart = "${repair}/bin/otium-photo-repair"; };
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = "${repair}/bin/otium-photo-repair";
+      # Reason: it waits through Immich's restarts, so a sign-in that stops working halfway would have it wait forever,
+      # and the timer never starts a service that's still starting. This way the next night begins anew
+      TimeoutStartSec = "20h";
+    };
     startAt = "*-*-* 01:30:00";
   };
 }
