@@ -2,7 +2,7 @@
 #![cfg(feature = "phone")]
 mod common;
 
-use common::chat::{opens, openclaw};
+use common::chat::{fresh, opens};
 use common::owner::{history, verified};
 use common::phone::Phone;
 use common::{Home, lines, show};
@@ -86,7 +86,7 @@ async fn back_from_offline_the_phone_writes_with_the_device_list_from_before() {
     phone.wait(30, |l| l["kind"] == "shut").await;
     phone.write(&format!("{room} From the plane")).await;
     phone.wait(30, |l| l["kind"] == "queued").await;
-    let device = openclaw(&home).await;
+    let device = fresh(&home, "mercury").await;
 
     // Act: back; however slow the send, the sync waits for it
     phone.write("!open 0").await;
