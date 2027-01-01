@@ -54,10 +54,10 @@ pub async fn open(args: &Args) -> Result<Device> {
     lasting(keys, client)
 }
 
-/// Removes K's lasting device, on the server and in K. Reason: a device the account's identity can't sign stays
-/// unsigned, and Element X holds back its owner's messages while they have one
+/// Removes K's lasting device, on the server and in K. Reason: a device the owner's identity can't sign stays
+/// unsigned, and Element X holds back their messages while they have one
 pub async fn forget(args: &Args) -> Result<()> {
-    let Some(keys) = &args.keys else { return Ok(()) };
+    let Some(keys) = &args.keys else { unreachable!("parse wants --keys") };
     let Ok(text) = std::fs::read_to_string(keys.join(SESSION)) else { return Ok(()) };
     let session: MatrixSession = serde_json::from_str(&text)?;
     Admin::new(args)?.remove_device(&account::user(args)?, session.meta.device_id.as_str()).await?;

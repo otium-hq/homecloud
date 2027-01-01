@@ -30,12 +30,7 @@ pub async fn identity(args: &Args) -> Result<()> {
             }
             Ok(())
         }
-        Some(Err(e)) if !e.is::<Locked>() || account::read(args, BEGUN)?.is_none() => {
-            if e.is::<Locked>() {
-                device::forget(args).await?;
-            }
-            Err(e)
-        }
+        Some(Err(e)) if !e.is::<Locked>() || account::read(args, BEGUN)?.is_none() => Err(e),
         _ => set_up(args).await,
     }
 }
