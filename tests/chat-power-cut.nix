@@ -100,6 +100,8 @@ in
             took = f"every agent has answered {time.monotonic() - back:.0f}s after it came back"
             print(f"MEASURED cut {cut}: the power was gone for {gone}s, {took}, {waited or 'no lock to wait for'}, '{words}' was {how(words)}")
             print(f"MEASURED cut {cut}: so far the agents also wrote {other_words()}")
+            # The end checks these, two hours later
+            print(f"MEASURED cut {cut}: so far not settled once {not_once()}, by itself {by_itself()}, unreadable {len(unreadable())}")
 
     with subtest("work that took longer than Synapse's two minutes is asked for after a power cut"):
         words = long_work("before the cut")
@@ -119,15 +121,9 @@ in
 
     with subtest("in the end each message was answered or asked for, once, and the phone can read everything an agent wrote"):
         time.sleep(180)  # OpenClaw tries what it couldn't read that often, so a late second answer would be here by now
-        wrong = {m["body"]: settled(m) for m in written() if settled(m) not in ["answered", "asked"]}
-        assert wrong == {}, wrong
-        # Nor did an agent say anything else about it, such as that it goes on
-        bodies = [answer_to(m["body"]) for m in written()]
-        by_itself = [m["body"] for m in heard("message") if "heard: " in m.get("body", "") and not any(body in m["body"] for body in [*bodies, "pelican"])]
-        by_itself += [words for words in other_words() if "gateway restart" in words]
-        assert by_itself == [], by_itself
+        assert not_once() == {}, not_once()
+        assert by_itself() == [], by_itself()
         assert (len(asks("mercury", broken)), len(asks("mercury", week))) == (0, 1)  # one from before the power cuts, one from after
-        lost = {m["event_id"] for m in heard("message") if m.get("undecryptable")} - {m["event_id"] for m in heard("message") if "body" in m}
-        assert len(lost) == 2, lost  # the two without a key
+        assert len(unreadable()) == 2, unreadable()  # the two without a key
   '';
 }

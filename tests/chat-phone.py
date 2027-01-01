@@ -59,6 +59,19 @@ def long_work(why: str) -> str:
 def written() -> list[dict]:
     return [m for m in heard("message") if m["sender"] == "@ada:example.org" and "body" in m]
 
+def not_once() -> dict[str, str]:
+    """The owner's messages that weren't answered or asked for exactly once, so far."""
+    return {m["body"]: settled(m) for m in written() if settled(m) not in ["answered", "asked"]}
+
+def by_itself() -> list[str]:
+    """What an agent wrote that answers none of them, such as that it goes on."""
+    bodies = [*(answer_to(m["body"]) for m in written()), "pelican"]  # that's from the file
+    found = [m["body"] for m in heard("message") if "heard: " in m.get("body", "") and not any(body in m["body"] for body in bodies)]
+    return found + [words for words in other_words() if "gateway restart" in words]
+
+def unreadable() -> set[str]:
+    return {m["event_id"] for m in heard("message") if m.get("undecryptable")} - {m["event_id"] for m in heard("message") if "body" in m}
+
 def how(words: str) -> str:
     """Waits until this message is settled, and says how."""
     until(lambda: any(settled(m) for m in written() if m["body"] == words))
