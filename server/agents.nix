@@ -44,7 +44,7 @@ let
     matrix = plugin "matrix" "sha512-HrJZNLepXhBpBKDawc0J8e/wLBN+7NOXfQ99tNYQ8E17InLjkMU27SxJpUx8jql+/t5hX5st70n1Jwx3frlhXQ==";
     duckduckgo = plugin "duckduckgo-plugin" "sha512-ibTVP/8LGrqDANrG2pChe+NiWFITfyl+W6FoVxFAOj5vmq3YKuH9a8p106HplMjsRQegX86l8ystaA7KmUAK2Q==";
   };
-  own = [ "home-time" "number-first" ]; # our own plugins, each in NAME-plugin/
+  own = [ "home-time" "number-first" "taken" ]; # our own plugins, each in NAME-plugin/
   # The skills that work in a home. A new one stays out until its name is here
   given = [ "backup" ];
   skills = id:

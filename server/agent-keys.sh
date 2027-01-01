@@ -8,6 +8,7 @@ answer=$RUNTIME_DIRECTORY/setup.json
 umask 077
 
 mkdir -p $devices
+rm -f $state/otium-taken # only what OpenClaw takes from now on counts (taken-plugin)
 [[ -e $devices/agents-stopped ]] || rm -f $devices/*/openclaw-device.json
 # Reason: before OpenClaw writes anything, or the next power cut would pass for a clean stop
 rm -f $devices/agents-stopped
