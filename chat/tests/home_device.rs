@@ -1,11 +1,12 @@
 //! The home's own device for a person ("OTIUM home"): what an agent writes while no phone is signed in reaches the
-//! next phone, and however its runs are cut, the account has that one device, verified, its id in K/device-id.
+//! next phone, and however its runs are cut, the account has that one device, verified, its id in K/device-id. Once
+//! the home can't sign it, it goes.
 mod common;
 
 use std::time::Duration;
 
 use common::chat::{fresh, opens, say};
-use common::owner::{element, verified};
+use common::owner::{element, reset_elsewhere, verified};
 use common::{Home, lines, show};
 use matrix_sdk::reqwest::Method;
 
@@ -81,4 +82,26 @@ async fn however_its_runs_are_cut_the_account_keeps_one_home_device() {
         assert_eq!(home_devices(&home, "owner").await, [id.trim()], "cut after {after} ms");
         assert_eq!(verified(&home, "owner").await, [id.trim()], "cut after {after} ms");
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn once_the_owner_resets_their_identity_elsewhere_the_home_device_goes() {
+    // Arrange: the home's device, then the owner's own new identity, which the home can't open or sign with
+    let home = Home::start("home-device-reset").await;
+    home.account("owner").await;
+    run(&home, &["identity", "owner"]).await;
+    let keys = home.keys("owner-home");
+    let args = ["identity", "owner", "--keys", keys.to_str().unwrap()];
+    run(&home, &args).await;
+    reset_elsewhere(&home, "owner").await;
+
+    // Act: this start, and the next
+    let outs = [home.run(&args, "").await, home.run(&args, "").await];
+
+    // Assert: locked, and no unsigned device of theirs is left to hold back their phone's messages
+    for out in &outs {
+        assert_eq!(out.status.code(), Some(4), "{}", show(out));
+    }
+    assert_eq!(home_devices(&home, "owner").await, Vec::<String>::new());
+    assert!(!keys.join("device-id").exists());
 }
