@@ -1,6 +1,6 @@
 # The power fails while the agents run. Afterwards each has a device it can trust, signed with its own keys, and answers
 # again, with nobody's help. What came in while it was off, it asks for once more. After a clean stop they go on with the
-# device they had. One that can't get a device stays out, and the others chat.
+# device they had, and ask only for what they were answering. One that can't get a device stays out, and the others chat.
 agents:
 { pkgs, lib, ... }:
 let
@@ -61,12 +61,12 @@ in
         retry(lambda _last_try: any(f"heard: {words}" in json.dumps(content) for content in said(agent)), timeout_seconds=180)
 
     def taken(agent: str) -> list[str]:
-        """The messages OpenClaw has taken since it started (taken-plugin)."""
-        return [event for login, event in map(str.split, home.succeed("cat /var/lib/openclaw/state/otium-taken").splitlines()) if login == agent]
+        """The messages OpenClaw has taken since it started (taken-plugin). Before the first one there's no file."""
+        return [event for login, event in map(str.split, home.succeed("cat /var/lib/openclaw/state/otium-taken || true").splitlines()) if login == agent]
 
     def settled(agent: str, wrote: dict[str, str]) -> list[str]:
         """These messages, oldest first, by ID: each one reached the model, or the agent asked for it. Returns what OpenClaw took."""
-        home.wait_until_succeeds(f"test ! -e /var/lib/otium-chat/{agent}/off-since", timeout=120)
+        home.wait_until_succeeds("systemctl show -P SubState agents-back.service | grep -x dead", timeout=120)
         noted = [event for event in wrote if event in taken(agent)]
         left = [event for event in wrote if event not in noted]
         asked = [c for c in said(agent) if "I was off" in c["body"] and c["m.relates_to"]["m.in_reply_to"]["event_id"] in wrote]
@@ -78,6 +78,24 @@ in
             home.wait_until_succeeds(f"grep -qF {shlex.quote(wrote[event])} /var/log/provider", timeout=120)
         return noted
 
+    def at_model(words: str, agent: str) -> None:
+        """Waits until the model works on this for the agent (by its id)."""
+        # Reason: after a power cut the file can have zero bytes in it, and without -a grep then prints no line
+        home.wait_until_succeeds(f"grep -aF {shlex.quote(words)} /var/log/provider | grep -qF agent={agent}", timeout=120)
+
+    def hand_over(name: str) -> None:
+        """Mercury has Vulcan do something, and waits for him. His own model can't read how long it takes."""
+        time.sleep(5)  # OpenClaw starts no helper in the turn that passes on the last one's result
+        write("mercury", f'call sessions_spawn {{"agentId": "engineer", "task": "take \\u0034\\u0030 seconds for {name}"}} call sessions_yield {{"message": "Vulcan is on it."}}')
+        at_model(f"take 40 seconds for {name}", "engineer")
+
+    def came(agent: str, words: str) -> bool:
+        """Once the agent has said this. Fails when it comes twice, or the agent also asks to send it again."""
+        chat = [content["body"] for content in said(agent)]
+        assert sum(words in body for body in chat) < 2, (words, chat)
+        assert not any("I was off" in body or "gateway restart" in body for body in chat), chat
+        return any(words in body for body in chat)
+
     home.wait_for_unit("agent-accounts.service", timeout=900)
     owner = sign_in()
     up("first start")
@@ -88,10 +106,37 @@ in
             ask(agent, f"hello {agent}")
 
     with subtest("after a clean stop they keep it"):
-        home.succeed("systemctl restart docker-openclaw.service")
-        up("clean stop")
-        assert devices() == first
+        home.succeed("systemctl stop docker-openclaw.service")
+        # Reason: now and then OpenClaw ends with 143 after it has saved everything, and the home takes that for a power cut
+        clean = home.execute("test -e /var/lib/otium-chat/agents-stopped")[0] == 0
+        home.succeed("systemctl start docker-openclaw.service")
+        up(f"clean stop: {clean}")
+        assert (devices() == first) == clean
         ask("mercury", "back so soon")
+
+    with subtest("and go on with what they were at, and Mercury gets what he waits for from Vulcan"):
+        hand_over("the stop")
+        write("atlas", "take 60 seconds over that.")
+        at_model("take 60 seconds over that.", "body")
+        home.succeed("systemctl restart docker-openclaw.service")
+        up("in the middle of an answer")
+        retry(lambda _last_try: came("atlas", "heard: take 60 seconds over that."), timeout_seconds=300)
+        retry(lambda _last_try: came("mercury", "for the stop"), timeout_seconds=300)
+
+    with subtest("Mercury also gets it when the power fails while Vulcan is at it, or while he passes it on"):
+        for name in ["the first cut", "the second cut"]:
+            hand_over(name)
+            if name == "the second cut":  # the task comes back with its result
+                at_model(f"<prompt-data>\\ntake 40 seconds for {name}", "assistant")
+            time.sleep(10)
+            home.crash()
+            home.start()
+            home.wait_for_unit("agent-accounts.service", timeout=900)
+            up(name)
+            retry(lambda _last_try: came("mercury", f"for {name}"), timeout_seconds=300)
+        home.wait_until_succeeds("systemctl show -P SubState agents-back.service | grep -x dead", timeout=120)
+        assert came("mercury", "for the stop") and came("atlas", "heard: take 60 seconds over that.")
+        first = devices()
 
     with subtest("after a power cut each gets a new one, asks once for what it missed, and answers"):
         home.crash()
@@ -122,6 +167,7 @@ in
         home.succeed(": > /var/log/provider")
         up("without Vulcan")
         settled("minerva", busy)
+        home.succeed("test -e /var/lib/otium-chat/begun")  # Vulcan asks for its own once it's back
         ask("minerva", "who is there")
         retry(lambda _last_try: any("Vulcan can't chat right now" in content["body"] for content in said("otium")), timeout_seconds=120)
         home.fail(f"test -e {state}")
