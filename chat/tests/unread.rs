@@ -3,7 +3,7 @@
 //! and asks once for each message in a chat of two that it can't read either.
 mod common;
 
-use common::chat::{group, now_ms, opens, openclaw, phone, say, unreadable};
+use common::chat::{fresh, group, now_ms, opens, phone, say, unreadable};
 use common::owner::history;
 use common::{Home, show};
 use matrix_sdk::reqwest::Method;
@@ -36,7 +36,7 @@ async fn after_a_repair_k_saves_what_only_it_can_read_and_asks_once_for_the_rest
     unreadable(&home, &owner, &three, "group").await;
     let plane = phone(&home, &room).await.into_iter().find(|m| m["body"] == "From the plane").unwrap();
     let plane = plane["event_id"].as_str().unwrap().to_owned();
-    let device = openclaw(&home).await;
+    let device = fresh(&home, "mercury").await;
     assert!(!opens(&device, &room, &plane).await, "only K has the key so far");
     let unread = ["unread", "mercury", "--keys", keys.to_str().unwrap()];
 

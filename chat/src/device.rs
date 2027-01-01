@@ -16,6 +16,7 @@ use crate::{Args, Result, account};
 pub const NAME: &str = "OTIUM home";
 pub const ONCE: &str = "OTIUM home, once";
 const SESSION: &str = "session.json";
+const DEVICE_ID: &str = "device-id";
 
 pub struct Device {
     pub client: Client,
@@ -42,7 +43,7 @@ pub async fn open(args: &Args) -> Result<Device> {
     };
     std::fs::create_dir_all(keys)?;
     if let Some(client) = restore(args, keys).await? {
-        return Ok(Device { client, lasting: true });
+        return lasting(keys, client);
     }
     // Reason: a store of another device can't take a new one, so it goes before the new device starts
     for entry in std::fs::read_dir(keys)? {
@@ -55,6 +56,16 @@ pub async fn open(args: &Args) -> Result<Device> {
     sign_in(args, &client, &DeviceId::new(), true).await?;
     let session = client.matrix_auth().session().ok_or("no session after signing in")?;
     account::write_safely(&keys.join(SESSION), &serde_json::to_string(&session)?)?;
+    lasting(keys, client)
+}
+
+/// Writes the device's id to K/device-id. Reason: the home's script keeps this device by its id when a new password
+/// signs out the rest; never by its name, which any device can take
+fn lasting(keys: &Path, client: Client) -> Result<Device> {
+    let id = format!("{}\n", client.device_id().ok_or("no device id")?);
+    if std::fs::read_to_string(keys.join(DEVICE_ID)).ok().as_ref() != Some(&id) {
+        account::write_safely(&keys.join(DEVICE_ID), &id)?;
+    }
     Ok(Device { client, lasting: true })
 }
 

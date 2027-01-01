@@ -6,7 +6,7 @@ use matrix_sdk_crypto::secret_storage::SecretStorageKey;
 
 use crate::device::{self, Device};
 use crate::lock::{self, Look};
-use crate::{Args, Locked, Result, account};
+use crate::{Args, Locked, Result, account, talk};
 
 /// Set up began and isn't done: the next run starts it over
 const BEGUN: &str = ".identity-begun";
@@ -24,7 +24,9 @@ pub async fn identity(args: &Args) -> Result<()> {
             if args.keys.is_some() {
                 let device = device::open(args).await?;
                 join(&device, &input).await?;
-                device.close().await?;
+                // Reason: what came for K while it wasn't running goes into the backup, for the account's next device
+                talk::catch_up(&device).await?;
+                talk::done(device).await?;
             }
             Ok(())
         }

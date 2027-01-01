@@ -49,13 +49,13 @@ pub async fn unreadable(home: &Home, token: &str, room: &str, name: &str) -> Str
     sent["event_id"].as_str().unwrap().to_owned()
 }
 
-/// What OpenClaw's new device is after a repair: signed in afresh, with the recovery key and nothing else
-pub async fn openclaw(home: &Home) -> Client {
-    let password = std::fs::read_to_string(home.dir.join("mercury")).unwrap();
+/// A device signed in afresh with the recovery key and nothing else: OpenClaw's after a repair, a new phone
+pub async fn fresh(home: &Home, login: &str) -> Client {
+    let password = std::fs::read_to_string(home.dir.join(login)).unwrap();
     let client = Client::builder().homeserver_url(&home.url).respect_login_well_known(false).build().await.unwrap();
-    client.matrix_auth().login_username("mercury", &password).send().await.unwrap();
+    client.matrix_auth().login_username(login, &password).send().await.unwrap();
     client.sync_once(SyncSettings::default()).await.unwrap();
-    let recovery = std::fs::read_to_string(home.dir.join("mercury.recovery")).unwrap();
+    let recovery = std::fs::read_to_string(home.dir.join(format!("{login}.recovery"))).unwrap();
     client.encryption().recovery().recover(recovery.trim()).await.unwrap();
     client
 }
