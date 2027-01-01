@@ -31,6 +31,7 @@ in
     CURL = "curl -sS --cacert /tmp/ca.pem"
     CLIENT = "https://matrix.example.org/_matrix/client"
     ACCOUNT = "DOMAIN=example.org ${pkgs.callPackage ../server/matrix-account.nix { }}/bin/otium-matrix-account"
+    CHAT = "DOMAIN=example.org ${pkgs.callPackage ../chat/package.nix { }}/bin/otium-chat"
     READY = f"{CURL} --fail {CLIENT}/versions && {CURL} --fail https://ntfy.example.org/v1/health"
 
     def call(method: str, path: str, body: dict, token: str = "", app: str = "test") -> dict:
@@ -110,19 +111,6 @@ in
         master = {"user_id": "@agent:example.org", "usage": ["master"], "keys": {f"ed25519:{'A' * 43}": "A" * 43}}
         assert call("POST", "keys/device_signing/upload", {"master_key": master}, agent) == {}
 
-    with subtest("and still no room can be encrypted, and apps are told not to offer it"):
-        locked = {"algorithm": "m.megolm.v1.aes-sha2"}
-        refused = call("PUT", f"rooms/{quote(room)}/state/m.room.encryption", locked, agent)
-        assert refused["errcode"] == "M_FORBIDDEN", refused
-        state = [{"type": "m.room.encryption", "state_key": "", "content": locked}]
-        refused = call("POST", "createRoom", {"initial_state": state}, agent)
-        assert refused.get("errcode") == "M_FORBIDDEN", refused
-        found = json.loads(phone.succeed(f"{CURL} --fail https://example.org/.well-known/matrix/client"))
-        assert found == {
-            "m.homeserver": {"base_url": "https://matrix.example.org"},
-            "io.element.e2ee": {"default": False, "force_disable": True},
-        }
-
     with subtest("the home writes to the owner in the chat it has always had, also after they left it"):
         # Synapse's own notices made it like this: the owner may only read, and Synapse keeps no password for the account
         home.succeed(f"{ACCOUNT} create otium 'Your home'")
@@ -140,6 +128,17 @@ in
         assert told["content"]["msgtype"] == "m.text", told  # a phone stays silent for m.notice
         refused = call("PUT", f"rooms/{quote(house_room)}/send/m.room.message/9", {"msgtype": "m.text", "body": "hello?"}, owner)
         assert refused["errcode"] == "M_FORBIDDEN", refused
+
+    with subtest("once that chat is encrypted only the owner's devices can read it, also a new one, and apps encrypt new chats"):
+        for _ in range(2):
+            home.succeed(f"{ACCOUNT} encrypt otium")
+        assert messages(owner, house_room).count('"m.room.encryption"') == 1
+        home.succeed(f"{ACCOUNT} notice ada second 'The door is open.' 'La puerta está abierta.'")
+        assert "The door is open." not in messages(owner, house_room)
+        home.succeed(f"{ACCOUNT} keys ada")  # as when a phone signs up (owner-keys.nix)
+        assert home.succeed(f"{CHAT} read ada {house_room}").count("The door is open.") == 1  # a device that wasn't there then
+        found = json.loads(phone.succeed(f"{CURL} --fail https://example.org/.well-known/matrix/client"))
+        assert found == {"m.homeserver": {"base_url": "https://matrix.example.org"}}
 
     with subtest("the phone gets a push, without the message in it"):
         ntfy = home.succeed("cat /var/lib/otium/ntfy-phone-password").strip()
@@ -190,9 +189,10 @@ in
 
     with subtest("when the owner locks the keys with something of their own, the home's device goes, and the home says so once"):
         home.succeed("cd /var/lib/otium/matrix && rm ada.recovery && echo something-else > ada")
+        before = messages(owner, house_room).count('"m.room.encrypted"')
         for _ in range(2):
             home.succeed(f"{ACCOUNT} keys ada")
         assert devices(owner) == {new["device_id"]}  # Element X sends nothing while they have one that isn't signed
-        assert messages(owner, house_room).count("with a recovery key of your own") == 1
+        assert messages(owner, house_room).count('"m.room.encrypted"') == before + 1
   '';
 }

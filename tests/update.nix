@@ -1,15 +1,15 @@
 # A home takes a new release by itself: signed by us, downloaded from a server that only hands out files, started at night,
 # and closed to the outside until every app works. The owner's data is still there, also after a release that damages it or
 # one that can't even start: then the home goes back by itself, says so once, and doesn't try that release again. Its
-# agents are in the chat each time, also while the front door is still shut.
+# agents are in the chat each time, also while the front door is still shut. Once a release stays the chats are encrypted,
+# and Mercury answers there.
 agents:
 { pkgs, lib, ... }:
 let
   homes = import ./update-homes.nix { inherit pkgs lib; };
   home = release: {
-    imports = [ (homes.home release) ../server/agents.nix ];
+    imports = [ (homes.home release) ../server/agents.nix ./model.nix ];
     otium.workspaces = agents;
-    otium.model = { url = "http://127.0.0.1:1/v1"; name = "never-asked"; contextTokens = 131072; };
     virtualisation.memorySize = lib.mkForce 8192;
   };
 in
@@ -17,7 +17,8 @@ in
   name = "update";
 
   nodes = {
-    home = home 1;
+    # As the releases before the chats were encrypted
+    home = { imports = [ (home 1) ]; systemd.services.encrypted-chats.enable = false; };
     # Only built, never started
     second = home 2;
     # It loses the owner's tags, as a bad upgrade of Paperless could, and then one app never answers
@@ -44,6 +45,15 @@ in
         agents_answer()
         home.succeed("systemctl start --no-block update-install.service")
 
+    def mercury_answers(words: str) -> None:
+        """Encrypted, and while no phone of the owner's is there. Their next one reads it."""
+        home.succeed("systemctl start encrypted-chats.service")  # or waits for the one that runs
+        chat("say ada $(cat /var/lib/otium/matrix/mercury.room) --keys $(mktemp -u)", words)
+        retry(lambda _last_try: f"heard: {words}" in read("mercury"), timeout_seconds=180)
+        assert f"heard: {words}" in read("mercury", "$(mktemp -u)")
+        plain = f"SELECT count(*) FROM event_json WHERE json LIKE '%{words}%'"
+        assert home.succeed(f'runuser -u postgres -- psql -Atc "{plain}" synapse').strip() == "0"
+
     def power_cut() -> None:
         home.crash()
         home.start(allow_reboot=True)
@@ -64,11 +74,10 @@ in
 
     with subtest("while the drive is too full nothing changes, and after seven nights the owner hears why, once"):
         agents_answer()  # or every night waits for them
-        token = sign_in()
         home.succeed("fallocate -l $(($(df --output=avail -B 1G / | tail -n 1) - 10))G /var/full")
         for night in range(1, 9):
             home.fail("systemctl reset-failed update-install.service; systemctl start update-install.service")
-            told = notices(token)
+            told = read("otium")
             assert len(told) == (night >= 7), (night, told)
         assert "7 nights" in told[0] and "20 GB" in told[0], told
         home.wait_for_unit("caddy.service")
@@ -104,6 +113,11 @@ in
         home.succeed("nix-store --check-validity ${nodes.home.system.build.toplevel}")  # the one before stays
         home.wait_for_unit("caddy.service")
         platform.wait_until_succeeds("grep /result/2/ok /var/log/caddy/reports", timeout=60)
+        # There's no way back from that, so not while it's on trial, but right after
+        home.succeed("journalctl -b -o cat -u encrypted-chats.service | grep 'unmet condition'")
+        home.wait_until_succeeds("journalctl -b -o cat -u encrypted-chats.service | grep ^Finished", timeout=60)
+        agents_answer()
+        mercury_answers("after the update")
 
     def goes_back(number: int, system: str, reason: str) -> None:
         publish(number, system)
@@ -126,6 +140,7 @@ in
         home.wait_for_unit("caddy.service")
         platform.wait_until_succeeds(f"grep /result/{number}/{reason} /var/log/caddy/reports", timeout=300)
         home.succeed("test ! -e /var/lib/otium-update/tell")  # the owner was told
+        mercury_answers(f"after release {number}")
         home.succeed("systemctl start update-download.service")
         home.fail("test -e /var/lib/otium-update/next")
 

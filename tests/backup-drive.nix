@@ -4,6 +4,7 @@
 { pkgs, ... }:
 let
   cfg = import ../cfg.nix;
+  otium-chat = pkgs.callPackage ../chat/package.nix { };
   server = {
     imports = [ ../server/backup.nix ../server/sign-out.nix ];
     environment.systemPackages = [ pkgs.exfatprogs pkgs.restic ];
@@ -22,7 +23,6 @@ in
     import json
     import shutil
 
-    MATRIX = "http://127.0.0.1:${toString cfg.synapse.port}/_matrix/client/v3"
     BACKUP = "restic-backups-home.service"
     STICK = home.state_dir / "stick.img"
     with open(STICK, "wb") as image:
@@ -44,21 +44,15 @@ in
         return home.succeed("stat -c %Y /var/lib/otium-backup/last-good 2>/dev/null || echo never").strip()
 
     def notices() -> list[str]:
-        """Every message in the owner's chats, oldest first."""
+        """What the home wrote to the owner, oldest first."""
         # Reason: systemd refuses a sixth start within ten seconds, and this asks faster than any home
         home.succeed("systemctl reset-failed backup-watch.service", "systemctl start backup-watch.service")
-        def ask(path: str) -> dict:
-            return json.loads(home.succeed(f"curl -sS --fail -H 'Authorization: Bearer {token}' '{MATRIX}/{path}'"))
-        events = [e for room in ask("joined_rooms")["joined_rooms"] for e in ask(f"rooms/{room}/messages?dir=f&limit=100")["chunk"]]
-        return [e["content"]["body"] for e in events if e["type"] == "m.room.message"]
+        lines = home.succeed("set -a && . /run/otium/home.env && ${otium-chat}/bin/otium-chat read ada $(cat /var/lib/otium/matrix/otium.room) --keys /var/lib/otium-chat/ada")
+        return [json.loads(line)["body"] for line in lines.splitlines()]
 
     home.start()
     home.wait_for_unit("owner-accounts.service", timeout=900)
     home.wait_until_succeeds("curl -sf http://127.0.0.1:${toString cfg.openclaw.port}/readyz", timeout=300)
-
-    login = json.dumps({"type": "m.login.password", "identifier": {"type": "m.id.user", "user": "ada"},
-                        "password": home.succeed("cat /var/lib/otium/matrix/ada").strip()})
-    token = json.loads(home.succeed(f"curl -sS --fail --json '{login}' {MATRIX}/login"))["access_token"]
 
     with subtest("a nearly full drive is told once, as soon as chat works, and again only after there was room; no backup needed"):
         assert notices() == []

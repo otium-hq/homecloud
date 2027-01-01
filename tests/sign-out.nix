@@ -3,6 +3,7 @@
 { pkgs, ... }:
 let
   ports = import ../cfg.nix;
+  otium-chat = pkgs.callPackage ../chat/package.nix { };
   lan = import ./lan.nix { inherit pkgs; sites = [ "immich" "matrix" "ntfy" "paperless" "radicale" "signup" "vault" "wger" ]; };
 in
 {
@@ -145,9 +146,10 @@ in
         assert home.succeed("cat /var/lib/otium/matrix/ada.recovery") != first_recovery
         home.fail("test -e /var/lib/otium/matrix/ada.old")
         home.wait_until_succeeds("cmp /run/atlas /var/lib/otium/wger/ada.token", timeout=60)
-        # The first phone had no password to replace, so the chat has this once
-        told = "SELECT count(*) FROM event_json WHERE json LIKE '%Your home has a new password now%'"
-        assert home.succeed(f'runuser -u postgres -- psql -Atc "{told}" synapse').strip() == "1"
+        # The first phone had no password to replace, so the chat has this once. No phone was there when it came, and the new one reads it
+        home.succeed("systemctl start owner-keys.service")  # or waits for the one that sign-up started
+        told = home.succeed("set -a && . /run/otium/home.env && ${otium-chat}/bin/otium-chat read ada $(cat /var/lib/otium/matrix/otium.room) --keys /tmp/new-phone")
+        assert told.count("Your home has a new password now") == 1, told
 
     with subtest("a lost phone is out of everything at once, before there's a new one"):
         print(home.succeed("otium-phone sign-out"))

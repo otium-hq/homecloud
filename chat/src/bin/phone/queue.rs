@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use matrix_sdk::attachment::AttachmentConfig;
 use matrix_sdk::ruma::api::client::message::send_message_event;
 use matrix_sdk::ruma::events::room::message::RoomMessageEventContent;
 use matrix_sdk::ruma::serde::Raw;
@@ -78,6 +79,7 @@ pub fn read_stdin(client: Client, sync: Arc<SyncService>) {
 
 /// `!shut`: offline, as in a plane: no sync, and the queue keeps what's written. `!open MS`: back, the queue sends
 /// at once and the sync starts MS after it's through, so what was written goes out with the device lists from before.
+/// `!file ROOM NAME TEXT`: a text file, encrypted like the chat.
 async fn handle(client: &Client, sync: &Arc<SyncService>, line: &str) -> Result<()> {
     if line == "!shut" {
         client.send_queue().set_enabled(false).await;
@@ -97,6 +99,11 @@ async fn handle(client: &Client, sync: &Arc<SyncService>, line: &str) -> Result<
             sync.start().await;
             println!("{}", json!({ "kind": "syncing" }));
         });
+    } else if let Some(line) = line.strip_prefix("!file ") {
+        let (room, line) = line.split_once(' ').ok_or("expected !file ROOM NAME TEXT")?;
+        let (name, text) = line.split_once(' ').ok_or("expected !file ROOM NAME TEXT")?;
+        let room = known(client, &RoomId::parse(room)?).await?;
+        room.send_attachment(name, &"text/plain".parse()?, text.into(), AttachmentConfig::new()).await?;
     } else {
         send(client, line).await?;
     }

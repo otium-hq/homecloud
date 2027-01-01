@@ -42,7 +42,7 @@ in
         stays(2)
         assert "NTFY_KEEPALIVE_INTERVAL=50s" in home.succeed("docker exec ntfy env")
         assert gets_into(phone) == {"chat"}
-        told = notices(phone["matrix_token"])
+        told = read("otium")
         assert len(told) == 2 and "into: chat, documents." in told[0] and told[1].endswith("either: documents."), told
 
     with subtest("a release whose front door doesn't open is undone, and the phone gets back into nothing"):

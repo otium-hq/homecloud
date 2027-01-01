@@ -2,6 +2,7 @@
 { pkgs, lib }:
 let
   cfg = import ../cfg.nix;
+  otium-chat = pkgs.callPackage ../chat/package.nix { };
   # Throwaway keys; the real ones never leave the build host
   keys = pkgs.runCommand "test-keys" { nativeBuildInputs = [ pkgs.nix pkgs.openssh ]; } ''
     mkdir $out
@@ -71,6 +72,7 @@ in
 
   script = ''
     import json
+    import shlex
 
     MATRIX = "http://127.0.0.1:${toString cfg.synapse.port}/_matrix/client/v3"
     PAPERLESS = "http://127.0.0.1:${toString cfg.paperless.port}/api"
@@ -97,12 +99,13 @@ in
                             "password": home.succeed("cat /var/lib/otium/matrix/ada").strip()})
         return json.loads(home.succeed(f"curl -sS --fail --json '{login}' {MATRIX}/login"))["access_token"]
 
-    def notices(token: str) -> list[str]:
-        """Every message from the home itself, oldest first."""
-        def ask(path: str) -> dict:
-            return json.loads(home.succeed(f"curl -sS --fail -H 'Authorization: Bearer {token}' '{MATRIX}/{path}'"))
-        events = [e for room in ask("joined_rooms")["joined_rooms"] for e in ask(f"rooms/{room}/messages?dir=f&limit=100")["chunk"]]
-        return [e["content"]["body"] for e in events if e["type"] == "m.room.message" and e["sender"] == "@otium:example.org"]
+    def chat(args: str, stdin: str = "") -> str:
+        """otium-chat as the home runs it."""
+        return home.succeed(f"set -a && . /run/otium/home.env && echo {shlex.quote(stdin)} | ${otium-chat}/bin/otium-chat {args}")
+
+    def read(login: str, device: str = "/var/lib/otium-chat/ada") -> list[str]:
+        """The owner's chat with this agent, or with the home itself (otium), oldest first. Every message has to open."""
+        return [json.loads(line)["body"] for line in chat(f"read ada $(cat /var/lib/otium/matrix/{login}.room) --keys {device}").splitlines()]
 
     def reports() -> list[tuple[str, str]]:
         """What homes told us: the path, and the user agent."""

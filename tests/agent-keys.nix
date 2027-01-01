@@ -28,7 +28,7 @@ let
 in
 {
   name = "agent-keys";
-  nodes.home = shared.home;
+  nodes.home.imports = [ shared.home { systemd.services.encrypted-chats.enable = false; } ]; # the owner here is curl, which can't read them
 
   testScript = shared.script + ''
     def devices() -> dict[str, str]:

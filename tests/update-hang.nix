@@ -66,7 +66,6 @@ in
         platform.succeed("rm /srv/damaged")
 
     with subtest("a release that hangs while it starts gets its two tries, then it's undone"):
-        token = sign_in()
         update(2, "${nodes.hanging.system.build.toplevel}")
         for _ in range(2):  # each time it restarts by itself
             home.wait_until_succeeds("grep -x 2 /etc/otium-release", timeout=600)
@@ -74,7 +73,7 @@ in
             home.fail("systemctl is-active caddy.service")
             home.connected = False
         is_back(2)
-        assert notices(token) == ["An update didn't work. Everything is as it was."], notices(token)
+        assert read("otium") == ["An update didn't work. Everything is as it was."], read("otium")
         assert [path for path, _ in reports()] == ["/result/2/start"], reports()
 
     with subtest("putting the data back may take longer than a new release gets to start"):

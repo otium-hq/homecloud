@@ -12,12 +12,7 @@ in
   globalTimeout = 3 * 3600; # each cut is a start and new keys for every agent
   nodes.home = {
     imports = [ shared.home ];
-    # The home doesn't allow an encrypted room yet
-    virtualisation.oci-containers.containers.synapse = {
-      environment.PYTHONPATH = lib.mkForce "/allow";
-      volumes = [ "${pkgs.writeTextDir "refuse_encryption.py" "class RefuseEncryption:\n    def __init__(self, config, api): pass\n"}:/allow:ro" ];
-      ports = [ "8009:8008" ]; # for the phone
-    };
+    virtualisation.oci-containers.containers.synapse.ports = [ "8009:8008" ]; # for the phone
   };
   nodes.phone.environment.systemPackages = [ (pkgs.callPackage ../chat/package.nix { phone = true; }) ];
 
@@ -29,7 +24,6 @@ in
     owner = sign_in()
     ROOM = {agent: room(agent) for agent in AGENTS}
     for agent in AGENTS:
-        call("PUT", f"rooms/{ROOM[agent]}/state/m.room.encryption", {"algorithm": "m.megolm.v1.aes-sha2"}, owner)
         assert call("GET", f"rooms/{ROOM[agent]}/state/m.room.encryption", None, owner)["algorithm"] == "m.megolm.v1.aes-sha2"
     call("POST", "logout", {}, owner)
     password = home.succeed("cat /var/lib/otium/matrix/ada").strip()
@@ -40,9 +34,12 @@ in
     )
     until(lambda: bool(heard("ready")), 120)
 
-    with subtest("every agent answers in an encrypted chat"):
+    with subtest("every agent answers in an encrypted chat, and reads a file that came there"):
         for agent in AGENTS:
             ask(agent, f"hello {agent}")
+        enter(f"!file {ROOM['mercury']} shed.txt The code is pelican.")
+        home.wait_until_succeeds("grep -aqF 'The code is pelican.' /var/log/provider", timeout=120)
+        ask("mercury", "after the file")
 
     with subtest("after a normal stop in the middle of an answer that one still comes, and then the one to what came in meanwhile"):
         for after in [1, 6, 15, 70, 330]:
@@ -126,7 +123,7 @@ in
         assert wrong == {}, wrong
         # Nor did an agent say anything else about it, such as that it goes on
         bodies = [answer_to(m["body"]) for m in written()]
-        by_itself = [m["body"] for m in heard("message") if "heard: " in m.get("body", "") and not any(body in m["body"] for body in bodies)]
+        by_itself = [m["body"] for m in heard("message") if "heard: " in m.get("body", "") and not any(body in m["body"] for body in [*bodies, "pelican"])]
         by_itself += [words for words in other_words() if "gateway restart" in words]
         assert by_itself == [], by_itself
         assert (len(asks("mercury", broken)), len(asks("mercury", week))) == (0, 1)  # one from before the power cuts, one from after
