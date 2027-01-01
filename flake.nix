@@ -83,6 +83,7 @@
       checks.x86_64-linux.vault = pkgs.testers.runNixOSTest ./tests/vault.nix;
       checks.x86_64-linux.vault-browser = pkgs.testers.runNixOSTest ./tests/vault-browser.nix;
       checks.x86_64-linux.photo-backup = pkgs.testers.runNixOSTest ./tests/photo-backup.nix;
+      checks.x86_64-linux.photo-repair = pkgs.testers.runNixOSTest ./tests/photo-repair.nix;
       checks.x86_64-linux.radicale = pkgs.testers.runNixOSTest ./tests/radicale.nix;
       checks.x86_64-linux.sign-out = pkgs.testers.runNixOSTest ./tests/sign-out.nix;
       checks.x86_64-linux.image = pkgs.testers.runNixOSTest ./tests/image.nix;

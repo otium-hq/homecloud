@@ -11,7 +11,7 @@ let
   '';
 in
 {
-  imports = [ ./caddy.nix ./docker.nix ./values.nix ];
+  imports = [ ./caddy.nix ./docker.nix ./photo-repair.nix ./values.nix ];
 
   # Reason: Postgres knows Immich by its user id. The image runs as root, which must not be what Postgres sees
   users.users.immich = { isSystemUser = true; group = "immich"; inherit uid; };
