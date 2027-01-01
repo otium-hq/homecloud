@@ -5,6 +5,7 @@ let
   openclaw = "http://127.0.0.1:${toString (import ../cfg.nix).openclaw.port}";
   done = "/var/lib/otium/matrix/mercury.hello";
   folder = "/var/lib/openclaw/state/workspace-assistant";
+  folders = map (id: "/var/lib/openclaw/state/workspace-${id}") (lib.attrNames config.otium.openclaw.settings.agents.entries);
   words = config.otium.workspaces;
   intro = pkgs.callPackage ./intro.nix { inherit words; inherit (config.otium) offers; };
 in
@@ -22,15 +23,20 @@ in
         name=$(jq -r .owner_name /var/lib/otium/home.json)
         # Reason: each answer gets its own line, so when Synapse gives none the script stops and starts over
         while devices=$(otium-matrix-account devices "$owner") || exit 1; [[ $devices == 0 ]]; do sleep 5; done
-        until [[ -e ${folder} ]]; do sleep 5; done # OpenClaw's first start makes it
-        # Reason: that folder is older than the first phone, and only that phone brings the language
+        for each in ${toString folders}; do until [[ -e $each ]]; do sleep 5; done; done # OpenClaw's first start makes them
+        # Reason: those folders are older than the first phone, and only that phone brings the language
         language=en
-        if [[ $(cat /var/lib/signup/language 2> /dev/null) == es ]]; then language=es; fi
+        if [[ $(cat /var/lib/signup/language 2> /dev/null) == es ]]; then
+          language=es
+          for each in ${toString folders}; do
+            [[ -e $each/USER.md ]] || install -o 1000 -g 1000 -m 644 /dev/stdin "$each/USER.md" <<< $'# USER.md\n'
+            grep -q "^- Language:" "$each/USER.md" || echo "- Language: Spanish" >> "$each/USER.md"
+          done
+        fi
         # Reason: the chat says whether it's done. An owner who wrote first has started the conversation, and then Mercury
         # says the greeting itself
         messages=$(otium-matrix-account messages mercury)
         if [[ $messages == 0 ]]; then
-          if [[ $language == es ]] && ! grep -qx -- "- Language: Spanish" ${folder}/USER.md; then echo "- Language: Spanish" >> ${folder}/USER.md; fi
           hello=$(first_words ${words} $language "$name" hello)
           words=$(first_words ${words} $language "$name" said)
           install -o 1000 -g 1000 -m 644 /dev/stdin ${folder}/BOOTSTRAP.md <<< "$words"
