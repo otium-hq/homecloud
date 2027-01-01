@@ -13,3 +13,8 @@ with part("the offers of the first days are planned with the greeting, and only 
     # Mercury drops an offer when the owner brings it up first
     say(owner, chats["mercury"], f"call automations {json.dumps({'action': 'remove', 'jobId': planned[1]['id']})}")
     retry(lambda _last_try: planned[1]["id"] not in [job["id"] for job in jobs()], timeout_seconds=60)
+with part("every agent knows that the owner speaks Spanish, and can write more about them there"):
+    for agent in ["assistant", "body", "engineer", "mind"]:
+        file = f"workspace-{agent}/USER.md"
+        assert home.succeed(f"cat /var/lib/openclaw/state/{file}").splitlines().count("- Language: Spanish") == 1, agent
+        home.succeed(f"docker exec openclaw test -w /home/node/.openclaw/{file}")
