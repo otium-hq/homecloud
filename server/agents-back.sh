@@ -10,8 +10,8 @@ failed=0
 asking=()
 for login in $AGENTS; do
   if [[ -e $devices/$login/off-since && ! -e $devices/$login/out ]]; then
-    # Reason: at once for all. Whether OpenClaw took what came in while it started only shows in its first seconds
-    otium-chat missed "$login" --keys "$devices/$login" --started "$started" --ready "$ready" &
+    # Reason: at once for all. Each watches for 30 seconds what OpenClaw takes (taken-plugin), before it asks for the rest
+    otium-chat missed "$login" --keys "$devices/$login" --started "$started" --ready "$ready" --taken /var/lib/openclaw/state/otium-taken &
     asking+=("$!")
   fi
 done

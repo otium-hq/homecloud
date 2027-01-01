@@ -8,7 +8,7 @@
 //!   notice LOGIN ROOM ID ENGLISH SPANISH once per ID, in the owner's language (--language-file F)
 //!   read LOGIN ROOM [--limit N]          the room's last messages, one JSON line each
 //!   new-device LOGIN --keys K --state S  after an unclean stop: a new device for OpenClaw, in K/openclaw-device.json
-//!   missed LOGIN --keys K --started MS --ready MS   then, once the gateway is up: asks again for what it never answered
+//!   missed LOGIN --keys K --started MS --ready MS --taken F   once the gateway is up: asks again for what it didn't take
 //!   unread LOGIN --keys K   on a timer, for a week after: K's keys into the backup, and asks for what nobody can read
 //! --keys K keeps this device's keys in K; without it, the device lasts for this run only.
 //! Exit: 0 done, 1 failed (try again), 2 wrong use, 4 the keys are locked with something the home doesn't have.
@@ -107,8 +107,8 @@ fn parse(mut args: impl Iterator<Item = String>) -> std::result::Result<Args, St
     if command == "new-device" && (keys.is_none() || state.is_none()) {
         return Err("new-device needs --keys and --state".into());
     }
-    if command == "missed" && (keys.is_none() || started.is_none() || ready.is_none()) {
-        return Err("missed needs --keys, --started and --ready".into());
+    if command == "missed" && (keys.is_none() || started.is_none() || ready.is_none() || taken.is_none()) {
+        return Err("missed needs --keys, --started, --ready and --taken".into());
     }
     if command == "unread" && keys.is_none() {
         return Err("unread needs --keys".into());
