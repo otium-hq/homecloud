@@ -10,8 +10,8 @@ let
     umask 077
     login=$(${pkgs.jq}/bin/jq -r .owner_login /var/lib/otium/home.json)
     password() { if [[ -e /var/lib/otium/$1 ]]; then cat "/var/lib/otium/$1"; fi; }
-    # Nothing about the vault while it's behind with a new password: it's shut then, and its password isn't the home's
-    vault() { [[ -e /var/lib/otium/vaultwarden/$login.new ]] || password "vaultwarden/$login"; }
+    # Nothing about the vault or Immich while it's behind with a new password: it's shut then, and its password isn't the home's
+    unless_behind() { [[ -e /var/lib/otium/$1/$login.new ]] || password "$1/$login"; }
     # An app that isn't ready yet has no file, and gets the one password when it is
     differ=false
     for app in matrix paperless radicale wger; do
@@ -23,12 +23,13 @@ let
     if [[ -e /var/lib/otium/matrix/$login ]] && [[ ! -e /var/lib/otium/matrix/$login.recovery || -e /var/lib/otium/matrix/$login.identity-begun ]]; then ready=false; fi
     ${pkgs.jq}/bin/jq --argjson differ $differ --argjson ready $ready --rawfile ntfy <(password ntfy-phone-password) --rawfile matrix <(password "matrix/$login") \
       --rawfile paperless <(password "paperless/$login.token") --rawfile radicale <(password "radicale/$login") \
-      --rawfile vault <(vault) --rawfile wger <(password "wger/$login.token") '{
+      --rawfile immich <(unless_behind immich) --rawfile vault <(unless_behind vaultwarden) --rawfile wger <(password "wger/$login.token") '{
       token: .enrol_token,
       passwords_differ: $differ,
       chat_ready: $ready,
       sign_ins: ({
         ntfy: { ntfy_url: "https://ntfy.\(.domain)", ntfy_user: "phone", ntfy_password: $ntfy },
+        immich: { immich_url: "https://immich.\(.domain)", immich_user: "\(.owner_login)@\(.domain)" | ascii_downcase, immich_password: $immich },
         matrix: { matrix_url: "https://matrix.\(.domain)", matrix_user: .owner_login, matrix_password: $matrix },
         paperless: { paperless_url: "https://paperless.\(.domain)", paperless_token: $paperless },
         radicale: { radicale_url: "https://radicale.\(.domain)", radicale_user: .owner_login, radicale_password: $radicale },
