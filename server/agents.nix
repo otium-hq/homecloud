@@ -82,7 +82,13 @@ in
           thinkingDefault = "low"; # the owner is waiting, and in an emergency they can't
         } // lib.optionalAttrs (id == "assistant") {
           # Reason: a helper thinks as its caller does unless told otherwise, and helpers get the hard questions
-          subagents = { allowAgents = team; delegateToolsTo = [ "engineer" ]; inherit (config.otium.model) thinking; };
+          subagents = {
+            allowAgents = team;
+            delegateToolsTo = [ "engineer" ];
+            # Reason: or OpenClaw adds rules of its own on when to hand work over, and a link to a sidebar Element doesn't have
+            delegationMode = "suggest";
+            inherit (config.otium.model) thinking;
+          };
         }) agents;
       };
       tools = {
@@ -111,6 +117,7 @@ in
         dm = { policy = "allowlist"; allowFrom = [ "@{OWNER}:{DOMAIN}" ]; };
         groupPolicy = "disabled";
         autoJoin = "always"; # the owner may start another chat; nobody else gets an answer
+        threadBindings.spawnSessions = false; # a helper's answer comes into the chat, not into a thread
         configWrites = false;
         accounts = lib.mapAttrs' (_: agent: lib.nameValuePair (login agent) {
           userId = "@${login agent}:{DOMAIN}";
