@@ -6,7 +6,7 @@ let
   accounts = map (file: pkgs.callPackage file { }) [ ./immich-account.nix ./matrix-account.nix ./paperless-account.nix ./radicale-account.nix ./vaultwarden-account.nix ./wger-account.nix ];
 in
 {
-  imports = [ ./immich.nix ./owner-keys.nix ./paperless.nix ./radicale.nix ./synapse.nix ./values.nix ./vaultwarden.nix ./wger.nix ];
+  imports = [ ./encrypted-chats.nix ./immich.nix ./owner-keys.nix ./paperless.nix ./radicale.nix ./synapse.nix ./values.nix ./vaultwarden.nix ./wger.nix ];
 
   systemd.services.owner-accounts = {
     description = "Make the owner's account in every app";

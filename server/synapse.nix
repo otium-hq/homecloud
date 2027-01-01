@@ -1,5 +1,5 @@
 # Synapse, the home's own Matrix server, at matrix.<domain>. It talks to no other server, nobody can register, and
-# it keeps everyone's encryption keys, but no room is encrypted while the agents can't read one (otium ADR §5).
+# its chats are encrypted (otium ADR §5; encrypted-chats.nix).
 # Media and the signing key are in /var/lib/synapse; everything else is in Postgres.
 { lib, pkgs, ... }:
 let
@@ -26,7 +26,6 @@ let
     # An empty list blocks every other server
     federation_domain_whitelist = [ ];
     trusted_key_servers = [ ];
-    modules = [ { module = "refuse_encryption.RefuseEncryption"; config = { }; } ];
     # Reason: to Synapse the home's own accounts all sign in from one address, a handful at each start. Synapse makes a
     # guesser wait after a few wrong passwords, whatever is set here
     rc_login = { address = { per_second = 1; burst_count = 20; }; account = { per_second = 1; burst_count = 20; }; };
@@ -79,9 +78,8 @@ in
       "${run}/registration-secret:/config/registration-secret:ro"
       "${run}/hosts:/etc/hosts:ro"
       "/run/postgresql:/run/postgresql"
-      "${./refuse_encryption.py}:/modules/refuse_encryption.py:ro"
     ];
-    environment = { SYNAPSE_CONFIG_PATH = "/config/homeserver.yaml"; PYTHONPATH = "/modules"; };
+    environment.SYNAPSE_CONFIG_PATH = "/config/homeserver.yaml";
     environmentFiles = [ "${run}/env" ];
   };
   systemd.services.docker-synapse = {
@@ -106,13 +104,13 @@ in
       respond 404
     }
   '';
-  # How apps find the server from an @name:<domain> address, and where Element learns not to offer encrypted rooms.
+  # How apps find the server from an @name:<domain> address.
   # start-page.nix answers the rest of the bare domain
   services.caddy.virtualHosts."{$DOMAIN}".extraConfig = ''
     handle /.well-known/matrix/client {
       header Content-Type application/json
       header Access-Control-Allow-Origin *
-      respond `{"m.homeserver": {"base_url": "https://matrix.{$DOMAIN}"}, "io.element.e2ee": {"default": false, "force_disable": true}}`
+      respond `{"m.homeserver": {"base_url": "https://matrix.{$DOMAIN}"}}`
     }
   '';
 }

@@ -353,7 +353,7 @@ The home server is a Framework Desktop (Ryzen AI Max 300), and no VM can stand i
 - Only 80 and 443 answer on the public address. The new-phone code page (8788) answers only on the home's own network, for 10 minutes after a press of the power button; no router may forward it.
 - The owner's encryption keys are there before their first phone signs in: sign-up hands out nothing until then. Made later, they lock a phone that's already signed in out of Element X until its owner types the home's password.
 - The home never replaces encryption keys that a person has locked themselves, not even if it can't open them.
-- No room can be encrypted while the agents can't read one (`server/refuse_encryption.py`).
+- The owner's chats with the home and its agents are encrypted for good, and only in a release that stays (`server/encrypted-chats.nix`).
 - An agent asks root for things only through `server/agent-door.sh`: a short list of words, never a command, and no answer holds a key.
 - An app that a phone signs in to joins `server/sign-out.nix`, or a lost phone keeps it.
 - An app with a page for people joins `server/start-page/`: one line in `index.html`, one in `es.html`, and its icon from the brand repo.

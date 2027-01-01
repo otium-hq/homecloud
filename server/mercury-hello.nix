@@ -14,7 +14,7 @@ in
     systemd.services.mercury-hello = {
       wantedBy = [ "multi-user.target" ];
       wants = [ "agent-accounts.service" ];
-      after = [ "agent-accounts.service" "docker-openclaw.service" ];
+      after = [ "agent-accounts.service" "encrypted-chats.service" "docker-openclaw.service" ];
       unitConfig.ConditionPathExists = "!${done}";
       path = [ (pkgs.callPackage ./matrix-account.nix { }) config.virtualisation.docker.package pkgs.curl pkgs.jq ];
       serviceConfig = { EnvironmentFile = "/run/otium/home.env"; Restart = "on-failure"; RestartSec = 60; };

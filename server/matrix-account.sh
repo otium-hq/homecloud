@@ -9,6 +9,7 @@
 # otium-matrix-account own-keys LOGIN        the same for an account that's the home's own, which starts over if nothing opens them
 # otium-matrix-account chat LOGIN OWNER      an open chat between the two, once; the owner has nothing to accept. LOGIN otium
 #                                            is "Your home", where only the home writes
+# otium-matrix-account encrypt LOGIN         turns on encryption in that open chat, for good
 # otium-matrix-account notice LOGIN ID ENGLISH SPANISH  a message there, once per ID, in the owner's language
 # otium-matrix-account say LOGIN             writes stdin in that open chat
 # otium-matrix-account devices LOGIN         how many apps this account is signed in on, without the home's own
@@ -154,10 +155,13 @@ case $command in
     sync "$room.tmp"
     mv "$room.tmp" "$room"
     ;;
-  say)
-    jq -Rs '{ msgtype: "m.text", body: . }' \
-      | as "$user" PUT "rooms/$(cat "$passwords/$login.room")/send/m.room.message/$(date +%s%N)" > /dev/null
+  encrypt)
+    room=$(cat "$passwords/$login.room")
+    state=$(echo | call GET "/_synapse/admin/v1/rooms/$room/state")
+    if jq -e 'any(.state[]; .type == "m.room.encryption")' <<< "$state" > /dev/null; then exit; fi
+    echo '{ "algorithm": "m.megolm.v1.aes-sha2" }' | as "$user" PUT "rooms/$room/state/m.room.encryption" > /dev/null
     ;;
+  say) chat say "$login" "$(cat "$passwords/$login.room")" --keys "$devices/$login" ;;
   devices)
     echo | call GET "/_synapse/admin/v2/users/$user/devices" \
       | jq '[.devices[] | select(.display_name // "" | startswith("OTIUM home") | not)] | length' # as chat/src/device.rs names them

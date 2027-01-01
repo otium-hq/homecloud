@@ -144,6 +144,7 @@ case $1 in
     keep_copy
     rm $trying
     sync
+    systemctl start --no-block encrypted-chats.service
     mapfile -t broken < <(printf '%s\n' "${apps[@]}" | grep -vxFf $dir/worked)
     rm -rf $copied $dir/restarted $dir/next $dir/worked $dir/blocked $dir/blocked-told
     report "$RELEASE" ok
