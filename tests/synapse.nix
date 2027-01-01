@@ -1,6 +1,7 @@
 # Two people chat over the home's Matrix server, the home locks the owner's keys with their password and writes to them
 # itself, the phone gets a push that doesn't carry the message, strangers can't register or reach the admin API, it all
-# holds over a reboot, and a new password signs a lost phone out. A laptop that opens the bare domain gets the start page.
+# holds over a reboot, and a new password signs a lost phone out, but not the home's own device for the owner, which keeps
+# their keys until the next phone. A laptop that opens the bare domain gets the start page.
 { pkgs, ... }:
 let
   lan = import ./lan.nix { inherit pkgs; sites = [ "matrix" "ntfy" ]; };
@@ -45,10 +46,11 @@ in
             "type": "m.login.password", "identifier": {"type": "m.id.user", "user": user}, "password": secret
         })
 
-    def messages(token: str) -> str:
-        return phone.succeed(
-            f"{CURL} -H 'Authorization: Bearer {token}' '{CLIENT}/v3/rooms/{quote(room)}/messages?dir=b'"
-        )
+    def messages(token: str, where: str = "") -> str:
+        return phone.succeed(f"{CURL} -H 'Authorization: Bearer {token}' '{CLIENT}/v3/rooms/{quote(where or room)}/messages?dir=b'")
+
+    def devices(token: str) -> set[str]:
+        return {device["device_id"] for device in call("GET", "devices", {}, token)["devices"]}
 
     start_all()
     ${lan.ca}
@@ -90,8 +92,11 @@ in
 
         home.succeed(f"{ACCOUNT} keys ada")
         first = master_key()
+        phones = home.succeed(f"{ACCOUNT} devices ada")
+        home_device = home.succeed("cat /var/lib/otium-chat/ada/device-id").strip()
         home.succeed(f"{ACCOUNT} keys ada", "test ! -e /var/lib/otium/matrix/ada.identity-begun")
         assert master_key() == first
+        assert home_device in devices(owner) and home.succeed(f"{ACCOUNT} devices ada") == phones  # it's no phone
 
     with subtest("the home keeps a phone's keys, its backup and an identity"):
         # Reason: Element X stops at "Confirm your digital identity" if its first upload is refused
@@ -122,21 +127,19 @@ in
         # Synapse's own notices made it like this: the owner may only read, and Synapse keeps no password for the account
         home.succeed(f"{ACCOUNT} create otium 'Your home'")
         house = login("otium", password("otium"))["access_token"]
-        old = call("POST", "createRoom", {"preset": "private_chat", "name": "Your home", "invite": ["@ada:example.org"],
-                                          "power_level_content_override": {"users_default": -10}}, house)["room_id"]
-        call("POST", f"join/{quote(old)}", {}, owner)
-        call("POST", f"rooms/{quote(old)}/leave", {}, owner)
+        house_room = call("POST", "createRoom", {"preset": "private_chat", "name": "Your home", "invite": ["@ada:example.org"],
+                                                 "power_level_content_override": {"users_default": -10}}, house)["room_id"]
+        call("POST", f"join/{quote(house_room)}", {}, owner)
+        call("POST", f"rooms/{quote(house_room)}/leave", {}, owner)
         home.succeed(f"{ACCOUNT} own-keys otium", f"{ACCOUNT} chat otium ada")
-        assert home.succeed("cat /var/lib/otium/matrix/otium.room").strip() == old
+        assert home.succeed("cat /var/lib/otium/matrix/otium.room").strip() == house_room
         for _ in range(2):
             home.succeed(f"{ACCOUNT} notice ada first 'The lights are on.' 'Las luces funcionan.'")
-        room, chatted = old, room
-        assert messages(owner).count("The lights are on.") == 1
-        told = json.loads(messages(owner))["chunk"][0]
+        assert messages(owner, house_room).count("The lights are on.") == 1
+        told = json.loads(messages(owner, house_room))["chunk"][0]
         assert told["content"]["msgtype"] == "m.text", told  # a phone stays silent for m.notice
-        refused = call("PUT", f"rooms/{quote(old)}/send/m.room.message/9", {"msgtype": "m.text", "body": "hello?"}, owner)
+        refused = call("PUT", f"rooms/{quote(house_room)}/send/m.room.message/9", {"msgtype": "m.text", "body": "hello?"}, owner)
         assert refused["errcode"] == "M_FORBIDDEN", refused
-        room = chatted
 
     with subtest("the phone gets a push, without the message in it"):
         ntfy = home.succeed("cat /var/lib/otium/ntfy-phone-password").strip()
@@ -172,15 +175,24 @@ in
         home.succeed("systemctl restart docker-synapse")
         phone.wait_until_succeeds(READY, timeout=120)
         assert "top-secret-words" in messages(owner)
+        lost = call("GET", "account/whoami", {}, owner)["device_id"]
+        call("PUT", f"devices/{lost}", {"display_name": "OTIUM home"}, owner)  # whoever has the phone can call it that
         home.succeed(f"{ACCOUNT} new-password ada")
         assert "M_UNKNOWN_TOKEN" in messages(owner)
         assert login("ada", old)["errcode"] == "M_FORBIDDEN"
-        found = login("ada", password("ada"))["access_token"]
+        found = (new := login("ada", password("ada")))["access_token"]
         assert "top-secret-words" in messages(found)
 
     with subtest("the keys move to the new password, and stay the owner's own"):
         home.succeed(f"{ACCOUNT} keys ada", "test ! -e /var/lib/otium/matrix/ada.old")
         owner = found
-        assert master_key() == first
+        assert (master_key(), devices(owner)) == (first, {home_device, new["device_id"]})
+
+    with subtest("when the owner locks the keys with something of their own, the home's device goes, and the home says so once"):
+        home.succeed("cd /var/lib/otium/matrix && rm ada.recovery && echo something-else > ada")
+        for _ in range(2):
+            home.succeed(f"{ACCOUNT} keys ada")
+        assert devices(owner) == {new["device_id"]}  # Element X sends nothing while they have one that isn't signed
+        assert messages(owner, house_room).count("with a recovery key of your own") == 1
   '';
 }
