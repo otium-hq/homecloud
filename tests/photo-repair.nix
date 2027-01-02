@@ -1,5 +1,5 @@
 # A power cut in the middle of a big import leaves no photo without its picture for good: what Immich's queue lost, the
-# nightly repair gives it again, metadata first and the pictures after.
+# nightly repair gives it again, metadata first and the pictures after, and so it does with a picture the disk lost.
 { pkgs, lib, ... }:
 let
   cfg = import ../cfg.nix;
@@ -21,6 +21,7 @@ in
 
   testScript = ''
     import json
+    import shlex
 
     API = "http://127.0.0.1:${toString cfg.immich.port}/api"
     TAKEN = "-F fileCreatedAt=2026-12-24T09:00:00Z -F fileModifiedAt=2026-12-24T09:00:00Z"
@@ -45,9 +46,9 @@ in
     with subtest("the power goes in the middle of an import, and some photos are left without their picture"):
         auth = owner()
         sent = home.succeed(
-            f"ls ${photos} | xargs -P 8 -I % curl -sS --fail -w '\\n' {auth} -F assetData=@${photos}/% {TAKEN} {API}/assets"
+            f"ls ${photos} | xargs -P 8 -I % curl -sS --fail {auth} -F assetData=@${photos}/% {TAKEN} {API}/assets | jq -r .id"
         )
-        photos = [json.loads(line)["id"] for line in sent.splitlines()]
+        photos = sent.split()  # jq, since two answers can come in one line
         assert len(photos) == 60, sent
         # Reason: the phone has Immich's answer, so the photos are on its disk. What the cut takes is Immich's queue
         home.succeed("sync")
@@ -60,6 +61,17 @@ in
         assert left, "the cut came too late: nothing to repair"
 
     with subtest("the nightly repair gives every one of them its picture"):
+        home.succeed("systemctl start photo-repair.service")
+        settled(auth)
+        assert without_picture(auth, photos) == [], f"still without a picture: {without_picture(auth, photos)}"
+
+    with subtest("a picture Immich has on record but the disk lost comes back too"):
+        # Reason: Immich notes a picture as made before the disk surely has it, so a cut can take the file and leave the note
+        lost = photos[0]
+        query = f"select path from asset_file where \"assetId\" = '{lost}' and type = 'thumbnail'"
+        path = home.succeed(f"runuser -u postgres -- psql -tA immich -c {shlex.quote(query)}").strip()
+        home.succeed(f"rm /var/lib/immich{path}")  # Immich's /data
+        assert without_picture(auth, photos) == [lost], without_picture(auth, photos)
         home.succeed("systemctl start photo-repair.service")
         settled(auth)
         assert without_picture(auth, photos) == [], f"still without a picture: {without_picture(auth, photos)}"
