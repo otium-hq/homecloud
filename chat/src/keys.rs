@@ -11,7 +11,8 @@ use crate::{Args, Locked, Result, account};
 /// Set up began and isn't done: the next run starts it over
 const BEGUN: &str = ".identity-begun";
 
-/// Opens the identity, or sets it up where there's none yet. With --keys, K's device joins it.
+/// Opens the identity, or sets it up where there's none yet or nobody has a recovery key for it. With --keys, K's device
+/// joins it.
 pub async fn identity(args: &Args) -> Result<()> {
     if args.start_over {
         return set_up(args).await;
@@ -28,7 +29,7 @@ pub async fn identity(args: &Args) -> Result<()> {
             }
             Ok(())
         }
-        Some(Err(e)) if !e.is::<Locked>() || account::read(args, BEGUN)?.is_none() => Err(e),
+        Some(Err(e)) if !e.is::<Locked>() || (look.recovery && account::read(args, BEGUN)?.is_none()) => Err(e),
         _ => set_up(args).await,
     }
 }
@@ -41,8 +42,9 @@ pub async fn new_phrase(args: &Args) -> Result<()> {
         let old = [account::read(args, ".old")?, account::read(args, ".recovery")?].into_iter().flatten();
         let Some(old) = old.into_iter().find(|old| look.opens(old).is_some()) else {
             account::remove(args, ".old")?;
-            // Reason: nothing set up yet, or a set up cut off: identity sets it up with the new password anyway
-            let unset = look.master.is_none() || account::read(args, BEGUN)?.is_some();
+            // Reason: nothing set up yet, a set up cut off, or keys without a recovery key: identity sets it up with the
+            // new password anyway
+            let unset = look.master.is_none() || !look.recovery || account::read(args, BEGUN)?.is_some();
             return if unset { Ok(()) } else { Err(Locked.into()) };
         };
         let device = device::open(args).await?;
