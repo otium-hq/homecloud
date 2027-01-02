@@ -13,7 +13,7 @@ rec {
     cp -r ${now} $out
     chmod -R u+w $out
     echo "A rule from the new release." >> $out/workspaces/assistant/AGENTS.md
-    echo "The interview of the new release." >> $out/bootstrap/assistant.md
+    for interview in assistant body mind; do echo "The interview of the new release." >> $out/bootstrap/$interview.md; done
     sed -i 's/^description: .*/description: A skill from the new release/' $out/workspaces/assistant/skills/backup/SKILL.md
   '';
 }
