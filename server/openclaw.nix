@@ -46,7 +46,8 @@ let
         id = model.name;
         name = model.name;
         reasoning = model.thinking != "off";
-        # Reason: one answer that never ends would keep the home's own model from everyone else. This is 7 minutes of it, thinking included
+        # Reason: one answer that never ends would keep the home's own model from everyone else. This is about 7
+        # minutes of it, thinking included, up to 9 when two are writing
         maxTokens = 8192;
         compat = {
           sendSessionAffinityHeaders = true; # model-router tells chats apart by the session_id header

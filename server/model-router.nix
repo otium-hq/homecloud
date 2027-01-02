@@ -14,6 +14,7 @@ let
     provider_model = model.name;
     in_home = model.inHome;
     provider_key_file = "/run/secrets/provider_key";
+    # Time without a word, not the whole answer. The home's own model can pause one of two very long chats: 234 s measured
     provider_timeout_s = 300;
     people_model = "models/privacy-filter";
     people_model_threads = 4;
