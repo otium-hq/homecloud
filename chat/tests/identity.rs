@@ -134,13 +134,37 @@ async fn apps_that_are_online_meanwhile_end_up_with_the_homes_keys() {
         assert_eq!(out.status.code(), Some(0), "app after {after} ms, next run: {}", show(&out));
         assert_eq!(now().await, before, "app after {after} ms: the next run changes nothing");
         let password = std::fs::read_to_string(home.dir.join(&owner)).unwrap();
-        for app in [&online, &started] {
+        for (which, app) in [("online", &online), ("started", &started)] {
             app.sync_once(SyncSettings::default()).await.unwrap();
-            app.encryption().recovery().recover(password.trim()).await.unwrap();
+            let opened = app.encryption().recovery().recover(password.trim()).await;
+            assert!(opened.is_ok(), "the {which} app after {after} ms: {opened:?}");
             assert!(app.encryption().backups().are_enabled().await, "app after {after} ms: the password opens the backup");
         }
         assert_eq!(verified(&home, &owner).await.len(), 2, "app after {after} ms");
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_backup_an_app_put_on_top_of_the_homes_is_put_right() {
+    // Arrange: an app that saw no backup makes one, and on a slow line it gets there after the home's
+    let home = Home::start("identity-on-top").await;
+    home.account("owner").await;
+    assert_eq!(home.run(&["identity", "owner"], "").await.status.code(), Some(0));
+    let app = element(&home, "owner").await;
+    app.encryption().backups().create().await.unwrap();
+
+    // Act
+    let out = home.run(&["identity", "owner"], "").await;
+
+    // Assert
+    assert_eq!(out.status.code(), Some(0), "{}", show(&out));
+    let password = std::fs::read_to_string(home.dir.join("owner")).unwrap();
+    let phone = element(&home, "owner").await;
+    phone.encryption().recovery().recover(password.trim()).await.unwrap();
+    assert!(phone.encryption().backups().are_enabled().await, "the password opens the backup");
+    let before = backup(&home, "owner").await;
+    assert_eq!(home.run(&["identity", "owner"], "").await.status.code(), Some(0));
+    assert_eq!(backup(&home, "owner").await, before, "the next run changes nothing");
 }
 
 #[tokio::test(flavor = "multi_thread")]
