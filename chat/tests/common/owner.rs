@@ -15,6 +15,12 @@ pub async fn master(home: &Home, login: &str) -> Option<String> {
     keys["master_keys"][home.user(login)]["keys"].as_object().map(|k| format!("{k:?}"))
 }
 
+/// The account's key backup on the server
+pub async fn backup(home: &Home, login: &str) -> String {
+    let token = home.puppet(login).await;
+    home.call(Some(&token), Method::GET, "/_matrix/client/v3/room_keys/version", None).await["version"].as_str().unwrap().to_owned()
+}
+
 /// The account's devices that its identity has signed, which the owner's app shows as verified
 pub async fn verified(home: &Home, login: &str) -> Vec<String> {
     let (token, user) = (home.puppet(login).await, home.user(login));
@@ -26,19 +32,9 @@ pub async fn verified(home: &Home, login: &str) -> Vec<String> {
     devices.iter().filter(|(_, d)| d["signatures"][&user].get(&signer).is_some()).map(|(id, _)| id.clone()).collect()
 }
 
-/// The owner on another device, as Element X would be
+/// The owner on another device, with Element X's settings: if it finds no identity or no backup when it starts, it makes
+/// one of its own, without a recovery key
 pub async fn element(home: &Home, login: &str) -> matrix_sdk::Client {
-    let builder = matrix_sdk::Client::builder().homeserver_url(&home.url).respect_login_well_known(false);
-    let client = builder.build().await.unwrap();
-    let password = std::fs::read_to_string(home.dir.join(login)).unwrap();
-    client.matrix_auth().login_username(login, password.trim()).initial_device_display_name("Element X").send().await.unwrap();
-    client.sync_once(SyncSettings::default()).await.unwrap();
-    client
-}
-
-/// The owner signs in with Element X before the home has made their keys. Its settings make it set up an identity and a
-/// backup of its own right away, and no recovery key
-pub async fn element_makes_keys(home: &Home, login: &str) -> matrix_sdk::Client {
     let own = EncryptionSettings { auto_enable_cross_signing: true, auto_enable_backups: true, ..Default::default() };
     let builder = matrix_sdk::Client::builder().homeserver_url(&home.url).respect_login_well_known(false);
     let client = builder.with_encryption_settings(own).build().await.unwrap();
@@ -46,7 +42,6 @@ pub async fn element_makes_keys(home: &Home, login: &str) -> matrix_sdk::Client 
     client.matrix_auth().login_username(login, password.trim()).initial_device_display_name("Element X").send().await.unwrap();
     client.encryption().wait_for_e2ee_initialization_tasks().await;
     client.sync_once(SyncSettings::default()).await.unwrap();
-    assert!(master(home, login).await.is_some() && client.encryption().backups().are_enabled().await);
     client
 }
 

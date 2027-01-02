@@ -5,7 +5,7 @@ mod common;
 
 use std::time::Duration;
 
-use common::owner::{element_makes_keys, history, master, reset_elsewhere, verified};
+use common::owner::{backup, element, history, master, reset_elsewhere, verified};
 use common::{Home, lines, show};
 use matrix_sdk::config::SyncSettings;
 use matrix_sdk::reqwest::Method;
@@ -76,7 +76,7 @@ async fn keys_nobody_has_a_recovery_key_for_are_started_over() {
     // Arrange: one owner's app was there before the home's keys, the other owner reset theirs in the app
     let home = Home::start("identity-only-in-an-app").await;
     home.account("early").await;
-    let app = element_makes_keys(&home, "early").await;
+    let app = element(&home, "early").await;
     home.account("reset").await;
     let out = home.run(&["identity", "reset"], "").await;
     assert_eq!(out.status.code(), Some(0), "{}", show(&out));
@@ -89,6 +89,8 @@ async fn keys_nobody_has_a_recovery_key_for_are_started_over() {
 
         assert_eq!(out.status.code(), Some(0), "{owner}: {}", show(&out));
         assert_ne!(master(&home, owner).await, theirs, "{owner}");
+        // sign-up waits for the first file, and for the second one to be gone
+        assert!(home.dir.join(format!("{owner}.recovery")).exists() && !home.dir.join(format!("{owner}.identity-begun")).exists());
     }
     // the app that was signed in all along opens the new keys with the password, and is confirmed
     app.sync_once(SyncSettings::default()).await.unwrap();
@@ -96,6 +98,49 @@ async fn keys_nobody_has_a_recovery_key_for_are_started_over() {
     app.encryption().recovery().recover(password.trim()).await.unwrap();
     assert_eq!(verified(&home, "early").await, [app.device_id().unwrap().as_str()]);
     assert!(app.encryption().backups().are_enabled().await);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn apps_that_are_online_meanwhile_end_up_with_the_homes_keys() {
+    // Arrange: one app is online all the time, and another starts in the middle, when there may be no backup for a moment
+    let home = Home::start("identity-online").await;
+    for (n, after) in [0u64, 300, 600, 900, 1200, 1600].into_iter().enumerate() {
+        let owner = format!("owner{n}");
+        home.account(&owner).await;
+        let online = element(&home, &owner).await;
+        let starts = async {
+            tokio::time::sleep(Duration::from_millis(after)).await;
+            element(&home, &owner).await
+        };
+        // as the home's start does, which tries again after a failure
+        let keys = async {
+            loop {
+                let out = home.run(&["identity", &owner], "").await;
+                if out.status.code() != Some(1) { break out }
+            }
+        };
+
+        // Act
+        let (out, started) = tokio::select! {
+            end = online.sync(SyncSettings::default()) => panic!("the app went offline: {end:?}"),
+            done = async { tokio::join!(keys, starts) } => done,
+        };
+
+        // Assert
+        assert_eq!(out.status.code(), Some(0), "app after {after} ms: {}", show(&out));
+        let now = async || (master(&home, &owner).await, backup(&home, &owner).await);
+        let before = now().await;
+        let out = home.run(&["identity", &owner], "").await;
+        assert_eq!(out.status.code(), Some(0), "app after {after} ms, next run: {}", show(&out));
+        assert_eq!(now().await, before, "app after {after} ms: the next run changes nothing");
+        let password = std::fs::read_to_string(home.dir.join(&owner)).unwrap();
+        for app in [&online, &started] {
+            app.sync_once(SyncSettings::default()).await.unwrap();
+            app.encryption().recovery().recover(password.trim()).await.unwrap();
+            assert!(app.encryption().backups().are_enabled().await, "app after {after} ms: the password opens the backup");
+        }
+        assert_eq!(verified(&home, &owner).await.len(), 2, "app after {after} ms");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -107,7 +152,7 @@ async fn a_run_cut_off_anywhere_is_finished_by_the_next() {
         let (owner, phone) = (format!("owner{n}"), home.keys(&format!("phone{n}")));
         home.account(&owner).await;
         if app {
-            element_makes_keys(&home, &owner).await;
+            element(&home, &owner).await;
         }
         let mut cut = home.command(&["identity", &owner]).spawn().unwrap();
         tokio::time::sleep(Duration::from_millis(after)).await;
