@@ -178,8 +178,8 @@ in
             answer = use("mercury", "web_fetch", url=url).lower()
             assert "block" in answer, answer
 
-    ${builtins.readFile ./agents-search.py}
     ${builtins.readFile ./agents-browser.py}
+    ${builtins.readFile ./agents-search.py}
     ${builtins.replaceStrings [ "MAIL_SEND" ] [ "${./mail-send.py}" ] (builtins.readFile ./agents-mail.py)}
     ${builtins.readFile ./agents-reminder.py}
     with part("every agent has the tools we picked, and no other"):
