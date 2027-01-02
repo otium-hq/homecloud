@@ -38,26 +38,35 @@ sequenceDiagram
 Not tried on a real one yet. You need a computer with a network cable. The steps for the first file are [OpenWrt's own](https://github.com/openwrt/openwrt/pull/18243).
 
 1. Get two files: OpenWrt's [`…asus_zenwifi-bt8-factory.bin`](https://downloads.openwrt.org/releases/25.12.7/targets/mediatek/filogic/), a small starter system, and our `…asus_zenwifi-bt8-squashfs-sysupgrade.bin`.
-2. Switch the router off. Hold reset while you switch it on, until its light pulses red. That's ASUS's rescue page, not its normal one: in the forum, the normal one refused this file.
+2. Switch the router off. Hold reset while you switch it on, until its light pulses red or [stays purple](https://forum.openwrt.org/t/220023/331). That's ASUS's rescue page, not its normal one, which [refused this file](https://forum.openwrt.org/t/220023/345).
 3. Give the computer the fixed address 192.168.1.70 with netmask 255.255.255.0, and plug it into one of the 1G LAN ports. Open http://192.168.1.1 and upload the first file.
-4. Wait for the starter system, then open http://192.168.1.1 again. The user is `root`, with no password. Its Wi-Fi is off.
-5. Go to System, then Backup / Flash Firmware, and flash the second file without keeping settings.
+4. Wait a few minutes for the starter system, then [open http://192.168.1.1 again by hand](https://forum.openwrt.org/t/220023/149). The user is `root`, with no password. Its Wi-Fi is off.
+5. Go to System, then Backup / Flash Firmware, and choose "Flash image…". Upload the second file. In the window that opens, take the tick off "Keep settings", then press Continue.
 6. Set the computer's address back to automatic, and plug the home server into the router. The Wi-Fi comes on within a few minutes.
+
+Open: on one router the upload in step 3 [hung every time](https://forum.openwrt.org/t/220023/345). Nobody there found out why, and only an unofficial build went on.
 
 ## Put it on a GL.iNet Flint 2 (GL-MT6000)
 
-Not tried on a real one yet. No starter system needed: its own page takes our file, also over its own Wi-Fi.
+Not tried on a real one yet. No starter system needed: its own page takes OpenWrt's file, also over its own Wi-Fi ([two](https://forum.openwrt.org/t/173524/113) [reports](https://forum.openwrt.org/t/173524/289), the newest from January 2024).
 
 1. In the router's GL.iNet page, open the firmware upgrade and choose our `…glinet_gl-mt6000-squashfs-sysupgrade.bin`. Turn "Keep settings" off.
 2. Its Wi-Fi goes off. Plug the home server into one of the LAN ports. The Wi-Fi comes on within a few minutes.
+
+If its page [refuses the file](https://forum.openwrt.org/t/173524/105), use [GL.iNet's rescue page](https://docs.gl-inet.com/router/en/4/faq/debrick/). You need a computer with a network cable.
+
+1. Switch the router off. Plug the computer into LAN 2, 3 or 4, not LAN 1, and nothing else. Give it the fixed address 192.168.1.2 with netmask 255.255.255.0.
+2. Hold reset while you switch the router on, until its light has flashed blue 6 times and stays white.
+3. Open http://192.168.1.1 and upload [the same file](https://forum.openwrt.org/t/173524/109). Never the one with `factory` in its name: the router [doesn't start with it](https://forum.openwrt.org/t/173524/105). Leave the power on for 3 minutes.
+4. Set the computer's address back to automatic, and go on with step 2 above.
 
 ## Put it on an OpenWrt One
 
 Not tried on a real one yet. You need a computer with a network cable. It comes with OpenWrt.
 
-1. Plug the computer into the 1G port, its only LAN port, and open http://192.168.1.1. The user is `root`, with no password.
-2. Go to System, then Backup / Flash Firmware, and flash our `…openwrt_one-squashfs-sysupgrade.itb` without keeping settings.
-3. Plug the home server into the 1G port, and the internet into the 2.5G port. The Wi-Fi comes on within a few minutes.
+1. Plug the computer into the 1G port and open http://192.168.1.1. If nothing answers, try the 2.5G port: [one new router](https://forum.openwrt.org/t/253438) had the two the other way round. The user is `root`, with no password.
+2. Go to System, then Backup / Flash Firmware, and choose "Flash image…". Upload our `…openwrt_one-squashfs-sysupgrade.itb`. In the window that opens, take the tick off "Keep settings", then press Continue.
+3. With our image the 1G port is always for the home and the 2.5G port for the internet. Plug in the home server and the internet. The Wi-Fi comes on within a few minutes.
 
 ## Updates
 
