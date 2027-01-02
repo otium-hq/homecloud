@@ -14,7 +14,7 @@ in
   nodes = lan.nodes // {
     # The phone also plays the model
     phone = {
-      imports = [ lan.nodes.phone ./mailbox.nix ];
+      imports = [ lan.nodes.phone ./mailbox.nix ./search-engine.nix ];
       networking.firewall.allowedTCPPorts = [ 9000 9002 ];
       systemd.services.provider = {
         serviceConfig.ExecStart = "${pkgs.nodejs}/bin/node ${./fake-provider.mjs}"; # started below
@@ -22,7 +22,7 @@ in
       systemd.services.shop = { wantedBy = [ "multi-user.target" ]; serviceConfig.ExecStart = "${pkgs.nodejs}/bin/node ${./shop.mjs}"; };
     };
     home = { nodes, ... }: {
-      imports = [ lan.nodes.home ../server/agents.nix ../server/sign-out.nix ./mailbox-known.nix ];
+      imports = [ lan.nodes.home ../server/agents.nix ../server/sign-out.nix ./mailbox-known.nix ./search-engine-known.nix ];
       otium.workspaces = lib.mkDefault words.now;
       otium.openclaw.settings.browser.ssrfPolicy.allowedHostnames = [ nodes.phone.networking.primaryIPAddress ]; # the only website there is
       otium.offers = [ "intro-backup" "intro-tea" ];
@@ -63,6 +63,7 @@ in
     WGER = "http://127.0.0.1:${toString cfg.wger.port}/api/v2"
     SHOP_HOST = "${nodes.phone.networking.primaryIPAddress}"
     SHOP = f"http://{SHOP_HOST}:9002/"
+    SEARCH = "http://127.0.0.1:${toString cfg.searxng.port}"
     INSIDE = ["http://172.17.0.1:${toString cfg.modelRouter.port}/healthz", "http://127.0.0.1:${toString cfg.openclaw.port}/"]
     failed: list[str] = []
 
@@ -177,6 +178,7 @@ in
             answer = use("mercury", "web_fetch", url=url).lower()
             assert "block" in answer, answer
 
+    ${builtins.readFile ./agents-search.py}
     ${builtins.readFile ./agents-browser.py}
     ${builtins.replaceStrings [ "MAIL_SEND" ] [ "${./mail-send.py}" ] (builtins.readFile ./agents-mail.py)}
     ${builtins.readFile ./agents-reminder.py}

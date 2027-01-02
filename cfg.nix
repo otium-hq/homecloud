@@ -91,6 +91,15 @@
       hash = "sha256-mi/auiF4OU0yrzaerwrZkp0DXmzJkCUrxv0yW0QTRhI=";
     };
   };
+  searxng = {
+    port = 8768; # inside OpenClaw's container only
+    image = {
+      imageName = "searxng/searxng";
+      finalImageTag = "2027.1.1-d2cb973ba";
+      imageDigest = "sha256:2ed146987413cda5e82eda3406d5d4e037a5adb2b7b8ab6d43a116761412c3b1";
+      hash = "sha256-o2K4ZOm7ej4Y/jBLkEvk8KrFmiW9X7w1Pg37D8sy81A=";
+    };
+  };
   vaultwarden = {
     port = 8012; # loopback; Caddy fronts it as vault.<domain>
     image = {
