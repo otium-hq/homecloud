@@ -1,6 +1,7 @@
 // After a power cut OpenClaw goes on with only some of the messages from before it, and the home asks the owner again for the
 // rest. Only OpenClaw knows which is which, so here it notes, per agent: each chat message it takes, "LOGIN EVENT_ID"; that a
-// helper works on one, "LOGIN EVENT_ID helper"; that it goes on with what it was answering when it stopped, "LOGIN goes-on".
+// helper works on one, "LOGIN EVENT_ID helper"; that it goes on with what it was answering when it stopped, "LOGIN goes-on";
+// and each reminder it sends, "LOGIN EVENT_ID by-itself", since that answers nobody.
 // agent-keys.sh keeps the notes over a start, and `otium-chat missed` reads them.
 import fs from "node:fs";
 
@@ -42,6 +43,10 @@ export default {
     api.on("before_tool_call", (_event, { agentId }) => {
       flush(BEGUN);
       flush(history(agentId));
+    });
+    // Reason: reminders run in sessions of their own, agent:ID:cron:…, and answers never do
+    api.on("message_sent", ({ messageId }, { channelId, accountId, sessionKey }) => {
+      if (channelId === "matrix" && messageId && /^agent:[^:]+:cron:/.test(sessionKey)) note(accountId, messageId, "by-itself");
     });
     // OpenClaw says this in the chat before it goes on. The answer is all the owner needs, and it has no setting for it
     api.on("message_sending", ({ content }, { channelId, accountId }) => {

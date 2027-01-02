@@ -128,7 +128,8 @@ pub async fn missed(args: &Args) -> Result<()> {
 /// Messages from someone else that OpenClaw had begun or dropped, oldest first, and that the agent hadn't answered before
 /// the gateway started. What it says after that answers what OpenClaw took, never these, and that includes this
 /// program's own asks: a second run gets the same list, and only the transaction id keeps it from asking again. Not
-/// those with a helper: OpenClaw goes on with its work after any stop, and the agent passes on what it found.
+/// those with a helper: OpenClaw goes on with its work after any stop, and the agent passes on what it found. A reminder
+/// answers nobody. Without its note it counts as an answer, since asking for what was answered is worse than not asking.
 async fn unanswered(room: &Room, synced: &str, me: &str, started: u64, dropped: &Range<u64>, begun: &Notes) -> Result<Vec<OwnedEventId>> {
     let from = dropped.start.min(started.saturating_sub(DAY_MS));
     let ts = |e: &Value| e["origin_server_ts"].as_u64().unwrap_or(0);
@@ -138,7 +139,8 @@ async fn unanswered(room: &Room, synced: &str, me: &str, started: u64, dropped: 
     };
     let newest_first = talk::since(room, synced, from).await?.iter().map(|e| serde_json::from_str(e.raw().json().get()))
         .collect::<std::result::Result<Vec<Value>, _>>()?;
-    let answer = newest_first.iter().position(|e| e["sender"] == me && ts(e) < started).unwrap_or(newest_first.len());
+    let answers = |e: &Value| e["sender"] == me && ts(e) < started && !begun.by_itself.contains(e["event_id"].as_str().unwrap_or(""));
+    let answer = newest_first.iter().position(answers).unwrap_or(newest_first.len());
     let left = newest_first[..answer].iter().rev().filter(|e| e["sender"] != me && wanted(e));
     Ok(left.map(|e| OwnedEventId::try_from(e["event_id"].as_str().unwrap_or(""))).collect::<std::result::Result<_, _>>()?)
 }
@@ -154,6 +156,8 @@ struct Notes {
     taken: HashSet<String>,
     /// `LOGIN EVENT_ID helper`, as it starts a helper for it
     helped: HashSet<String>,
+    /// `LOGIN EVENT_ID by-itself`, as the agent has sent a reminder
+    by_itself: HashSet<String>,
     /// `LOGIN goes-on`, as it goes on with what it was answering when it stopped
     goes_on: bool,
 }
@@ -170,6 +174,7 @@ fn notes(file: &Path, login: &str) -> Result<Notes> {
             [who, "goes-on"] if who == login => notes.goes_on = true,
             [who, event] if who == login => _ = notes.taken.insert(event.to_owned()),
             [who, event, "helper"] if who == login => _ = notes.helped.insert(event.to_owned()),
+            [who, event, "by-itself"] if who == login => _ = notes.by_itself.insert(event.to_owned()),
             _ => {}
         }
     }
