@@ -106,8 +106,6 @@ in
       plugins.entries = lib.genAttrs (map baseNameOf (lib.attrNames plugins) ++ map (name: "otium-${name}") own) (_: { enabled = true; });
       commands = { ownerAllowFrom = [ "matrix:@{OWNER}:{DOMAIN}" ]; restart = false; };
       bindings = lib.mapAttrsToList (id: agent: { agentId = id; match = { channel = "matrix"; accountId = login agent; }; }) chatting;
-      # Reason: OpenClaw sends a reminder where the owner last wrote. Before their first words that's nowhere, and it's lost
-      cron.agents = lib.mapAttrs (_: agent: { delivery = { channel = "matrix"; accountId = login agent; to = "user:@{OWNER}:{DOMAIN}"; }; }) chatting;
       channels.matrix = {
         enabled = true;
         # Reason: not through the front door, which stays shut while a new release is on trial until the agents are in the

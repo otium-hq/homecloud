@@ -46,16 +46,18 @@ in
         fi
         # Reason: a command while OpenClaw starts can take its database, and then it can't start
         until curl -sf -m 10 -o /dev/null ${openclaw}/readyz; do sleep 5; done
+        room=$(cat /var/lib/otium/matrix/mercury.room)
         jq -c '.jobs[]' ${intro} | while read -r job; do
           # home.env brings the home's TZ
           at=$(date -Iseconds -d "$(jq -r '"\(.day - 1) days \(.time)"' <<< "$job")")
           # Reason: a job with the same declarationKey is changed, not added, when this starts over. Without an
-          # owner Mercury could neither see nor drop it
-          docker exec openclaw node dist/index.js gateway call cron.add --json --params "$(jq -c --arg at "$at" '{
+          # owner Mercury could neither see nor drop it. OpenClaw sends a reminder where the owner last wrote, and before
+          # their first words that's nowhere. It needs the room: what it sends to a person never counts as delivered
+          docker exec openclaw node dist/index.js gateway call cron.add --json --params "$(jq -c --arg at "$at" --arg room "$room" '{
             name, declarationKey: "otium:\(.name)", agentId: "assistant", sessionKey: "agent:assistant:main", sessionTarget: "current",
             owner: { agentId: "assistant", sessionKey: "agent:assistant:main" },
             wakeMode: "now", deleteAfterRun: true, schedule: { kind: "at", at: $at }, payload: { kind: "agentTurn", message },
-            delivery: { mode: "announce" }
+            delivery: { mode: "announce", channel: "matrix", accountId: "mercury", to: "room:\($room)" }
           }' <<< "$job")" < /dev/null
         done
         touch ${done}
