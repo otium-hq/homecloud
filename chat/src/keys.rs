@@ -22,8 +22,13 @@ pub async fn identity(args: &Args) -> Result<()> {
     match look.master.is_some().then(|| unlock(args, &look)) {
         Some(Ok(input)) => {
             account::remove(args, BEGUN)?;
-            if args.keys.is_some() {
+            let other_backup = look.opens(&input).is_some_and(|key| look.other_backup(&key));
+            if args.keys.is_some() || other_backup {
                 let device = device::open(args).await?;
+                if other_backup {
+                    // Reason: this deletes every backup. The home's had seconds to live and is empty, and the app sends its keys again
+                    device.client.encryption().recovery().recover_and_fix_backup(&input).await?;
+                }
                 join(&device, &input).await?;
                 device.close().await?;
             }
@@ -126,6 +131,8 @@ async fn set_up(args: &Args) -> Result<()> {
     }
     let key = recovery.enable().with_passphrase(&phrase).await?;
     account::write(args, ".recovery", &key)?;
+    // Reason: an app that started meanwhile can have put a backup of its own on top (Look::other_backup)
+    recovery.recover_and_fix_backup(&phrase).await?;
     account::remove(args, BEGUN)?;
     device.close().await
 }
