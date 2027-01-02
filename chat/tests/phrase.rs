@@ -4,7 +4,7 @@ mod common;
 
 use std::time::Duration;
 
-use common::owner::{element, element_makes_keys, history, master, new_password};
+use common::owner::{element, history, master, new_password};
 use common::{Home, lines, show};
 use serde_json::json;
 
@@ -106,7 +106,8 @@ async fn a_new_password_before_the_homes_keys_locks_nothing() {
     let home = Home::start("phrase-before-identity").await;
     home.account("no-keys").await;
     home.account("only-in-an-app").await;
-    element_makes_keys(&home, "only-in-an-app").await;
+    element(&home, "only-in-an-app").await;
+    assert!(master(&home, "only-in-an-app").await.is_some());
     for owner in ["no-keys", "only-in-an-app"] {
         new_password(&home, owner, "five new random words here").await;
 
