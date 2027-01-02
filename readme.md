@@ -40,7 +40,7 @@ flowchart TD
 
 Immich keeps the photos and videos, at `immich.<domain>` and in its own app, with the home's one password. It runs without machine learning, so it can't search by what's in a picture or find faces yet.
 
-Immich works through a new photo in steps (metadata, then its pictures and videos) from a queue in Redis. A power cut takes the queue's last minutes and a restore all of it, and Immich itself never gives that work back to a photo whose metadata is missing. So every night at 01:30 the home has Immich do what's missing, in that order (`server/photo-repair.sh`).
+Immich works through a new photo in steps (metadata, then its pictures and videos) from a queue in Redis. A power cut takes the queue's last minutes and a restore all of it, and Immich itself never gives that work back to a photo whose metadata is missing. So every night at 01:30 the home has Immich do what's missing, in that order, and make again the owner's pictures it has on record but the disk lost in a cut (`server/photo-repair.sh`).
 
 Vaultwarden keeps the owner's passwords for websites, at `vault.<domain>` and in Bitwarden's apps, opened by the home's one password. That password also encrypts the logins, so a new one means wrapping the vault's key again:
 

@@ -1,10 +1,11 @@
 # Every night, what Immich's queue lost goes back in (photo-repair.sh).
-{ pkgs, ... }:
+{ config, pkgs, ... }:
 let
   repair = pkgs.writeShellApplication {
     name = "otium-photo-repair";
-    runtimeInputs = [ pkgs.coreutils pkgs.curl pkgs.jq ];
-    text = "PORT=${toString (import ../cfg.nix).immich.port}\n" + builtins.readFile ./photo-repair.sh;
+    runtimeInputs = [ pkgs.coreutils pkgs.curl pkgs.jq pkgs.util-linux config.services.postgresql.package ];
+    # Reason: Immich's /data is this folder on the host
+    text = "PORT=${toString (import ../cfg.nix).immich.port}\nIMMICH=/var/lib/immich\n" + builtins.readFile ./photo-repair.sh;
   };
 in
 {
