@@ -14,6 +14,9 @@ use crate::{Args, Result, account};
 pub struct Look {
     /// The server's cross-signing master key for the account
     pub master: Option<String>,
+    /// The account has a recovery key, the home's or one of their own. Without one, its keys are only in the app that
+    /// made them: Element X does that by itself when it finds none
+    pub recovery: bool,
     /// The default key's description, and the master key it locks
     storage: Option<(SecretStorageKeyEventContent, AesHmacSha2EncryptedData)>,
 }
@@ -27,14 +30,18 @@ pub async fn look(args: &Args) -> Result<Look> {
     let master = master.and_then(Value::as_str).map(str::to_owned);
     let default = admin.account_data(&token, &user, "m.secret_storage.default_key").await?;
     // Reason: a reset leaves the default key empty, since account data can't be deleted
-    let Some(id) = default.as_ref().and_then(|d| d["key"].as_str()) else { return Ok(Look { master, storage: None }) };
+    let Some(id) = default.as_ref().and_then(|d| d["key"].as_str()) else {
+        return Ok(Look { master, recovery: false, storage: None });
+    };
     let kind = format!("m.secret_storage.key.{id}");
     let key = admin.account_data(&token, &user, &kind).await?;
     let secret = admin.account_data(&token, &user, "m.cross_signing.master").await?;
     let secret = secret.map(|s| s["encrypted"][id].clone()).filter(|s| !s.is_null());
-    let (Some(key), Some(secret)) = (key, secret) else { return Ok(Look { master, storage: None }) };
+    let (Some(key), Some(secret)) = (key, secret) else {
+        return Ok(Look { master, recovery: true, storage: None });
+    };
     let key = SecretStorageKeyEventContent::from_parts(&kind, &serde_json::value::to_raw_value(&key)?)?;
-    Ok(Look { master, storage: Some((key, serde_json::from_value(secret)?)) })
+    Ok(Look { master, recovery: true, storage: Some((key, serde_json::from_value(secret)?)) })
 }
 
 impl Look {

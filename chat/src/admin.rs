@@ -44,11 +44,11 @@ impl Admin {
         Ok(serde_json::from_str(&text).unwrap_or(Value::Null))
     }
 
-    /// One kind of the user's account data, read with their token; None if they have none
+    /// One kind of the user's account data, read with their token; None only if Synapse says that they have none
     pub async fn account_data(&self, token: &str, user: &str, kind: &str) -> Result<Option<Value>> {
         let path = format!("/_matrix/client/v3/user/{user}/account_data/{kind}");
         match self.send(Some(token), Method::GET, &path, None).await? {
-            (404, _) => Ok(None),
+            (404, text) if serde_json::from_str::<Value>(&text).is_ok_and(|e| e["errcode"] == "M_NOT_FOUND") => Ok(None),
             (200, text) => Ok(Some(serde_json::from_str(&text)?)),
             (status, text) => Err(format!("{path}: {status} {text}").into()),
         }

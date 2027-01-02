@@ -135,7 +135,7 @@ A web search goes through the home's own SearXNG to Google, Bing and Yahoo with 
 
 ### Encryption keys
 
-`otium-chat` (`chat/`) is how the home writes and reads in encrypted chats. It keeps each account's identity and key backup locked with that account's password, `/var/lib/otium/matrix/LOGIN`, so a new phone opens old messages with the password alone. It never replaces an identity the home can't open. Exit codes: 0 done, 1 try again, 2 wrong use, 4 the keys are locked with something the home doesn't have (the owner set their own key, or reset the identity in their app).
+`otium-chat` (`chat/`) is how the home writes and reads in encrypted chats. It keeps each account's identity and key backup locked with that account's password, `/var/lib/otium/matrix/LOGIN`, so a new phone opens old messages with the password alone. It never replaces keys that somebody locked themselves. If an account's keys have no recovery key at all, they're only in one app, which made them on its own or reset them, and the home starts them over with its password. That app then asks for it once. Exit codes: 0 done, 1 try again, 2 wrong use, 4 the keys are locked with something the home doesn't have (the owner set a recovery key of their own).
 
 The home itself writes to the owner as `@otium`, "Your home": an account like an agent's, in a chat where only it can write. If the owner leaves that chat, the next message brings them back.
 
@@ -350,7 +350,7 @@ The home server is a Framework Desktop (Ryzen AI Max 300), and no VM can stand i
 - The image holds no secrets: each home's are written at flash or made on first boot.
 - Only 80 and 443 answer on the public address. The new-phone code page (8788) answers only on the home's own network, for 10 minutes after a press of the power button; no router may forward it.
 - The owner's encryption keys are there before their first phone signs in: sign-up hands out nothing until then. Made later, they lock a phone that's already signed in out of Element X until its owner types the home's password.
-- The home never replaces a person's encryption keys, not even ones it can't open.
+- The home never replaces encryption keys that a person has locked themselves, not even if it can't open them.
 - No room can be encrypted while the agents can't read one (`server/refuse_encryption.py`).
 - An agent asks root for things only through `server/agent-door.sh`: a short list of words, never a command, and no answer holds a key.
 - An app that a phone signs in to joins `server/sign-out.nix`, or a lost phone keeps it.
