@@ -1,6 +1,6 @@
 //! The owner's side: their own app, a new password from the home, and a chat with history to read.
 use matrix_sdk::config::SyncSettings;
-use matrix_sdk::encryption::CrossSigningResetAuthType;
+use matrix_sdk::encryption::{CrossSigningResetAuthType, EncryptionSettings};
 use matrix_sdk::reqwest::Method;
 use matrix_sdk::ruma::api::client::uiaa::{MatrixUserIdentifier, UserIdentifier};
 use serde_json::json;
@@ -33,6 +33,20 @@ pub async fn element(home: &Home, login: &str) -> matrix_sdk::Client {
     let password = std::fs::read_to_string(home.dir.join(login)).unwrap();
     client.matrix_auth().login_username(login, password.trim()).initial_device_display_name("Element X").send().await.unwrap();
     client.sync_once(SyncSettings::default()).await.unwrap();
+    client
+}
+
+/// The owner signs in with Element X before the home has made their keys. Its settings make it set up an identity and a
+/// backup of its own right away, and no recovery key
+pub async fn element_makes_keys(home: &Home, login: &str) -> matrix_sdk::Client {
+    let own = EncryptionSettings { auto_enable_cross_signing: true, auto_enable_backups: true, ..Default::default() };
+    let builder = matrix_sdk::Client::builder().homeserver_url(&home.url).respect_login_well_known(false);
+    let client = builder.with_encryption_settings(own).build().await.unwrap();
+    let password = std::fs::read_to_string(home.dir.join(login)).unwrap();
+    client.matrix_auth().login_username(login, password.trim()).initial_device_display_name("Element X").send().await.unwrap();
+    client.encryption().wait_for_e2ee_initialization_tasks().await;
+    client.sync_once(SyncSettings::default()).await.unwrap();
+    assert!(master(home, login).await.is_some() && client.encryption().backups().are_enabled().await);
     client
 }
 

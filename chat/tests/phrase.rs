@@ -4,7 +4,7 @@ mod common;
 
 use std::time::Duration;
 
-use common::owner::{element, history, master, new_password};
+use common::owner::{element, element_makes_keys, history, master, new_password};
 use common::{Home, lines, show};
 use serde_json::json;
 
@@ -102,17 +102,21 @@ async fn a_run_cut_off_anywhere_is_finished_by_the_next() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_new_password_before_any_identity_locks_nothing() {
+async fn a_new_password_before_the_homes_keys_locks_nothing() {
     let home = Home::start("phrase-before-identity").await;
-    home.account("owner").await;
-    new_password(&home, "owner", "five new random words here").await;
+    home.account("no-keys").await;
+    home.account("only-in-an-app").await;
+    element_makes_keys(&home, "only-in-an-app").await;
+    for owner in ["no-keys", "only-in-an-app"] {
+        new_password(&home, owner, "five new random words here").await;
 
-    let out = home.run(&["new-phrase", "owner"], "").await;
+        let out = home.run(&["new-phrase", owner], "").await;
 
-    assert_eq!(out.status.code(), Some(0), "{}", show(&out));
-    assert!(!home.dir.join("owner.old").exists());
-    let out = home.run(&["identity", "owner"], "").await;
-    assert_eq!(out.status.code(), Some(0), "{}", show(&out));
+        assert_eq!(out.status.code(), Some(0), "{owner}: {}", show(&out));
+        assert!(!home.dir.join(format!("{owner}.old")).exists());
+        let out = home.run(&["identity", owner], "").await;
+        assert_eq!(out.status.code(), Some(0), "{owner}: {}", show(&out));
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
