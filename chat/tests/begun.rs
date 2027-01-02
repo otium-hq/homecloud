@@ -4,7 +4,7 @@
 mod common;
 
 use common::chat::{now_ms, say};
-use common::missed::{ENGLISH, asks, goes_on, helper, missed, send, take};
+use common::missed::{ENGLISH, asks, goes_on, helper, missed, remind, send, take};
 use common::owner::history;
 use common::{Home, show};
 
@@ -94,4 +94,39 @@ async fn when_openclaw_goes_on_only_what_came_while_it_was_off_is_asked_for() {
     assert_eq!(out.status.code(), Some(0), "{}", show(&out));
     assert_eq!(asks(&home, &room).await, vec![(ENGLISH.to_owned(), while_off)], "it goes on with the one before");
     assert_eq!(asks(&home, &passed_on).await, vec![], "a helper is at it");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reminder_is_no_answer() {
+    // Arrange: each chat shows one case. In all of them a reminder came after the owner's message, and then the power failed
+    let home = Home::start("missed-reminder").await;
+    history(&home, "Hello").await;
+    let keys = home.keys("mercury");
+    let owner = home.puppet("owner").await;
+    let mut chats = Vec::new();
+    for _ in 0..3 {
+        chats.push(home.room("mercury", "owner", true).await);
+    }
+    let [waiting, before, after] = &chats[..] else { unreachable!() };
+    let begun = keys.join("begun");
+    let waits = send(&home, &owner, waiting, "Written during the reminder").await;
+    for event in [&waits, &send(&home, &owner, before, "Answered before").await, &send(&home, &owner, after, "Answered after").await] {
+        take(&begun, event);
+    }
+    say(&home, "mercury", "mercury", before, "Answer").await;
+    for room in &chats {
+        remind(&home, room, &begun).await;
+    }
+    say(&home, "mercury", "mercury", after, "Answer").await;
+    std::fs::write(keys.join("off-since"), format!("{}\n", now_ms() + 3_600_000)).unwrap();
+    let now = now_ms().to_string();
+
+    // Act
+    let out = missed(&home, &keys, &now, &now).await;
+
+    // Assert
+    assert_eq!(out.status.code(), Some(0), "{}", show(&out));
+    assert_eq!(asks(&home, waiting).await, vec![(ENGLISH.to_owned(), waits)]);
+    assert_eq!(asks(&home, before).await, vec![], "answered before the reminder");
+    assert_eq!(asks(&home, after).await, vec![], "answered after the reminder");
 }

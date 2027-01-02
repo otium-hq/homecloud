@@ -7,7 +7,7 @@ use matrix_sdk::reqwest::Method;
 use serde_json::json;
 
 use super::Home;
-use super::chat::phone;
+use super::chat::{phone, say};
 
 pub const ENGLISH: &str = "I was off and missed this. Please send it again.";
 
@@ -38,6 +38,14 @@ pub fn take(notes: &Path, event: &str) {
 /// That it started a helper for this message
 pub fn helper(notes: &Path, event: &str) {
     note(notes, &format!("{event} helper"));
+}
+
+/// Mercury reminds the owner of something, and OpenClaw's plugin notes that this answers nobody
+pub async fn remind(home: &Home, room: &str, notes: &Path) {
+    say(home, "mercury", "mercury", room, "Reminder").await;
+    let read = phone(home, room).await;
+    let reminder = read.iter().find(|m| m["body"] == "Reminder").unwrap();
+    note(notes, &format!("{} by-itself", reminder["event_id"].as_str().unwrap()));
 }
 
 /// That it goes on with what it was answering when it stopped

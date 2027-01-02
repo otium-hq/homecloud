@@ -57,7 +57,7 @@ in
 
     def taken(agent: str) -> list[str]:
         """The messages OpenClaw has taken since it started (taken-plugin). Before the first one there's no file."""
-        return [event for login, event in map(str.split, home.succeed("cat /var/lib/openclaw/state/otium-taken || true").splitlines()) if login == agent]
+        return [line.split()[1] for line in home.succeed(f"grep -xE '{agent} [^ ]+' /var/lib/openclaw/state/otium-taken || true").splitlines()]
 
     def settled(agent: str, wrote: dict[str, str]) -> list[str]:
         """These messages, oldest first, by ID: each one reached the model, or the agent asked for it. Returns what OpenClaw took."""
@@ -154,7 +154,6 @@ in
         at_model("take 60 seconds over it.txt", "body")
         power_cut()
         up("right after it")
-        kept = devices()
         assert settled("atlas", {ahead: busy, begun: tool}) == []  # it asks for both
         home.succeed(": > /var/log/provider")
         ask("atlas", "after it")
@@ -162,6 +161,7 @@ in
         assert came("minerva", "heard: only once.")
         assert home.succeed("grep -a agent=body /var/log/provider | head -n 1").count('"tool_calls":') == 1  # it knows of the first one
 
+    ${builtins.readFile ./agent-keys-reminder.py}
     with subtest("after a power cut each gets a new one, asks once for what it missed, and answers"):
         power_cut()
         home.succeed(f"systemd-run --unit=phone -E TOKEN={owner} -E MATRIX={MATRIX} ${lib.getExe phone}")
