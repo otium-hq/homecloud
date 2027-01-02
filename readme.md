@@ -131,7 +131,7 @@ sequenceDiagram
     end
 ```
 
-A web search goes to DuckDuckGo with the real words, names included, as if the owner had typed it.
+A web search goes through the home's own SearXNG to Google, Bing and Yahoo with the real words, names included, as if the owner had typed it, from the home's address and with no account.
 
 ### Encryption keys
 

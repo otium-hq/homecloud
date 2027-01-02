@@ -45,7 +45,7 @@ let
   matrix = "/app/dist/extensions/matrix";
   plugins = {
     ${matrix} = plugin "matrix" "sha512-HrJZNLepXhBpBKDawc0J8e/wLBN+7NOXfQ99tNYQ8E17InLjkMU27SxJpUx8jql+/t5hX5st70n1Jwx3frlhXQ==";
-    "/plugins/duckduckgo" = plugin "duckduckgo-plugin" "sha512-ibTVP/8LGrqDANrG2pChe+NiWFITfyl+W6FoVxFAOj5vmq3YKuH9a8p106HplMjsRQegX86l8ystaA7KmUAK2Q==";
+    "/plugins/searxng" = plugin "searxng-plugin" "sha512-HGPo8JE66pzmQ/k5vPaT51L0F37T63l5aWd28OboeP358vTkpNyNh907hR4yEJFsR96UQNpp2+aM4EAscF7bww=="; # searxng.nix
   };
   own = [ "home-time" "login-card" "number-first" "taken" ]; # our own plugins, each in NAME-plugin/
   # The skills that work in a home. A new one stays out until its name is here
@@ -98,7 +98,6 @@ in
         deny = [ "exec" "process" "code_execution" ];
         fs.workspaceOnly = true;
         toolSearch = false; # an agent has about a dozen tools, so the model sees them all instead of having to look them up
-        web.search.provider = "duckduckgo"; # needs no key
         # Reason: private addresses are blocked by themselves; the home's public name isn't
         web.fetch.ssrfPolicy.blockedHostnames = [ "{DOMAIN}" "*.{DOMAIN}" ];
       };
